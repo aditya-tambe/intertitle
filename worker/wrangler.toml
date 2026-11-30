@@ -1,0 +1,38 @@
+# Cloudflare Worker config for the Intertitle TMDB proxy (see README.md).
+#
+# The TMDB key is NOT in this file, and must never be:
+#   - locally it lives in worker/.dev.vars (git-ignored; copy .dev.vars.example)
+#   - in production set it once with:   npx wrangler secret put TMDB_TOKEN
+#
+# Deploy:   npx wrangler login   then   npx wrangler deploy
+# The Worker's URL is then https://intertitle-api.<your-subdomain>.workers.dev,
+# which goes into the app's VITE_API_URL (app/.env.local, or Pages env vars).
+
+name = "intertitle-api"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[vars]
+# Which websites may call this Worker from a browser (CORS). Comma-separated,
+# exact origins: scheme + host (+ port), no path, no trailing slash.
+# A "*." entry matches any subdomain, which covers Cloudflare Pages previews.
+#
+# Local dev doesn't need this (the Vite dev server proxies /api on the same
+# origin), but it's kept so you can point a local app straight at the Worker.
+#
+# PRODUCTION: add your deployed app, e.g.
+#   ALLOWED_ORIGINS = "http://localhost:5174,https://intertitle.pages.dev,https://*.intertitle.pages.dev"
+# then run `npx wrangler deploy` again. Requests from any other site get no
+# CORS headers, so browsers refuse them. Never use a bare "*": anyone could
+# then spend your TMDB quota from their own site.
+ALLOWED_ORIGINS = "http://localhost:5174"
+
+# "1": /tmdb/* requests whose Origin isn't listed above are refused with 403,
+# including requests with no Origin (curl, scripts), so nobody can spend your
+# TMDB quota from outside the app. Local requests (localhost) always pass,
+# because the Vite dev proxy sends none. Set "0" to turn the check off.
+REQUIRE_ORIGIN = "1"
+
+# Best-effort per-IP limit on cache misses (requests that reach TMDB), per
+# minute. The app stays well below it; a runaway script gets 429.
+RATE_LIMIT_PER_MIN = "600"

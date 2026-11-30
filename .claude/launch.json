@@ -1,0 +1,37 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "design-system",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "C:\\Users\\Aditya\\AppData\\Local\\Temp\\claude\\84432f23b7848372\\5aa1d110-e43c-4c53-8305-7c3e6551b385\\scratchpad\\serve.js",
+        "C:\\Users\\Aditya\\Documents\\Claude\\letterboxd_alt\\design-system",
+        "5173"
+      ],
+      "port": 5173
+    },
+    {
+      "name": "app",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--prefix",
+        "app"
+      ],
+      "port": 5174
+    },
+    {
+      "name": "worker",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--prefix",
+        "worker"
+      ],
+      "port": 8787
+    }
+  ]
+}

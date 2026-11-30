@@ -1,0 +1,999 @@
+<!doctype html>
+<html lang="en" data-theme="paper" data-mode="light" data-type="classic" data-corners="crisp" data-density="comfortable">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Film Diary — Design System v0.1</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Courier+Prime:wght@400;700&family=IBM+Plex+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600&family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="tokens.css">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html {
+    background: var(--color-bg); color: var(--color-ink);
+    font-family: var(--font-ui); font-size: var(--text-body); line-height: var(--leading-body);
+    -webkit-font-smoothing: antialiased;
+    transition: background-color var(--dur-slow) var(--ease-out), color var(--dur-slow) var(--ease-out);
+  }
+  [data-type] { font-family: var(--font-ui); }
+  [data-theme] { color: var(--color-ink); }
+  button, input, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; background: none; border: 0; }
+  :focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+  ::selection { background: var(--color-highlight); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  svg.ic { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  /* ---------- Type helpers ---------- */
+  .label { font-family: var(--font-ui); font-size: var(--text-label); letter-spacing: var(--tracking-label); text-transform: uppercase; font-weight: var(--weight-medium); color: var(--color-muted); }
+  .display { font-family: var(--font-display); font-weight: var(--display-weight); letter-spacing: var(--display-tracking); line-height: var(--leading-tight); }
+  .t-display { font-size: calc(var(--text-display) * var(--display-scale)); }
+  .t-h1 { font-size: calc(var(--text-h1) * var(--display-scale)); }
+  .t-h2 { font-size: calc(var(--text-h2) * var(--display-scale)); line-height: var(--leading-snug); }
+  .t-h3 { font-size: calc(var(--text-h3) * var(--display-scale)); line-height: var(--leading-snug); }
+  .t-num { font-size: calc(var(--text-numeral) * var(--display-scale)); font-variant-numeric: tabular-nums lining-nums; line-height: 1; }
+  .t-lead { font-size: var(--text-lead); line-height: 1.45; color: var(--color-ink-2); }
+  .t-small { font-size: var(--text-small); color: var(--color-muted); }
+  mark { color: inherit; background: linear-gradient(transparent 56%, var(--color-highlight) 56% 94%, transparent 94%); }
+  .muted { color: var(--color-muted); }
+
+  /* ---------- Page layout ---------- */
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--space-7); max-width: 1280px; margin: 0 auto; padding: var(--space-7) var(--space-6) var(--space-8); }
+  @media (max-width: 1000px) { .layout { grid-template-columns: 1fr; padding: var(--space-5) var(--space-4); } .panel { position: static !important; max-height: none !important; order: -1; } }
+  main { min-width: 0; }
+
+  .hero { padding-bottom: var(--space-7); }
+  .hero-meta { display: flex; gap: var(--space-5); flex-wrap: wrap; margin-bottom: var(--space-6); }
+  .hero-title { font-size: calc(var(--text-display) * var(--display-scale) * 1.15); max-width: 14ch; }
+  .hero .t-lead { margin-top: var(--space-5); max-width: 56ch; }
+  .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-5); }
+
+  section { padding: var(--space-8) 0 var(--space-7); border-top: var(--hairline) solid var(--color-rule); }
+  .sec-head { display: grid; grid-template-columns: 64px 1fr; gap: var(--space-4); margin-bottom: var(--space-6); }
+  .sec-num { font-family: var(--font-display); font-size: calc(var(--text-h3) * var(--display-scale)); color: var(--color-muted); line-height: 1.3; }
+  .sec-intro { color: var(--color-ink-2); max-width: 62ch; margin-top: var(--space-3); }
+  .sub { margin-top: var(--space-7); }
+  .sub > .label { display: block; margin-bottom: var(--space-4); }
+  @media (max-width: 640px) { .sec-head { grid-template-columns: 1fr; gap: var(--space-2); } }
+
+  /* ---------- Customise panel ---------- */
+  .panel { position: sticky; top: var(--space-5); align-self: start; max-height: calc(100vh - 48px); overflow: auto; border: var(--hairline) solid var(--color-rule-strong); background: var(--color-surface); border-radius: var(--radius-md); padding: var(--space-5); }
+  .panel-title { font-size: calc(var(--text-h3) * var(--display-scale)); margin: 6px 0 4px; }
+  .panel-note { font-size: var(--text-small); color: var(--color-muted); line-height: 1.45; }
+  .ctrl { padding: var(--space-4) 0; border-top: var(--hairline) solid var(--color-rule); }
+  .ctrl:first-of-type { margin-top: var(--space-4); }
+  .ctrl > .label { display: block; margin-bottom: var(--space-2); }
+  .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+  .seg button { height: 30px; padding: 0 12px; border: var(--hairline) solid var(--color-rule-strong); border-radius: var(--radius-control); font-size: 12.5px; color: var(--color-ink-2); transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+  .seg button:hover { border-color: var(--color-ink); }
+  .seg button[aria-pressed="true"] { background: var(--color-ink); color: var(--color-bg); border-color: var(--color-ink); }
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .sw { position: relative; width: 28px; height: 28px; border-radius: 50%; background: var(--sw); box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); cursor: pointer; display: inline-block; }
+  .sw[aria-pressed="true"], .sw[data-on="true"] { outline: 2px solid var(--color-ink); outline-offset: 3px; }
+  .sw--auto::after { content: "A"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 11px; font-weight: 600; color: #fff; mix-blend-mode: difference; }
+  .sw--custom { background: conic-gradient(#C8341E, #E2B13C, #4E6B3A, #1E7A78, #2F55A0, #7A3B5C, #C8341E); }
+  .sw--custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+  .guard { margin-top: var(--space-3); font-size: 12px; line-height: 1.45; color: var(--color-ink-2); padding: 8px 10px; background: var(--color-sunken); border-radius: var(--radius-sm); }
+  .panel .btn--quiet { margin-top: var(--space-4); }
+
+  /* ---------- Principles ---------- */
+  .principles { display: grid; grid-template-columns: repeat(3, 1fr); border-top: var(--hairline) solid var(--color-rule); border-left: var(--hairline) solid var(--color-rule); }
+  .principle { padding: var(--space-5); border-right: var(--hairline) solid var(--color-rule); border-bottom: var(--hairline) solid var(--color-rule); }
+  .principle .t-h3 { margin: var(--space-3) 0 var(--space-2); }
+  .principle p { color: var(--color-ink-2); font-size: 14.5px; }
+  @media (max-width: 860px) { .principles { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 560px) { .principles { grid-template-columns: 1fr; } }
+
+  /* ---------- Colour ---------- */
+  .themes { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-4); }
+  @media (max-width: 760px) { .themes { grid-template-columns: 1fr 1fr; } }
+  .theme-card { text-align: left; background: var(--color-bg); border: var(--hairline) solid var(--color-rule-strong); border-radius: var(--radius-md); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); transition: transform var(--dur-base) var(--ease-out); }
+  .theme-card:hover { transform: translateY(-2px); }
+  .theme-card[aria-pressed="true"] { outline: 2px solid var(--color-ink); outline-offset: 3px; }
+  .theme-card .mini-posters { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .theme-card .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .theme-card .pill { font-size: 11px; padding: 4px 10px; border-radius: var(--radius-control); background: var(--color-accent); color: var(--color-on-accent); }
+  .theme-card .hl { height: 1px; background: var(--color-rule); }
+
+  .tokens { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 1px; background: var(--color-rule); border: var(--hairline) solid var(--color-rule); }
+  .token { background: var(--color-bg); padding: var(--space-3); display: flex; flex-direction: column; gap: 6px; }
+  .token .chip-swatch { height: 64px; border-radius: var(--radius-sm); background: var(--tk); box-shadow: inset 0 0 0 1px var(--color-rule); }
+  .token code { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11.5px; color: var(--color-ink); }
+  .token .meta { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--color-muted); }
+  .ratio { font-variant-numeric: tabular-nums; }
+  .ratio.ok { color: var(--color-ink-2); }
+
+  /* ---------- Typography ---------- */
+  .spec-row { display: grid; grid-template-columns: 120px minmax(0, 1fr) 170px; gap: var(--space-4); align-items: baseline; padding: var(--space-4) 0; border-bottom: var(--hairline) solid var(--color-rule); }
+  .spec-row .spec { font-size: 12px; color: var(--color-muted); font-family: "IBM Plex Mono", ui-monospace, monospace; }
+  @media (max-width: 700px) { .spec-row { grid-template-columns: 1fr; gap: 4px; } }
+  .pairings { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-3); }
+  @media (max-width: 860px) { .pairings { grid-template-columns: 1fr 1fr; } }
+  .pair { text-align: left; border: var(--hairline) solid var(--color-rule-strong); border-radius: var(--radius-md); padding: var(--space-4); display: flex; flex-direction: column; gap: 6px; min-height: 150px; }
+  .pair[aria-pressed="true"] { outline: 2px solid var(--color-ink); outline-offset: 3px; }
+  .pair .display { font-size: calc(30px * var(--display-scale)); }
+  .pair p { font-size: 12.5px; color: var(--color-ink-2); }
+
+  /* ---------- Space & shape ---------- */
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-7); }
+  @media (max-width: 760px) { .two { grid-template-columns: 1fr; } }
+  @media (max-width: 1240px) { .diary-stats { grid-template-columns: 1fr; } }
+  .space-row { display: grid; grid-template-columns: 90px 1fr 44px; align-items: center; gap: var(--space-3); padding: 6px 0; font-size: 12px; }
+  .space-row .bar { height: 10px; background: var(--color-ink); width: var(--w); border-radius: 1px; }
+  .space-row code, .radius code { font-family: "IBM Plex Mono", monospace; font-size: 11.5px; color: var(--color-muted); }
+  .radii { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-3); }
+  .radius { display: flex; flex-direction: column; gap: 6px; }
+  .radius .box { aspect-ratio: 1; border: 1.5px solid var(--color-ink); border-radius: var(--r); }
+  .rules { display: flex; flex-direction: column; gap: var(--space-3); margin-top: var(--space-5); }
+  .rules div { display: flex; align-items: center; gap: var(--space-3); font-size: 12px; color: var(--color-muted); }
+  .rules span { flex: 1; height: 0; border-top: 1px solid var(--color-rule); }
+  .rules span.strong { border-color: var(--color-rule-strong); }
+
+  /* ---------- Motion ---------- */
+  .motion-row { display: grid; grid-template-columns: 150px 1fr 180px; gap: var(--space-4); align-items: center; padding: var(--space-3) 0; border-bottom: var(--hairline) solid var(--color-rule); font-size: 13px; }
+  .track { position: relative; height: 24px; border-bottom: 1px dashed var(--color-rule-strong); }
+  .dot { position: absolute; left: 0; top: 6px; width: 12px; height: 12px; border-radius: 50%; background: var(--color-ink); transition-property: left; }
+  .tracks.go .dot { left: calc(100% - 12px); }
+  .motion-row code { font-family: "IBM Plex Mono", monospace; font-size: 11.5px; color: var(--color-muted); }
+  @media (max-width: 700px) { .motion-row { grid-template-columns: 1fr; } }
+
+  /* ---------- Components ---------- */
+  .comp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1px; background: var(--color-rule); border: var(--hairline) solid var(--color-rule); }
+  .comp { background: var(--color-bg); padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-4); }
+  .comp .note { font-size: 12.5px; color: var(--color-muted); line-height: 1.45; margin-top: auto; }
+  .row-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: var(--control-h); padding: 0 20px; border-radius: var(--radius-control); font-size: var(--text-small); font-weight: var(--weight-medium); letter-spacing: .02em; transition: background-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out), opacity var(--dur-fast); white-space: nowrap; }
+  .btn:active { transform: scale(.97); }
+  .btn--primary { background: var(--color-accent); color: var(--color-on-accent); }
+  .btn--primary:hover { background: color-mix(in oklab, var(--color-accent) 88%, var(--color-ink)); }
+  .btn--secondary { border: var(--hairline) solid var(--color-ink); color: var(--color-ink); }
+  .btn--secondary:hover { background: var(--color-sunken); }
+  .btn--quiet { color: var(--color-ink-2); padding: 0 6px; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--color-rule-strong); height: auto; }
+  .btn[disabled] { opacity: .38; cursor: not-allowed; }
+  .btn svg.ic { width: 16px; height: 16px; }
+  .icon-btn { width: var(--control-h); height: var(--control-h); border: var(--hairline) solid var(--color-rule-strong); border-radius: var(--radius-control); display: inline-grid; place-items: center; color: var(--color-ink); transition: background-color var(--dur-fast); }
+  .icon-btn:hover { background: var(--color-sunken); }
+  .icon-btn svg.ic { width: 18px; height: 18px; }
+  .icon-btn[aria-pressed="true"] { color: var(--color-accent-text); border-color: currentColor; }
+  .icon-btn[aria-pressed="true"] svg.ic { fill: currentColor; }
+
+  .chip { height: 28px; padding: 0 12px; border: var(--hairline) solid var(--color-rule-strong); border-radius: var(--radius-control); font-size: 12px; display: inline-flex; align-items: center; gap: 6px; color: var(--color-ink-2); transition: background-color var(--dur-fast), color var(--dur-fast); }
+  .chip[aria-pressed="true"] { background: var(--color-ink); color: var(--color-bg); border-color: var(--color-ink); }
+
+  .tabs { display: inline-flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; align-self: flex-start; border: var(--hairline) solid var(--color-rule-strong); border-radius: var(--radius-xs); overflow: hidden; }
+  .tabs button { flex: none; padding: 7px 11px; font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; border-right: var(--hairline) solid var(--color-rule-strong); color: var(--color-ink-2); }
+  .tabs button:last-child { border-right: 0; }
+  .tabs button[aria-pressed="true"] { background: var(--color-ink); color: var(--color-bg); }
+
+  .field { display: flex; align-items: center; gap: 10px; height: var(--control-h); padding: 0 14px; background: var(--color-sunken); border-radius: var(--radius-sm); color: var(--color-muted); width: 100%; }
+  .field:focus-within { box-shadow: inset 0 0 0 1px var(--color-ink); }
+  .field input { border: 0; background: none; outline: none; flex: 1; min-width: 0; color: var(--color-ink); font-size: 14px; }
+  .field input::placeholder { color: var(--color-muted); }
+  .field svg.ic { width: 18px; height: 18px; }
+
+  .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); font-size: 14px; padding: 4px 0; }
+  .switch { position: relative; width: 40px; height: 24px; border-radius: 999px; background: var(--color-rule-strong); transition: background-color var(--dur-base) var(--ease-out); flex: none; }
+  .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--color-surface); transition: transform var(--dur-base) var(--ease-settle); }
+  .switch[aria-checked="true"] { background: var(--color-ink); }
+  .switch[aria-checked="true"]::after { transform: translateX(16px); }
+
+  /* Rating */
+  .stars { display: inline-flex; gap: calc(var(--star) * .1); vertical-align: middle; }
+  .star { position: relative; width: var(--star); height: var(--star); display: inline-block; }
+  .star svg { width: var(--star); height: var(--star); display: block; fill: var(--color-rule-strong); }
+  .star-fill { position: absolute; inset: 0 auto 0 0; overflow: hidden; }
+  .star-fill svg { fill: var(--color-star); }
+  .rater { display: inline-flex; align-items: center; gap: 12px; cursor: pointer; user-select: none; touch-action: none; }
+  .rater-readout { font-family: var(--font-display); font-size: calc(26px * var(--display-scale)); min-width: 3ch; font-variant-numeric: tabular-nums; }
+  .ten { display: flex; gap: 4px; flex-wrap: wrap; }
+  .ten button { width: 28px; height: 32px; border: var(--hairline) solid var(--color-rule-strong); border-radius: var(--radius-xs); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .ten button[aria-pressed="true"] { background: var(--color-accent); color: var(--color-on-accent); border-color: var(--color-accent); }
+  .ten button.on { border-color: var(--color-accent); }
+  .rating-num { font-family: var(--font-display); font-size: calc(18px * var(--display-scale)); font-variant-numeric: tabular-nums; }
+  .rating-num small { font-family: var(--font-ui); font-size: 10px; color: var(--color-muted); margin-left: 1px; }
+  .heart { color: var(--color-accent-text); display: inline-flex; }
+  .heart svg.ic { width: var(--star, 16px); height: var(--star, 16px); }
+  .heart.on svg.ic { fill: currentColor; }
+  .heart.off { color: var(--color-rule-strong); }
+  .like-btn { color: var(--color-rule-strong); transition: transform var(--dur-base) var(--ease-settle); }
+  .like-btn svg.ic { width: 40px; height: 40px; }
+  .like-btn[aria-pressed="true"] { color: var(--color-accent-text); transform: scale(1.08); }
+  .like-btn[aria-pressed="true"] svg.ic { fill: currentColor; }
+
+  /* Poster (generated placeholder covers — real ones come from TMDB) */
+  .poster { position: relative; aspect-ratio: var(--poster-ratio); border-radius: var(--radius-poster); overflow: hidden; background: var(--p-bg); color: var(--p-ink); container-type: inline-size; box-shadow: inset 0 0 0 1px rgba(0,0,0,.07); }
+  .poster svg.art { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .poster-title { position: absolute; left: 9%; right: 9%; bottom: 13%; font-family: var(--font-display); font-weight: var(--display-weight); letter-spacing: var(--display-tracking); font-size: calc(12.5cqw * var(--display-scale)); line-height: 1.02; }
+  .poster-year { position: absolute; left: 9%; bottom: 5.5%; font-size: max(6px, 5cqw); letter-spacing: .2em; opacity: .8; }
+  .poster--xs .poster-title, .poster--xs .poster-year { display: none; }
+
+  .film-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: var(--grid-gap); }
+  .film-card { display: flex; flex-direction: column; gap: 8px; text-align: left; }
+  .film-card .poster { transition: transform var(--dur-base) var(--ease-out); }
+  .film-card:hover .poster { transform: translateY(-3px); }
+  .film-card .ft { font-size: 13px; line-height: 1.3; color: var(--color-ink); }
+  .film-card .fm { font-size: 11.5px; color: var(--color-muted); display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+
+  .shelf { display: flex; align-items: flex-end; gap: 4px; padding: 0 var(--space-3); border-bottom: 3px solid var(--color-ink); overflow-x: auto; min-height: 250px; }
+  .spine { flex: none; width: var(--w); height: var(--h); background: var(--p-bg); color: var(--p-ink); border-radius: var(--radius-xs) var(--radius-xs) 0 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 10px 0 8px; box-shadow: inset -3px 0 0 rgba(0,0,0,.12), inset 1px 0 0 rgba(255,255,255,.12); transition: transform var(--dur-base) var(--ease-out); }
+  .spine:hover, .spine:focus-visible { transform: translateY(-12px); }
+  .spine span { writing-mode: vertical-rl; transform: rotate(180deg); font-family: var(--font-display); font-weight: var(--display-weight); font-size: calc(14px * var(--display-scale)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-height: calc(var(--h) - 44px); }
+  .spine small { font-size: 8.5px; letter-spacing: .12em; opacity: .8; }
+
+  .film-list { border-top: var(--hairline) solid var(--color-rule); }
+  .list-row { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: var(--space-4); align-items: center; padding: var(--row-pad) 0; border-bottom: var(--hairline) solid var(--color-rule); }
+  .list-row .t { font-family: var(--font-display); font-weight: var(--display-weight); font-size: calc(19px * var(--display-scale)); line-height: 1.15; }
+  .list-row .m { font-size: 12px; color: var(--color-muted); }
+
+  /* Diary */
+  .month { display: flex; justify-content: space-between; align-items: baseline; padding: var(--space-5) 0 var(--space-2); border-bottom: var(--hairline) solid var(--color-ink); }
+  .diary-row { display: grid; grid-template-columns: 54px 34px minmax(0, 1fr) auto; gap: var(--space-4); align-items: center; padding: var(--row-pad) 0; border-bottom: var(--hairline) solid var(--color-rule); }
+  .d-day { display: flex; flex-direction: column; align-items: flex-start; line-height: 1; }
+  .d-day .display { font-size: calc(28px * var(--display-scale)); font-variant-numeric: tabular-nums; }
+  .d-day .label { margin-top: 4px; font-size: 9.5px; }
+  .d-title { font-family: var(--font-display); font-weight: var(--display-weight); font-size: calc(19px * var(--display-scale)); line-height: 1.15; }
+  .d-meta { font-size: 12px; color: var(--color-muted); }
+  .d-side { display: flex; align-items: center; gap: 10px; color: var(--color-muted); }
+  .d-side svg.ic { width: 15px; height: 15px; }
+
+  /* Stats */
+  .stat-row { display: grid; grid-template-columns: repeat(3, 1fr); border-top: var(--hairline) solid var(--color-ink); }
+  .stat { padding: var(--space-4) var(--space-4) var(--space-4) 0; border-right: var(--hairline) solid var(--color-rule); }
+  .stat + .stat { padding-left: var(--space-4); }
+  .stat:last-child { border-right: 0; }
+  .stat .label { display: block; margin-top: 8px; }
+  .bars { display: flex; align-items: flex-end; gap: 6px; height: 130px; margin-top: var(--space-6); }
+  .bars div { flex: 1; background: var(--color-ink); border-radius: var(--radius-xs) var(--radius-xs) 0 0; height: var(--v); position: relative; transform-origin: bottom; animation: grow var(--dur-sheet) var(--ease-out) both; animation-delay: calc(var(--i) * 30ms); }
+  .bars div.now { background: var(--color-accent); }
+  @keyframes grow { from { transform: scaleY(0); } }
+  .bar-labels { display: flex; gap: 6px; margin-top: 8px; }
+  .bar-labels span { flex: 1; text-align: center; font-size: 10px; letter-spacing: .1em; color: var(--color-muted); }
+  .arch { border: var(--hairline) solid var(--color-rule-strong); border-radius: 999px 999px var(--radius-md) var(--radius-md); padding: 64px var(--space-5) var(--space-5); text-align: center; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); background: var(--color-surface); }
+  .arch .t-display { font-size: calc(80px * var(--display-scale)); line-height: 1; }
+  .top-list { margin-top: var(--space-3); width: 100%; text-align: left; }
+  .top-list div { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: var(--hairline) solid var(--color-rule); font-size: 13.5px; }
+  .top-list div span:last-child { color: var(--color-muted); font-variant-numeric: tabular-nums; }
+
+  /* Phone + log sheet */
+  .app-demo { display: grid; grid-template-columns: 380px 1fr; gap: var(--space-7); align-items: start; }
+  @media (max-width: 860px) { .app-demo { grid-template-columns: 1fr; justify-items: center; } }
+  .phone { position: relative; width: 360px; height: 740px; border: 10px solid #0d0d0d; border-radius: 50px; overflow: hidden; background: var(--color-bg); box-shadow: 0 40px 80px -30px rgba(0,0,0,.45); }
+  .phone-notch { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); width: 96px; height: 26px; border-radius: 20px; background: #0d0d0d; z-index: 5; }
+  .phone-scroll { position: absolute; inset: 0 0 74px 0; overflow-y: auto; padding: 54px 18px 24px; scrollbar-width: none; }
+  .phone-scroll::-webkit-scrollbar { display: none; }
+  .ph-head { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: var(--space-4); }
+  .ph-head .t-h1 { font-size: calc(34px * var(--display-scale)); }
+  .ph-sec { display: flex; justify-content: space-between; align-items: baseline; margin: var(--space-5) 0 var(--space-3); }
+  .ph-shelf { display: flex; align-items: flex-end; gap: 3px; border-bottom: 2px solid var(--color-ink); padding: 0 6px; overflow-x: auto; scrollbar-width: none; }
+  .ph-shelf .spine { --w: 26px !important; }
+  .ph-shelf .spine span { font-size: calc(11px * var(--display-scale)); }
+  .ph-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .ph-card { position: relative; }
+  .ph-add { position: absolute; right: 5px; bottom: 5px; width: 28px; height: 28px; border-radius: var(--radius-control); background: var(--color-bg); color: var(--color-ink); display: grid; place-items: center; box-shadow: 0 2px 8px rgba(0,0,0,.18); transition: transform var(--dur-fast) var(--ease-out); }
+  .ph-add:active { transform: scale(.9); }
+  .ph-add svg.ic { width: 16px; height: 16px; stroke-width: 2; }
+  .ph-card .ft { font-size: 11px; margin-top: 6px; line-height: 1.25; }
+  .tabbar { position: absolute; left: 0; right: 0; bottom: 0; height: 74px; display: grid; grid-template-columns: repeat(5, 1fr); border-top: var(--hairline) solid var(--color-rule); background: var(--color-bg); padding-bottom: 14px; z-index: 2; }
+  .tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 9px; letter-spacing: .14em; text-transform: uppercase; color: var(--color-muted); }
+  .tab[aria-current="page"] { color: var(--color-ink); }
+  .tab .ring { width: 46px; height: 46px; border-radius: var(--radius-control); background: var(--color-accent); color: var(--color-on-accent); display: grid; place-items: center; margin-top: -6px; transition: transform var(--dur-fast) var(--ease-out); }
+  .tab .ring svg.ic { stroke-width: 2; }
+  .tab:active .ring { transform: scale(.92); }
+  .scrim { position: absolute; inset: 0; background: rgba(12, 9, 6, .42); opacity: 0; pointer-events: none; transition: opacity var(--dur-slow) var(--ease-out); z-index: 3; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--color-surface); border-radius: var(--radius-sheet) var(--radius-sheet) 0 0; padding: 10px 20px 26px; transform: translateY(105%); transition: transform var(--dur-sheet) var(--ease-out); box-shadow: var(--shadow-sheet); z-index: 4; }
+  .phone.open .scrim { opacity: 1; pointer-events: auto; }
+  .phone.open .sheet { transform: none; }
+  .grab { width: 36px; height: 4px; border-radius: 4px; background: var(--color-rule-strong); margin: 0 auto 14px; }
+  .sheet-film { display: grid; grid-template-columns: 54px 1fr; gap: 14px; align-items: center; padding-bottom: 14px; border-bottom: var(--hairline) solid var(--color-rule); }
+  .sheet-film .t { font-family: var(--font-display); font-weight: var(--display-weight); font-size: calc(23px * var(--display-scale)); line-height: 1.1; }
+  .sheet-block { padding: 14px 0; border-bottom: var(--hairline) solid var(--color-rule); }
+  .sheet-block > .label { display: flex; justify-content: space-between; margin-bottom: 10px; }
+  .saved { color: var(--color-accent-text); display: inline-flex; gap: 4px; align-items: center; opacity: 0; transition: opacity var(--dur-base); }
+  .saved.on { opacity: 1; }
+  .saved svg.ic { width: 13px; height: 13px; stroke-width: 2.2; }
+  .sheet textarea { width: 100%; min-height: 64px; resize: none; border: 0; background: var(--color-sunken); border-radius: var(--radius-sm); padding: 10px 12px; font-size: 13.5px; outline: none; }
+  .sheet textarea:focus { box-shadow: inset 0 0 0 1px var(--color-ink); }
+  .sheet .btn--primary { width: 100%; margin-top: 16px; }
+  .toast { position: absolute; left: 50%; top: 48px; transform: translate(-50%, -12px); opacity: 0; background: var(--color-ink); color: var(--color-bg); padding: 8px 14px; border-radius: var(--radius-control); font-size: 12px; white-space: nowrap; transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out); z-index: 6; display: flex; gap: 6px; align-items: center; }
+  .toast.on { opacity: 1; transform: translate(-50%, 0); }
+  .toast svg.ic { width: 14px; height: 14px; stroke-width: 2.2; }
+  .steps { counter-reset: s; display: flex; flex-direction: column; }
+  .steps li { list-style: none; display: grid; grid-template-columns: 40px 1fr; gap: var(--space-3); padding: var(--space-4) 0; border-bottom: var(--hairline) solid var(--color-rule); }
+  .steps li::before { counter-increment: s; content: counter(s, decimal-leading-zero); font-family: var(--font-display); font-size: calc(22px * var(--display-scale)); color: var(--color-muted); line-height: 1.1; }
+  .steps b { font-weight: var(--weight-medium); display: block; margin-bottom: 2px; }
+  .steps p { font-size: 14px; color: var(--color-ink-2); }
+
+  /* Customisation table + layers */
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; font-weight: var(--weight-medium); font-size: var(--text-label); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--color-muted); padding: 0 var(--space-3) var(--space-3) 0; border-bottom: var(--hairline) solid var(--color-ink); }
+  td { padding: var(--space-3) var(--space-3) var(--space-3) 0; border-bottom: var(--hairline) solid var(--color-rule); vertical-align: top; }
+  td:first-child { font-family: var(--font-display); font-weight: var(--display-weight); font-size: calc(18px * var(--display-scale)); white-space: nowrap; }
+  td:last-child { color: var(--color-ink-2); }
+  .layers { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; align-items: stretch; gap: var(--space-3); margin-top: var(--space-6); }
+  .layer { border: var(--hairline) solid var(--color-rule-strong); border-radius: var(--radius-md); padding: var(--space-4); display: flex; flex-direction: column; gap: 6px; }
+  .layer.user { border-style: dashed; border-color: var(--color-accent-text); }
+  .layer p { font-size: 12.5px; color: var(--color-ink-2); }
+  .layer code { font-family: "IBM Plex Mono", monospace; font-size: 11px; color: var(--color-muted); }
+  .arrow { align-self: center; color: var(--color-muted); }
+  .layer-stack { display: flex; flex-direction: column; gap: var(--space-3); }
+  @media (max-width: 860px) { .layers { grid-template-columns: 1fr; } .arrow { transform: rotate(90deg); justify-self: center; } }
+
+  pre { background: var(--color-sunken); border-radius: var(--radius-md); padding: var(--space-5); overflow-x: auto; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 12.5px; line-height: 1.6; color: var(--color-ink-2); }
+  pre .c { color: var(--color-muted); }
+  footer { border-top: var(--hairline) solid var(--color-rule); padding-top: var(--space-5); margin-top: var(--space-7); font-size: 12.5px; color: var(--color-muted); display: flex; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<div class="layout">
+<main>
+
+  <!-- ===================== Hero ===================== -->
+  <header class="hero">
+    <div class="hero-meta">
+      <span class="label">Design system</span>
+      <span class="label">v0.1 · November 2026</span>
+      <span class="label">Working title: Film Diary</span>
+    </div>
+    <h1 class="display hero-title">A personal film <mark>archive</mark>, not a database.</h1>
+    <p class="t-lead">The visual language and token system for an installable, local-first film diary. Warm paper, quiet type, hairlines and posters that carry the colour. Built so every person can make it their own.</p>
+    <div class="chips">
+      <span class="chip">Archive</span><span class="chip">Paper</span><span class="chip">Editorial</span><span class="chip">Hairline</span><span class="chip">Bauhaus</span><span class="chip">Local-first</span><span class="chip" aria-pressed="true">Yours</span>
+    </div>
+  </header>
+
+  <!-- ===================== 01 Principles ===================== -->
+  <section id="principles">
+    <div class="sec-head">
+      <div class="sec-num">01</div>
+      <div>
+        <h2 class="display t-h1">Principles</h2>
+        <p class="sec-intro">Drawn from four references: the むちねこ concept sheet (restraint, greys, tracked labels), Margin (paper, serif, shelves), the Kurosawa VHS archive (dark mode, spines, decades) and a golden-hour wallpaper (warm light, calm).</p>
+      </div>
+    </div>
+    <div class="principles">
+      <div class="principle"><span class="label">01</span><h3 class="display t-h3">Paper by day, screening room by night</h3><p>Light themes feel like warm paper. Dark themes feel like a cinema just before the lights go down.</p></div>
+      <div class="principle"><span class="label">02</span><h3 class="display t-h3">Posters carry the colour</h3><p>The interface stays nearly monochrome, so every cover reads like a spine on a shelf.</p></div>
+      <div class="principle"><span class="label">03</span><h3 class="display t-h3">Editorial type</h3><p>A display face for titles and big numbers. Small, tracked capitals for labels and navigation.</p></div>
+      <div class="principle"><span class="label">04</span><h3 class="display t-h3">Hairlines, not boxes</h3><p>Structure comes from thin rules and space, not from cards and drop shadows.</p></div>
+      <div class="principle"><span class="label">05</span><h3 class="display t-h3">One accent, used sparingly</h3><p>The accent marks the one thing that matters on a screen: your rating, the log button.</p></div>
+      <div class="principle"><span class="label">06</span><h3 class="display t-h3">Yours to shape</h3><p>Theme, accent, type, corners, density and layout are settings, with guardrails so it always looks designed.</p></div>
+    </div>
+  </section>
+
+  <!-- ===================== 02 Colour ===================== -->
+  <section id="colour">
+    <div class="sec-head">
+      <div class="sec-num">02</div>
+      <div>
+        <h2 class="display t-h1">Colour</h2>
+        <p class="sec-intro">Three themes, each with a tested light and dark palette. Components never use raw colours, only the roles below, so any theme or custom accent works everywhere. Click a theme to apply it.</p>
+      </div>
+    </div>
+    <div class="themes" id="themes"></div>
+    <div class="sub">
+      <span class="label">Semantic roles · current theme · contrast checked live</span>
+      <div class="tokens" id="tokens"></div>
+    </div>
+  </section>
+
+  <!-- ===================== 03 Typography ===================== -->
+  <section id="type">
+    <div class="sec-head">
+      <div class="sec-num">03</div>
+      <div>
+        <h2 class="display t-h1">Typography</h2>
+        <p class="sec-intro">Two roles: a display face for film titles and numerals, and a UI face for everything you read quickly. Users pick from four curated pairings. Sizes rebalance per pairing so the hierarchy holds.</p>
+      </div>
+    </div>
+    <div class="pairings" id="pairings">
+      <button class="pair" data-type="classic" data-pick-type="classic"><span class="label">Classic</span><span class="display">Tokyo Story</span><p>Cormorant Garamond + Inter</p></button>
+      <button class="pair" data-type="editorial" data-pick-type="editorial"><span class="label">Editorial</span><span class="display">Tokyo Story</span><p>Instrument Serif + Instrument Sans</p></button>
+      <button class="pair" data-type="modern" data-pick-type="modern"><span class="label">Modern</span><span class="display">Tokyo Story</span><p>Inter Tight + Inter</p></button>
+      <button class="pair" data-type="typewriter" data-pick-type="typewriter"><span class="label">Typewriter</span><span class="display">Tokyo Story</span><p>Courier Prime + IBM Plex Mono</p></button>
+    </div>
+    <div class="sub">
+      <span class="label">Scale · current pairing</span>
+      <div class="spec-row"><span class="label">Display</span><span class="display t-display">Throne of Blood</span><span class="spec">68 × scale / 1.05</span></div>
+      <div class="spec-row"><span class="label">Heading 1</span><span class="display t-h1">Your year in film</span><span class="spec">44 × scale / 1.05</span></div>
+      <div class="spec-row"><span class="label">Heading 2</span><span class="display t-h2">Recently logged</span><span class="spec">30 × scale / 1.25</span></div>
+      <div class="spec-row"><span class="label">Heading 3</span><span class="display t-h3">In the Mood for Love</span><span class="spec">22 × scale / 1.25</span></div>
+      <div class="spec-row"><span class="label">Numeral</span><span class="display t-num">115</span><span class="spec">56 × scale, tabular</span></div>
+      <div class="spec-row"><span class="label">Lead</span><span class="t-lead">A quiet place for every film you’ve loved.</span><span class="spec">UI 19 / 1.45</span></div>
+      <div class="spec-row"><span class="label">Body</span><span>Two lonely people, a narrow staircase, and a rice-noodle stall. The film you keep coming back to.</span><span class="spec">UI 16 / 1.55</span></div>
+      <div class="spec-row"><span class="label">Small</span><span class="t-small">2000 · Wong Kar-wai · 98 min</span><span class="spec">UI 13</span></div>
+      <div class="spec-row"><span class="label">Label</span><span class="label" style="color:var(--color-ink-2)">Watched · November 2026</span><span class="spec">UI 11, caps, +0.18em</span></div>
+    </div>
+  </section>
+
+  <!-- ===================== 04 Space & shape ===================== -->
+  <section id="space">
+    <div class="sec-head">
+      <div class="sec-num">04</div>
+      <div>
+        <h2 class="display t-h1">Space &amp; shape</h2>
+        <p class="sec-intro">A 4px spacing scale. Corner radii move together as one setting (sharp, crisp or soft), so shapes stay consistent whichever the user picks.</p>
+      </div>
+    </div>
+    <div class="two">
+      <div id="spacing"></div>
+      <div>
+        <div class="radii">
+          <div class="radius"><div class="box" style="--r:var(--radius-xs)"></div><code>radius-xs</code></div>
+          <div class="radius"><div class="box" style="--r:var(--radius-sm)"></div><code>radius-sm</code></div>
+          <div class="radius"><div class="box" style="--r:var(--radius-md)"></div><code>radius-md</code></div>
+          <div class="radius"><div class="box" style="--r:var(--radius-lg)"></div><code>radius-lg</code></div>
+        </div>
+        <div class="rules">
+          <div><code>--color-rule</code><span></span></div>
+          <div><code>--color-rule-strong</code><span class="strong"></span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 05 Motion ===================== -->
+  <section id="motion">
+    <div class="sec-head">
+      <div class="sec-num">05</div>
+      <div>
+        <h2 class="display t-h1">Motion</h2>
+        <p class="sec-intro">Quick and quiet. Things arrive with an ease-out, move between places with ease-in-out, and small confirmations (toggles, stars) settle with a tiny overshoot. Reduced-motion users get instant changes.</p>
+      </div>
+    </div>
+    <div class="tracks" id="tracks">
+      <div class="motion-row"><b>Fast · out</b><div class="track"><span class="dot" style="transition:left var(--dur-fast) var(--ease-out)"></span></div><code>120ms · press, hover</code></div>
+      <div class="motion-row"><b>Base · settle</b><div class="track"><span class="dot" style="transition:left var(--dur-base) var(--ease-settle)"></span></div><code>200ms · toggle, star</code></div>
+      <div class="motion-row"><b>Slow · in-out</b><div class="track"><span class="dot" style="transition:left var(--dur-slow) var(--ease-in-out)"></span></div><code>320ms · theme, page</code></div>
+      <div class="motion-row"><b>Sheet · out</b><div class="track"><span class="dot" style="transition:left var(--dur-sheet) var(--ease-out)"></span></div><code>420ms · bottom sheet</code></div>
+    </div>
+    <div style="margin-top:var(--space-4)"><button class="btn btn--secondary" id="playMotion">Play</button></div>
+  </section>
+
+  <!-- ===================== 06 Components ===================== -->
+  <section id="components">
+    <div class="sec-head">
+      <div class="sec-num">06</div>
+      <div>
+        <h2 class="display t-h1">Components</h2>
+        <p class="sec-intro">Everything below is live: change any setting in the panel and the components follow.</p>
+      </div>
+    </div>
+    <div class="comp-grid">
+      <div class="comp">
+        <span class="label">Buttons</span>
+        <div class="row-wrap">
+          <button class="btn btn--primary"><svg class="ic" data-i="plus"></svg>Log film</button>
+          <button class="btn btn--secondary">Add to watchlist</button>
+        </div>
+        <div class="row-wrap">
+          <button class="btn btn--quiet">See all</button>
+          <button class="icon-btn" aria-label="Like" data-toggle aria-pressed="true"><svg class="ic" data-i="heart"></svg></button>
+          <button class="icon-btn" aria-label="Rewatch" data-toggle aria-pressed="false"><svg class="ic" data-i="repeat"></svg></button>
+          <button class="btn btn--primary" disabled>Disabled</button>
+        </div>
+        <p class="note">One primary (accent) button per screen at most. Secondary uses ink, never a second colour.</p>
+      </div>
+      <div class="comp">
+        <span class="label">Tags &amp; filters</span>
+        <div class="row-wrap">
+          <button class="chip" data-toggle aria-pressed="true">Cinema</button>
+          <button class="chip" data-toggle aria-pressed="false">Rewatch</button>
+          <button class="chip" data-toggle aria-pressed="false">With friends</button>
+          <button class="chip" data-toggle aria-pressed="false">Criterion</button>
+        </div>
+        <div class="tabs" data-single>
+          <button aria-pressed="true">All</button><button aria-pressed="false">50s</button><button aria-pressed="false">70s</button><button aria-pressed="false">90s</button><button aria-pressed="false">20s</button>
+        </div>
+        <p class="note">Pill tags from the むちねこ sheet. Boxed decade tabs from the Kurosawa archive. Selected state is ink, not accent.</p>
+      </div>
+      <div class="comp">
+        <span class="label">Search &amp; toggles</span>
+        <label class="field"><svg class="ic" data-i="search"></svg><input placeholder="Search films, people, lists"></label>
+        <div>
+          <div class="toggle-row">Rewatch <button class="switch" role="switch" aria-checked="true" aria-label="Rewatch"></button></div>
+          <div class="toggle-row">Contains spoilers <button class="switch" role="switch" aria-checked="false" aria-label="Contains spoilers"></button></div>
+        </div>
+        <p class="note">Inputs sit in a sunken well with no border. Focus draws a 1px ink line.</p>
+      </div>
+      <div class="comp">
+        <span class="label">Rating · follows your rating style</span>
+        <div class="rater" id="demoRater"></div>
+        <p class="note">Tap the left half of a star for a half star. Stored internally as half-stars, so a 10-point or like-only view never loses data and export stays Letterboxd-compatible.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 07 Patterns ===================== -->
+  <section id="patterns">
+    <div class="sec-head">
+      <div class="sec-num">07</div>
+      <div>
+        <h2 class="display t-h1">Patterns</h2>
+        <p class="sec-intro">How the pieces come together on real screens. Covers are generated placeholders (seeded from the title); real posters come from TMDB.</p>
+      </div>
+    </div>
+
+    <div class="sub" style="margin-top:0">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:var(--space-4)">
+        <span class="label">Films shown as · <span id="displayName">Grid</span></span>
+        <div class="seg" data-key="display"><button data-v="grid">Grid</button><button data-v="shelf">Shelf</button><button data-v="list">List</button></div>
+      </div>
+      <div id="films"></div>
+    </div>
+
+    <div class="sub two diary-stats">
+      <div>
+        <span class="label">Diary</span>
+        <div id="diary"></div>
+      </div>
+      <div>
+        <span class="label">Stats</span>
+        <div class="stat-row">
+          <div class="stat"><span class="display t-num">115</span><span class="label">Films this year</span></div>
+          <div class="stat"><span class="display t-num">212</span><span class="label">Hours</span></div>
+          <div class="stat"><span class="display t-num">4.1</span><span class="label">Avg rating</span></div>
+        </div>
+        <div class="bars" id="bars"></div>
+        <div class="bar-labels" id="barLabels"></div>
+        <div class="arch" style="margin-top:var(--space-6)">
+          <span class="label">Your year in film</span>
+          <span class="display t-display">2026</span>
+          <div class="top-list">
+            <div><span>Wong Kar-wai</span><span>7 films</span></div>
+            <div><span>Akira Kurosawa</span><span>6 films</span></div>
+            <div><span>Wim Wenders</span><span>5 films</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sub">
+      <span class="label">App · two-tap logging</span>
+      <div class="app-demo">
+        <div class="phone" id="phone">
+          <div class="phone-notch"></div>
+          <div class="toast" id="toast"><svg class="ic" data-i="check"></svg><span id="toastText">Logged</span></div>
+          <div class="phone-scroll">
+            <div class="ph-head">
+              <div><span class="label" id="todayLabel">Today</span><div class="display t-h1">Tonight</div></div>
+              <button class="icon-btn" aria-label="Search"><svg class="ic" data-i="search"></svg></button>
+            </div>
+            <div class="ph-sec"><span class="label">Up next · Watchlist</span><button class="btn--quiet btn" style="font-size:12px">All</button></div>
+            <div class="ph-shelf" id="phShelf"></div>
+            <div class="ph-sec"><span class="label">Popular this week</span></div>
+            <div class="ph-grid" id="phGrid"></div>
+          </div>
+          <nav class="tabbar">
+            <button class="tab" aria-current="page"><svg class="ic" data-i="home"></svg>Home</button>
+            <button class="tab"><svg class="ic" data-i="search"></svg>Search</button>
+            <button class="tab" id="tabLog" aria-label="Log a film"><span class="ring"><svg class="ic" data-i="plus"></svg></span></button>
+            <button class="tab"><svg class="ic" data-i="book"></svg>Diary</button>
+            <button class="tab"><svg class="ic" data-i="chart"></svg>Stats</button>
+          </nav>
+          <div class="scrim" id="scrim"></div>
+          <div class="sheet" id="sheet" role="dialog" aria-label="Log film">
+            <div class="grab"></div>
+            <div class="sheet-film"><div id="sheetPoster"></div><div><div class="t" id="sheetTitle"></div><div class="t-small" id="sheetMeta"></div></div></div>
+            <div class="sheet-block">
+              <div class="label"><span>Rating</span><span class="saved" id="saved"><svg class="ic" data-i="check"></svg>Saved to diary</span></div>
+              <div class="rater" id="sheetRater"></div>
+            </div>
+            <div class="sheet-block">
+              <div class="label"><span>Watched</span></div>
+              <div class="row-wrap" data-single-chips>
+                <button class="chip" aria-pressed="true">Today</button><button class="chip" aria-pressed="false">Yesterday</button><button class="chip" aria-pressed="false">Pick a date</button>
+              </div>
+            </div>
+            <div class="sheet-block" style="border-bottom:0;padding-bottom:0">
+              <div class="row-wrap" style="margin-bottom:10px">
+                <button class="icon-btn" aria-label="Like" data-toggle aria-pressed="false"><svg class="ic" data-i="heart"></svg></button>
+                <button class="icon-btn" aria-label="Rewatch" data-toggle aria-pressed="false"><svg class="ic" data-i="repeat"></svg></button>
+              </div>
+              <textarea placeholder="Add a review (optional)"></textarea>
+            </div>
+            <button class="btn btn--primary" id="sheetDone">Done</button>
+          </div>
+        </div>
+        <div>
+          <ol class="steps">
+            <li><div><b>Tap + on any film</b><p>On a poster, a search result, or the centre tab. The sheet rises over what you were doing. No page change.</p></div></li>
+            <li><div><b>Tap a star</b><p>That’s it: logged for today. A quiet “Saved to diary” confirms it. Date, like, rewatch and review are all optional.</p></div></li>
+            <li><div><b>Keep going</b><p>Swipe down or tap Done. You’re back exactly where you were.</p></div></li>
+          </ol>
+          <p class="t-small" style="margin-top:var(--space-4)">Try it in the phone. Bottom sheet uses <code>--dur-sheet</code> and <code>--ease-out</code>; the accent appears only on the log button and the stars.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 08 Customisation ===================== -->
+  <section id="custom">
+    <div class="sec-head">
+      <div class="sec-num">08</div>
+      <div>
+        <h2 class="display t-h1">Customisation</h2>
+        <p class="sec-intro">The core promise: it’s your app. Users get real choices, but every option is curated and guarded, so no combination can look broken or become unreadable.</p>
+      </div>
+    </div>
+    <table>
+      <thead><tr><th>Setting</th><th>Options</th><th>Guardrail</th></tr></thead>
+      <tbody>
+        <tr><td>Theme</td><td>Paper · Margin · Golden Hour</td><td>Each ships a tested light and dark palette.</td></tr>
+        <tr><td>Mode</td><td>Light · Dark · System</td><td>Follows the device by default.</td></tr>
+        <tr><td>Accent</td><td>6 curated + any custom colour</td><td>Auto-adjusted to keep text at 4.5:1 contrast; stars stay visible at 3:1.</td></tr>
+        <tr><td>Typeface</td><td>Classic · Editorial · Modern · Typewriter</td><td>Curated pairs; display sizes rebalanced per pair.</td></tr>
+        <tr><td>Corners</td><td>Sharp · Crisp · Soft</td><td>All radii change together.</td></tr>
+        <tr><td>Density</td><td>Comfortable · Compact</td><td>Hit areas never drop below 44px.</td></tr>
+        <tr><td>Films shown as</td><td>Grid · Shelf · List</td><td>Same data, three views.</td></tr>
+        <tr><td>Rating</td><td>Stars · 10-point · Like</td><td>Always stored as half-stars.</td></tr>
+        <tr><td>Home</td><td>Reorder and hide sections</td><td>Designed in the next pass.</td></tr>
+      </tbody>
+    </table>
+    <div class="layers">
+      <div class="layer"><span class="label">1 · Primitives</span><p>Spacing, type sizes, motion. Never change.</p><code>--space-4 · --text-h2 · --dur-base</code></div>
+      <span class="arrow">→</span>
+      <div class="layer-stack">
+        <div class="layer"><span class="label">2 · Semantic roles</span><p>What a colour or size is for, per theme and mode.</p><code>--color-ink · --color-accent</code></div>
+        <div class="layer user"><span class="label">User layer</span><p>Accent, type, corners, density. Overrides roles, never components.</p><code>data-type · data-corners · inline accent</code></div>
+      </div>
+      <span class="arrow">→</span>
+      <div class="layer"><span class="label">3 · Components</span><p>Only read roles, so every combination just works.</p><code>.btn · .poster · .sheet</code></div>
+    </div>
+  </section>
+
+  <!-- ===================== 09 Code ===================== -->
+  <section id="code">
+    <div class="sec-head">
+      <div class="sec-num">09</div>
+      <div>
+        <h2 class="display t-h1">In code</h2>
+        <p class="sec-intro">All tokens live in <code>tokens.css</code> next to this page. The app imports it as-is and maps it into Tailwind.</p>
+      </div>
+    </div>
+<pre><span class="c">/* Settings are attributes on &lt;html&gt; */</span>
+&lt;html data-theme="paper" data-mode="dark" data-type="editorial"
+      data-corners="soft" data-density="compact"&gt;
+
+<span class="c">/* Components only read semantic roles */</span>
+.log-button {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  height: var(--control-h);
+  border-radius: var(--radius-control);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+<span class="c">/* A custom accent is set inline after the contrast guardrail */</span>
+document.documentElement.style.setProperty('--color-accent', fitted.fill);</pre>
+    <footer>
+      <span>Film Diary design system · v0.1 · local file</span>
+      <span>Fonts: Google Fonts (SIL Open Font License). Covers are generated placeholders.</span>
+    </footer>
+  </section>
+</main>
+
+<!-- ===================== Customise panel ===================== -->
+<aside class="panel" aria-label="Customise">
+  <span class="label">Customise</span>
+  <div class="display panel-title">Make it yours</div>
+  <p class="panel-note">Each control here is a setting users will have in the app. Saved in this browser.</p>
+  <div class="ctrl"><span class="label">Theme</span><div class="seg" data-key="theme"><button data-v="paper">Paper</button><button data-v="margin">Margin</button><button data-v="golden">Golden Hour</button></div></div>
+  <div class="ctrl"><span class="label">Mode</span><div class="seg" data-key="mode"><button data-v="light">Light</button><button data-v="dark">Dark</button><button data-v="system">System</button></div></div>
+  <div class="ctrl"><span class="label">Accent</span><div class="swatches" id="swatches"></div><p class="guard" id="guard" hidden></p></div>
+  <div class="ctrl"><span class="label">Typeface</span><div class="seg" data-key="type"><button data-v="classic">Classic</button><button data-v="editorial">Editorial</button><button data-v="modern">Modern</button><button data-v="typewriter">Typewriter</button></div></div>
+  <div class="ctrl"><span class="label">Corners</span><div class="seg" data-key="corners"><button data-v="sharp">Sharp</button><button data-v="crisp">Crisp</button><button data-v="soft">Soft</button></div></div>
+  <div class="ctrl"><span class="label">Density</span><div class="seg" data-key="density"><button data-v="comfortable">Comfortable</button><button data-v="compact">Compact</button></div></div>
+  <div class="ctrl"><span class="label">Films shown as</span><div class="seg" data-key="display"><button data-v="grid">Grid</button><button data-v="shelf">Shelf</button><button data-v="list">List</button></div></div>
+  <div class="ctrl"><span class="label">Rating</span><div class="seg" data-key="rating"><button data-v="stars">Stars</button><button data-v="ten">10-point</button><button data-v="like">Like</button></div></div>
+  <button class="btn btn--quiet" id="reset">Reset to defaults</button>
+</aside>
+</div>
+
+<script>
+(() => {
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const root = document.documentElement;
+  const KEY = 'film-diary-ds-settings';
+
+  /* ---------- Icons ---------- */
+  const ICONS = {
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    heart: '<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"/>',
+    repeat: '<path d="M17 3l3 3-3 3"/><path d="M4 12v-1a5 5 0 0 1 5-5h11"/><path d="M7 21l-3-3 3-3"/><path d="M20 12v1a5 5 0 0 1-5 5H4"/>',
+    search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',
+    home: '<path d="M4 10.5L12 4l8 6.5V20H15v-5.5H9V20H4z"/>',
+    book: '<path d="M6 4h11a2 2 0 0 1 2 2v14H8a2 2 0 0 1-2-2z"/><path d="M6 18a2 2 0 0 1 2-2h11"/><path d="M10 8h5"/>',
+    chart: '<path d="M4 20h16"/><path d="M7 16v-5"/><path d="M12 16V6"/><path d="M17 16v-8"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    review: '<path d="M5 5h14v10H9l-4 4z"/>'
+  };
+  const icon = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
+  const hydrateIcons = (el = document) => $$('svg[data-i]', el).forEach(s => { s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = ICONS[s.dataset.i]; s.removeAttribute('data-i'); });
+
+  /* ---------- Sample data ---------- */
+  const FILMS = [
+    { t: 'Perfect Days', y: 2023, d: 'Wim Wenders', r: 4.5, date: '2026-11-27', re: true, rv: true },
+    { t: 'Past Lives', y: 2023, d: 'Celine Song', r: 4.5, date: '2026-11-24' },
+    { t: 'Throne of Blood', y: 1957, d: 'Akira Kurosawa', r: 4, date: '2026-11-21', rv: true },
+    { t: 'Aftersun', y: 2022, d: 'Charlotte Wells', r: 4.5, date: '2026-11-16' },
+    { t: 'In the Mood for Love', y: 2000, d: 'Wong Kar-wai', r: 5, date: '2026-11-09', re: true },
+    { t: 'Stalker', y: 1979, d: 'Andrei Tarkovsky', r: 4, date: '2026-11-02' },
+    { t: 'Tokyo Story', y: 1953, d: 'Yasujirō Ozu', r: 5, date: '2026-10-28', rv: true },
+    { t: 'Chungking Express', y: 1994, d: 'Wong Kar-wai', r: 4, date: '2026-10-19' },
+    { t: 'Paris, Texas', y: 1984, d: 'Wim Wenders', r: 4.5, date: '2026-10-11' },
+    { t: 'Seven Samurai', y: 1954, d: 'Akira Kurosawa', r: 5, date: '2026-10-04' },
+    { t: 'Spirited Away', y: 2001, d: 'Hayao Miyazaki', r: 4.5, date: '2026-09-27' },
+    { t: 'Portrait of a Lady on Fire', y: 2019, d: 'Céline Sciamma', r: 4.5, date: '2026-09-14' }
+  ];
+
+  /* ---------- Colour maths ---------- */
+  const hexToRgb = h => { h = h.replace('#', '').trim(); if (h.length === 3) h = [...h].map(c => c + c).join(''); const n = parseInt(h.slice(0, 6), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+  const rgbToHex = a => '#' + a.map(v => Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0')).join('').toUpperCase();
+  const lum = h => { const [r, g, b] = hexToRgb(h).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * r + .7152 * g + .0722 * b; };
+  const contrast = (a, b) => { const A = lum(a), B = lum(b); return (Math.max(A, B) + .05) / (Math.min(A, B) + .05); };
+  const mix = (a, b, t) => { const A = hexToRgb(a), B = hexToRgb(b); return rgbToHex(A.map((v, i) => Math.round(v + (B[i] - v) * t))); };
+  const isHex = v => /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test((v || '').trim());
+
+  function fitAccent(hex, bg) {
+    const notes = [];
+    let fill = hex.toUpperCase();
+    const on = contrast(fill, '#FFFFFF') >= contrast(fill, '#111111') ? '#FFFFFF' : '#111111';
+    let i = 0; while (contrast(fill, on) < 4.5 && i < 40) { fill = mix(fill, on === '#FFFFFF' ? '#000000' : '#FFFFFF', .05); i++; }
+    if (i) notes.push('the fill was deepened so text on it stays readable');
+    const toward = lum(bg) > .3 ? '#000000' : '#FFFFFF';
+    let text = fill, j = 0; while (contrast(text, bg) < 4.5 && j < 40) { text = mix(text, toward, .05); j++; }
+    if (j) notes.push(`a ${toward === '#000000' ? 'deeper' : 'lighter'} shade is used wherever the accent is text`);
+    let star = fill, k = 0; while (contrast(star, bg) < 3 && k < 40) { star = mix(star, toward, .05); k++; }
+    if (k) notes.push('stars were adjusted to stay visible');
+    return { fill, on, text, star, note: notes.length ? `Guardrail: ${notes.join('; ')}.` : '' };
+  }
+
+  /* ---------- Generated covers ---------- */
+  const POSTER_COLORS = ['#C8341E', '#2F55A0', '#E2B13C', '#1F3D33', '#7A3B5C', '#D98C5F', '#2B2B2B', '#8FA3A6', '#4E6B3A', '#E9E2D0', '#B85C38', '#3C4A6B'];
+  const hash = s => { let h = 2166136261; for (const c of s) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+  function coverColors(t) {
+    const h = hash(t), P = POSTER_COLORS;
+    const bg = P[h % P.length];
+    let fg = P[(h >>> 4) % P.length]; if (fg === bg) fg = P[(h % P.length + 5) % P.length];
+    const ink = lum(bg) > .35 ? '#161412' : '#F6F2EA';
+    return { h, bg, fg, ink };
+  }
+  function poster(f, cls = '') {
+    const { h, bg, fg, ink } = coverColors(f.t);
+    const k = (h >>> 8) % 5;
+    let art = '';
+    if (k === 0) art = `<circle cx="${70 + (h >>> 10) % 60}" cy="${95 + (h >>> 12) % 40}" r="${55 + (h >>> 14) % 25}" fill="${fg}"/>`;
+    if (k === 1) art = `<path d="M10 190 A90 90 0 0 1 190 190 Z" fill="${fg}"/><rect x="10" y="196" width="180" height="4" fill="${ink}" opacity=".7"/>`;
+    if (k === 2) art = [0, 1, 2, 3, 4].map(i => `<rect x="0" y="${34 + i * 30}" width="200" height="${10 + (i % 2) * 6}" fill="${fg}"/>`).join('');
+    if (k === 3) art = `<rect x="26" y="34" width="86" height="86" fill="${fg}"/><circle cx="132" cy="146" r="44" fill="${ink}" opacity=".85"/>`;
+    if (k === 4) art = `<path d="M0 40 L200 200 L200 40 Z" fill="${fg}"/><circle cx="60" cy="80" r="18" fill="${ink}" opacity=".85"/>`;
+    return `<div class="poster ${cls}" style="--p-bg:${bg};--p-ink:${ink}"><svg class="art" viewBox="0 0 200 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${art}</svg><div class="poster-title">${f.t}</div><div class="poster-year">${f.y}</div></div>`;
+  }
+  function spine(f) {
+    const { h, bg, ink } = coverColors(f.t);
+    return `<button class="spine" style="--p-bg:${bg};--p-ink:${ink};--w:${32 + (h >>> 6) % 16}px;--h:${176 + (h >>> 9) % 64}px" title="${f.t} (${f.y})"><span>${f.t}</span><small>${String(f.y).slice(2)}</small></button>`;
+  }
+
+  /* ---------- Ratings ---------- */
+  const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3L2.9 9.5l6.3-.9z"/></svg>';
+  function starsHTML(v, size = 14) {
+    let s = `<span class="stars" style="--star:${size}px" role="img" aria-label="${v} out of 5 stars">`;
+    for (let i = 0; i < 5; i++) { const f = Math.max(0, Math.min(1, v - i)); s += `<span class="star">${STAR}<span class="star-fill" style="width:${f * 100}%">${STAR}</span></span>`; }
+    return s + '</span>';
+  }
+  function ratingHTML(v, size = 13) {
+    if (S.rating === 'ten') return `<span class="rating-num">${Math.round(v * 2)}<small>/10</small></span>`;
+    if (S.rating === 'like') return `<span class="heart ${v >= 4 ? 'on' : 'off'}" style="--star:${size + 3}px" aria-label="${v >= 4 ? 'Liked' : 'Not liked'}">${icon('heart')}</span>`;
+    return starsHTML(v, size);
+  }
+
+  const raters = [];
+  function makeRater(el, { size = 30, value = 0, readout = true, onChange = () => {} } = {}) {
+    let v = value;
+    const fmt = x => x ? (S.rating === 'ten' ? `${Math.round(x * 2)}` : x.toFixed(1).replace('.0', '')) : '–';
+    function draw(x = v) {
+      if (S.rating === 'stars') {
+        el.innerHTML = starsHTML(x, size) + (readout ? `<span class="rater-readout">${fmt(x)}</span>` : '');
+      } else if (S.rating === 'ten') {
+        el.innerHTML = '<div class="ten">' + Array.from({ length: 10 }, (_, i) => `<button data-n="${i + 1}" aria-pressed="${Math.round(x * 2) === i + 1}" class="${Math.round(x * 2) > i ? 'on' : ''}">${i + 1}</button>`).join('') + '</div>';
+      } else {
+        el.innerHTML = `<button class="like-btn" aria-pressed="${x >= 4}" aria-label="Like">${icon('heart')}</button><span class="label">${x >= 4 ? 'Liked' : 'Tap to like'}</span>`;
+      }
+    }
+    const fromEvent = e => { const s = $('.stars', el); if (!s) return v; const r = s.getBoundingClientRect(); const x = (e.clientX - r.left) / r.width * 5; return Math.max(.5, Math.min(5, Math.ceil(x * 2) / 2)); };
+    el.addEventListener('pointermove', e => { if (S.rating === 'stars' && e.pointerType === 'mouse') draw(fromEvent(e)); });
+    el.addEventListener('pointerleave', () => draw());
+    el.addEventListener('click', e => {
+      if (S.rating === 'stars') { if (!e.target.closest('.stars')) return; v = fromEvent(e); }
+      else if (S.rating === 'ten') { const b = e.target.closest('button[data-n]'); if (!b) return; v = +b.dataset.n / 2; }
+      else { if (!e.target.closest('.like-btn')) return; v = v >= 4 ? 0 : 4; }
+      draw(); onChange(v);
+    });
+    const api = { draw, set(x) { v = x; draw(); } };
+    raters.push(api); draw();
+    return api;
+  }
+
+  /* ---------- Settings ---------- */
+  const DEFAULTS = { theme: 'paper', mode: 'light', accent: null, type: 'classic', corners: 'crisp', density: 'comfortable', display: 'grid', rating: 'stars' };
+  let S = { ...DEFAULTS };
+  try { S = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) {}
+  const mq = matchMedia('(prefers-color-scheme: dark)');
+  const resolvedMode = () => S.mode === 'system' ? (mq.matches ? 'dark' : 'light') : S.mode;
+  const THEME_NAMES = { paper: ['Paper', 'Archive'], margin: ['Margin', 'Library'], golden: ['Golden Hour', 'Dusk'] };
+  const ACCENTS = [['Vermilion', '#C8341E'], ['Ink blue', '#2F55A0'], ['Mustard', '#E2B13C'], ['Moss', '#4E6B3A'], ['Plum', '#7A3B5C'], ['Teal', '#1E7A78']];
+  let themeAccent = '#C8341E';
+
+  function apply({ fromPicker = false } = {}) {
+    root.dataset.theme = S.theme; root.dataset.mode = resolvedMode();
+    root.dataset.type = S.type; root.dataset.corners = S.corners; root.dataset.density = S.density;
+    ['--color-accent', '--color-on-accent', '--color-accent-text', '--color-star'].forEach(p => root.style.removeProperty(p));
+    const cs = getComputedStyle(root);
+    themeAccent = cs.getPropertyValue('--color-accent').trim();
+    const guard = $('#guard'); guard.hidden = true;
+    if (S.accent && isHex(S.accent)) {
+      const f = fitAccent(S.accent, cs.getPropertyValue('--color-bg').trim());
+      root.style.setProperty('--color-accent', f.fill);
+      root.style.setProperty('--color-on-accent', f.on);
+      root.style.setProperty('--color-accent-text', f.text);
+      root.style.setProperty('--color-star', f.star);
+      if (f.note) { guard.textContent = f.note; guard.hidden = false; }
+    }
+    $$('.seg[data-key]').forEach(seg => $$('button', seg).forEach(b => b.setAttribute('aria-pressed', String(S[seg.dataset.key] === b.dataset.v))));
+    $$('.theme-card').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.theme === S.theme && c.dataset.mode === resolvedMode())));
+    $$('.pair').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.pickType === S.type)));
+    $('#displayName').textContent = { grid: 'Grid', shelf: 'Shelf', list: 'List' }[S.display];
+    if (!fromPicker) renderSwatches();
+    renderTokens(); renderFilms(); renderDiary();
+    raters.forEach(r => r.draw());
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+  }
+
+  function renderSwatches() {
+    const custom = S.accent && !ACCENTS.some(a => a[1] === S.accent);
+    $('#swatches').innerHTML =
+      `<button class="sw sw--auto" data-acc="" aria-pressed="${!S.accent}" title="Theme default" style="--sw:${themeAccent}"><span class="sr">Theme default</span></button>` +
+      ACCENTS.map(([n, h]) => `<button class="sw" data-acc="${h}" aria-pressed="${S.accent === h}" title="${n}" style="--sw:${h}"><span class="sr">${n}</span></button>`).join('') +
+      `<label class="sw sw--custom" title="Custom colour" data-on="${!!custom}"><input type="color" id="customAccent" value="${(S.accent || themeAccent).toLowerCase()}" aria-label="Custom accent colour"></label>`;
+  }
+
+  const TOKENS = [
+    ['--color-bg', 'Background', 'App canvas'], ['--color-surface', 'Surface', 'Sheets, panels'], ['--color-sunken', 'Sunken', 'Inputs, wells'],
+    ['--color-ink', 'Ink', 'Primary text', 'bg'], ['--color-ink-2', 'Ink 2', 'Secondary text', 'bg'], ['--color-muted', 'Muted', 'Labels, metadata', 'bg'],
+    ['--color-rule', 'Rule', 'Hairlines'], ['--color-rule-strong', 'Rule strong', 'Borders, empty stars'],
+    ['--color-accent', 'Accent', 'Log button, rating'], ['--color-on-accent', 'On accent', 'Text on accent', 'accent'],
+    ['--color-accent-text', 'Accent text', 'Accent as text', 'bg'], ['--color-highlight', 'Highlight', 'Marker, selection']
+  ];
+  function renderTokens() {
+    const cs = getComputedStyle(root);
+    const val = p => cs.getPropertyValue(p).trim();
+    const bg = val('--color-bg'), acc = val('--color-accent');
+    $('#tokens').innerHTML = TOKENS.map(([p, name, use, pair]) => {
+      const v = val(p);
+      let ratio = '';
+      if (pair && isHex(v)) { const other = pair === 'bg' ? bg : acc; if (isHex(other)) { const c = contrast(v, other); ratio = `<span class="ratio ${c >= 4.5 ? 'ok' : ''}">${c.toFixed(1)}:1 ${c >= 4.5 ? 'AA' : ''}</span>`; } }
+      const shown = isHex(v) ? v.toUpperCase() : 'mix';
+      return `<div class="token"><div class="chip-swatch" style="--tk:var(${p})"></div><code>${p}</code><div class="meta"><span>${use}</span></div><div class="meta"><span>${shown}</span>${ratio}</div></div>`;
+    }).join('');
+  }
+
+  function renderThemes() {
+    const sample = [FILMS[2], FILMS[4], FILMS[6], FILMS[8]];
+    $('#themes').innerHTML = Object.keys(THEME_NAMES).flatMap(t => ['light', 'dark'].map((m, i) => `
+      <button class="theme-card" data-theme="${t}" data-mode="${m}">
+        <div class="row"><span class="label">${THEME_NAMES[t][i]}</span><span class="label">${m}</span></div>
+        <div class="mini-posters">${sample.map(f => poster(f, 'poster--xs')).join('')}</div>
+        <div class="hl"></div>
+        <div class="row"><span class="display" style="font-size:calc(20px * var(--display-scale))">Tonight</span>${starsHTML(4, 11)}</div>
+        <div class="row"><span class="t-small">4 films this week</span><span class="pill">Log</span></div>
+      </button>`)).join('');
+  }
+
+  function renderSpacing() {
+    const steps = [1, 2, 3, 4, 5, 6, 7, 8];
+    const cs = getComputedStyle(root);
+    $('#spacing').innerHTML = steps.map(n => `<div class="space-row"><code>--space-${n}</code><div class="bar" style="--w:var(--space-${n})"></div><span class="muted">${cs.getPropertyValue('--space-' + n).trim()}</span></div>`).join('');
+  }
+
+  function renderFilms() {
+    const el = $('#films');
+    if (S.display === 'shelf') { el.innerHTML = `<div class="shelf">${FILMS.map(spine).join('')}</div>`; return; }
+    if (S.display === 'list') {
+      el.innerHTML = `<div class="film-list">${FILMS.slice(0, 8).map(f => `<div class="list-row">${poster(f, 'poster--xs')}<div><div class="t">${f.t}</div><div class="m">${f.y} · ${f.d}</div></div>${ratingHTML(f.r)}</div>`).join('')}</div>`;
+      return;
+    }
+    el.innerHTML = `<div class="film-grid">${FILMS.map(f => `<button class="film-card">${poster(f)}<span class="ft">${f.t}</span><span class="fm"><span>${f.y}</span>${ratingHTML(f.r, 11)}</span></button>`).join('')}</div>`;
+  }
+
+  function renderDiary() {
+    const months = {};
+    FILMS.slice(0, 9).forEach(f => { const d = new Date(f.date + 'T12:00:00'); const k = d.toLocaleString('en-GB', { month: 'long', year: 'numeric' }); (months[k] = months[k] || []).push({ f, d }); });
+    $('#diary').innerHTML = Object.entries(months).map(([m, rows]) => `
+      <div class="month"><span class="display t-h3">${m.split(' ')[0]}</span><span class="label">${m.split(' ')[1]} · ${rows.length} films</span></div>
+      ${rows.map(({ f, d }) => `<div class="diary-row">
+          <div class="d-day"><span class="display">${d.getDate()}</span><span class="label">${d.toLocaleString('en-GB', { weekday: 'short' })}</span></div>
+          ${poster(f, 'poster--xs')}
+          <div style="min-width:0"><div class="d-title">${f.t}</div><div class="d-meta">${f.y} · ${f.d}</div></div>
+          <div class="d-side">${f.re ? `<span title="Rewatch">${icon('repeat')}</span>` : ''}${f.rv ? `<span title="Has review">${icon('review')}</span>` : ''}${ratingHTML(f.r, 12)}</div>
+        </div>`).join('')}`).join('');
+  }
+
+  function renderStats() {
+    const data = [8, 11, 6, 9, 14, 10, 7, 12, 9, 13, 16, 0];
+    const max = Math.max(...data);
+    $('#bars').innerHTML = data.map((v, i) => `<div style="--v:${v / max * 100}%;--i:${i}" class="${i === 10 ? 'now' : ''}" title="${v} films"></div>`).join('');
+    $('#barLabels').innerHTML = 'JFMAMJJASOND'.split('').map(c => `<span>${c}</span>`).join('');
+  }
+
+  /* ---------- Phone demo ---------- */
+  function renderPhone() {
+    $('#todayLabel').textContent = new Date().toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' });
+    $('#phShelf').innerHTML = FILMS.slice(6, 12).concat(FILMS.slice(0, 3)).map(spine).join('');
+    $$('#phShelf .spine').forEach(s => s.style.setProperty('--h', (parseInt(s.style.getPropertyValue('--h')) * .62) + 'px'));
+    $('#phGrid').innerHTML = FILMS.slice(0, 6).map((f, i) => `<div class="ph-card">${poster(f)}<button class="ph-add" data-film="${i}" aria-label="Log ${f.t}">${icon('plus')}</button><div class="ft">${f.t}</div></div>`).join('');
+  }
+  const phone = $('#phone');
+  let sheetRater, toastTimer;
+  function openSheet(f) {
+    $('#sheetPoster').innerHTML = poster(f, 'poster--xs');
+    $('#sheetTitle').textContent = f.t;
+    $('#sheetMeta').textContent = `${f.y} · ${f.d}`;
+    $('#saved').classList.remove('on');
+    sheetRater.set(0);
+    phone.classList.add('open');
+    phone.dataset.film = f.t;
+  }
+  const closeSheet = () => phone.classList.remove('open');
+  function toast(msg) {
+    $('#toastText').textContent = msg; $('#toast').classList.add('on');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').classList.remove('on'), 1800);
+  }
+
+  /* ---------- Events ---------- */
+  document.addEventListener('click', e => {
+    const segBtn = e.target.closest('.seg[data-key] button');
+    if (segBtn) { S[segBtn.closest('.seg').dataset.key] = segBtn.dataset.v; apply(); return; }
+    const sw = e.target.closest('button.sw');
+    if (sw) { S.accent = sw.dataset.acc || null; apply(); return; }
+    const tc = e.target.closest('.theme-card');
+    if (tc) { S.theme = tc.dataset.theme; S.mode = tc.dataset.mode; apply(); return; }
+    const pr = e.target.closest('.pair');
+    if (pr) { S.type = pr.dataset.pickType; apply(); return; }
+    const tog = e.target.closest('[data-toggle]');
+    if (tog) { tog.setAttribute('aria-pressed', String(tog.getAttribute('aria-pressed') !== 'true')); return; }
+    const sws = e.target.closest('.switch');
+    if (sws) { sws.setAttribute('aria-checked', String(sws.getAttribute('aria-checked') !== 'true')); return; }
+    const tab = e.target.closest('.tabs[data-single] button, [data-single-chips] .chip');
+    if (tab) { $$('button', tab.parentElement).forEach(b => b.setAttribute('aria-pressed', String(b === tab))); return; }
+    const add = e.target.closest('.ph-add');
+    if (add) { openSheet(FILMS[+add.dataset.film]); return; }
+    if (e.target.closest('#tabLog')) { openSheet(FILMS[1]); return; }
+    if (e.target.closest('#scrim') || e.target.closest('#sheetDone')) { closeSheet(); return; }
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+  $('#swatches').addEventListener('input', e => { if (e.target.id === 'customAccent') { S.accent = e.target.value.toUpperCase(); apply({ fromPicker: true }); $('.sw--custom').dataset.on = 'true'; $$('button.sw').forEach(b => b.setAttribute('aria-pressed', 'false')); } });
+  $('#swatches').addEventListener('change', e => { if (e.target.id === 'customAccent') renderSwatches(); });
+  $('#reset').addEventListener('click', () => { S = { ...DEFAULTS }; apply(); });
+  $('#playMotion').addEventListener('click', () => $('#tracks').classList.toggle('go'));
+  mq.addEventListener('change', () => { if (S.mode === 'system') apply(); });
+
+  /* ---------- Init ---------- */
+  hydrateIcons();
+  renderThemes(); renderSpacing(); renderStats(); renderPhone();
+  makeRater($('#demoRater'), { size: 30, value: 3.5 });
+  sheetRater = makeRater($('#sheetRater'), {
+    size: 34, readout: true, value: 0,
+    onChange: v => {
+      const on = v > 0;
+      $('#saved').classList.toggle('on', on);
+      if (on) toast(`Logged · ${phone.dataset.film}`);
+    }
+  });
+  apply();
+})();
+</script>
+</body>
+</html>

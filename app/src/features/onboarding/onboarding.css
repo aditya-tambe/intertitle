@@ -1,0 +1,113 @@
+/* Onboarding (spec §13). Tokens only: every value is var(--…) or layout px. */
+
+.ob { min-height: 100dvh; display: flex; flex-direction: column; padding: var(--safe-top) 0 var(--safe-bottom); }
+
+/* Top bar: back (steps 2–3) left; the leader-ring step counter and Skip right. */
+.ob-bar { min-height: var(--header-h, 52px); display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 8px 0 var(--gutter); }
+.ob-bar-r { display: flex; align-items: center; gap: 12px; }
+.ob-count { display: inline-flex; align-items: center; gap: 8px; }
+.ob-back { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; gap: 8px; color: var(--color-ink); margin-left: -4px; }
+.ob-skip { padding: 0 12px; }
+
+.ob-step { flex: 1; width: 100%; max-width: 560px; margin: 0 auto; padding: 8px var(--gutter) 40px; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.ob-step.is-wide { max-width: 1120px; }
+.ob-step :where(h1, h2):focus { outline: none; }
+.ob-step :where(h1, h2):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 4px; }
+
+/* ---- Step 1: Plate I in a drawn arch, the lock-up, the quote, Begin ----- */
+.ob-arch { position: relative; width: 100%; max-width: 400px; margin-top: 16px; }
+.ob-arch-line { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+.ob-arch-line path { fill: none; stroke: var(--arch-stroke); stroke-width: var(--rule-w); vector-effect: non-scaling-stroke; }
+.ob-arch-line .is-drawing { stroke-dasharray: 1; animation: obArchDraw var(--dur-arch) var(--ease-in-out) both; }
+@keyframes obArchDraw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+/* The legs stand on a baseline that overhangs them (§4.2/§4.3), laid once the legs have landed. */
+.ob-arch-line .ob-arch-base.is-drawing { stroke-dasharray: none; animation: obBase var(--dur-fast) var(--ease-out) both; animation-delay: var(--dur-arch); }
+@keyframes obBase { from { opacity: 0; } to { opacity: 1; } }
+/* Content starts below the curve: a 240 plate inside a ≥288 arch clears it at 64px. */
+.ob-arch-body { position: relative; display: flex; flex-direction: column; align-items: center; padding: 64px 24px 32px; }
+.ob-lockup { display: flex; flex-direction: column; align-items: center; margin-top: 28px; }
+.ob-lockup .chapter-mark { margin-top: 12px; }
+.ob-lockup .type-label { margin-top: 12px; }
+.ob-quote { margin-top: 24px; text-wrap: balance; }
+.ob-cta { margin-top: 20px; }
+
+/* The first screen is readable from its first paint: the rise starts at 60% (never invisible), so a
+   slow first load or a throttled tab never shows an empty page with only "1 / 3" and Skip. */
+.ob-rise { animation: obRise var(--dur-slow) var(--ease-out) both; }
+.ob-rise.d1 { animation-delay: calc(var(--dur-fast) * var(--motion-scale)); }
+.ob-rise.d2 { animation-delay: calc(var(--dur-base) * var(--motion-scale)); }
+.ob-rise.d3 { animation-delay: calc(var(--dur-slow) * var(--motion-scale)); }
+@keyframes obRise { from { opacity: 0.6; transform: translateY(calc(4px * var(--motion-scale))); } to { opacity: 1; transform: none; } }
+
+/* ---- Step 2: four live mini-phones in a snap scroller -------------------- */
+.ob-head { display: flex; flex-direction: column; align-items: center; margin-top: 8px; }
+.ob-head .ob-sub { margin-top: 16px; max-width: 34ch; }
+.ob-phones {
+  display: flex; gap: 20px; width: calc(100% + 2 * var(--gutter)); margin: 28px calc(-1 * var(--gutter)) 0;
+  padding: 8px var(--gutter) 12px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var(--gutter);
+  scrollbar-width: none; overscroll-behavior-x: contain;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+}
+.ob-phones::-webkit-scrollbar { display: none; }
+.ob-phones.is-end { -webkit-mask-image: none; mask-image: none; }
+@media (min-width: 880px) {
+  .ob-phones { justify-content: center; overflow-x: visible; -webkit-mask-image: none; mask-image: none; }
+}
+.ob-pick { flex: none; width: 180px; scroll-snap-align: center; display: grid; justify-items: center; gap: 12px; text-align: center; cursor: pointer; border-radius: var(--radius-card); padding: 6px 4px 8px; }
+.ob-pick:focus { outline: none; }
+.ob-pick:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; box-shadow: 0 0 0 2px var(--color-bg); }
+
+/* The phone is a picture: its own theme root (data-theme/mode/type/corners), inert. */
+.ob-phone {
+  position: relative; width: 180px; height: 340px; overflow: hidden; border-radius: 26px;
+  border: 1px solid var(--color-ink-2); background: var(--atmos-wash), var(--color-bg); color: var(--color-ink);
+  box-shadow: var(--lift-cover); isolation: isolate; text-align: left;
+}
+/* The frame sits in the page's own theme, so the chosen ring is the page ink (not the preview's). */
+.ob-frame { display: block; border-radius: 26px; transition: transform var(--dur-base) var(--ease-settle); }
+.ob-pick[aria-checked="true"] .ob-frame { outline: 1.5px solid var(--color-ink); outline-offset: 4px; }
+.ob-pick:hover .ob-frame { transform: translateY(calc(-2px * var(--motion-scale))); }
+.ob-screen { position: absolute; top: 0; left: 0; width: 320px; height: 604px; transform: scale(0.5625); transform-origin: 0 0; display: flex; flex-direction: column; }
+.ob-screen::before { content: ""; position: absolute; inset: 0; background: var(--vignette); pointer-events: none; z-index: 0; }
+.ob-screen > * { position: relative; z-index: 1; }
+.ob-m-bar { height: 44px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 8px 18px 0 16px; color: var(--color-ink); }
+.ob-m-bar .ob-m-icons { display: flex; align-items: center; gap: 12px; }
+.ob-m-status { display: flex; align-items: center; gap: 8px; padding: 0 16px; height: 20px; }
+.ob-m-status .sync-dot { margin: 0; }
+.ob-m-arch { margin: 16px 16px 0; }
+.ob-m-arch .arch { padding: 52px 12px 0; text-align: center; min-height: 420px; }
+.ob-m-hero { display: flex; flex-direction: column; align-items: center; }
+.ob-m-hero .type-numeral { margin-top: 20px; }
+.ob-m-hero .type-label { margin-top: 10px; }
+.ob-m-hero .type-caption { margin-top: 4px; }
+.ob-m-hero .cta { margin-top: 10px; pointer-events: none; }
+.ob-m-tight { text-align: left; padding: 20px 4px 0; }
+.ob-m-row { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 10px; align-items: center; margin-top: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--color-rule); }
+.ob-m-shelf { display: flex; gap: 6px; align-items: flex-end; margin-top: 12px; padding-bottom: 0; border-bottom: 1px solid var(--color-rule-strong); }
+.ob-m-tabs { position: absolute; left: 0; right: 0; bottom: 0; height: 64px; display: flex; align-items: stretch; border-top: 1px solid var(--color-rule); background: var(--color-bg); z-index: 2; }
+.ob-m-tabs > div { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; padding-bottom: 12px; color: var(--color-ink-2); }
+.ob-m-tabs > div.is-active { color: var(--color-ink); font-weight: 600; }
+.ob-m-tabs .log-cell { display: grid; place-items: center; }
+
+.ob-pick-text { display: grid; gap: 4px; justify-items: center; }
+.ob-pick-text .ob-chosen { display: inline-flex; align-items: center; gap: 4px; min-height: 16px; }
+
+.ob-foot { margin-top: 28px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+
+/* ---- Step 3: Plate VIII, log / import / look around --------------------- */
+.ob-start { margin-top: 24px; display: flex; flex-direction: column; align-items: center; }
+.ob-import { width: 100%; max-width: 420px; margin-top: 32px; padding-top: 20px; border-top: 1px solid var(--color-rule); display: grid; gap: 12px; justify-items: center; }
+.ob-import .type-body { max-width: 36ch; }
+.ob-look { margin-top: 20px; }
+
+@media (min-width: 1120px) {
+  .ob-step { padding-top: 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ob-frame { transition: none; }
+}
+@media (forced-colors: active) {
+  .ob-arch-line path { stroke: CanvasText; }
+  .ob-pick[aria-checked="true"] .ob-frame { outline-color: Highlight; }
+  .ob-phone { border-color: CanvasText; }
+}

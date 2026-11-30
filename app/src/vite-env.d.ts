@@ -1,0 +1,20 @@
+/// <reference types="vite/client" />
+/// <reference types="vite-plugin-pwa/react" />
+
+interface ImportMetaEnv {
+  /** Production TMDB Worker base, e.g. https://intertitle-api.example.workers.dev (dev: '/api' proxy). */
+  readonly VITE_API_URL?: string
+  readonly VITE_SUPABASE_URL?: string
+  readonly VITE_SUPABASE_ANON_KEY?: string
+  /** '1' shows "Sign in with Apple". */
+  readonly VITE_AUTH_APPLE?: string
+  /** Domain for username accounts' synthetic emails (default users.intertitle.app); supabase/README.md §3a. */
+  readonly VITE_USERNAME_EMAIL_DOMAIN?: string
+}
+
+interface ImportMeta {
+  readonly env: ImportMetaEnv
+}
+
+/** Injected by vite.config.ts `define` (package.json version). */
+declare const __APP_VERSION__: string

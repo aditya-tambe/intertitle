@@ -1,0 +1,143 @@
+/*
+ * Stats + Year card (spec §12.8), ported from design-system/_source/page.css
+ * (.stats-hero .statrow .stat .tsec .cal .hist .credits .dial .gauge .yearcard).
+ * Plain CSS on tokens only. Prefixed st- so nothing collides with index.css.
+ */
+
+/* ---------- Layout ------------------------------------------------------- */
+.st-screen { padding: 0 var(--gutter) 32px; }
+.st-years { overflow-x: auto; scrollbar-width: none; padding: 4px 0 2px; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); }
+.st-years::-webkit-scrollbar { display: none; }
+.st-years .seg { flex-wrap: nowrap; }
+.st-years .seg button { flex: none; }
+
+.st-grid { display: grid; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 768px) {
+  .st-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
+  .st-span-2 { grid-column: span 2; }
+}
+@media (min-width: 1120px) {
+  .st-screen { padding-inline: 32px; }
+  .st-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 40px; }
+  .st-span-3 { grid-column: span 3; }
+}
+@media (min-width: 768px) and (max-width: 1119.98px) {
+  .st-span-3 { grid-column: span 2; }
+}
+
+/* A section: LABEL left, caption right, hairline under (prototype .tsec). */
+.st-sec { padding-top: 32px; min-width: 0; }
+.st-sec-h { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--color-rule); }
+.st-sec-b { padding-top: 16px; }
+.st-none { padding: 12px 0 4px; }
+
+/* ---------- Hero (loose zone) ------------------------------------------- */
+.st-hero { position: relative; text-align: center; padding: 48px 0 48px; overflow: hidden; }
+.st-hero .st-atm { position: absolute; inset: 0; pointer-events: none; -webkit-mask-image: radial-gradient(ellipse 70% 70% at 50% 45%, #000 35%, transparent 100%); mask-image: radial-gradient(ellipse 70% 70% at 50% 45%, #000 35%, transparent 100%); }
+.st-hero .st-hero-in { position: relative; display: grid; justify-items: center; }
+.st-hero .st-hero-label { margin-top: 14px; }
+.st-hero .st-hero-cap { margin-top: 4px; }
+
+/* ---------- Stat blocks -------------------------------------------------- */
+/* Blocks separated by 1px vertical rules, 16 padding (spec §12.8). Each block
+   draws its rules as shadows; the row clips the left one at each row start. */
+.st-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-top: 1px solid var(--color-rule); overflow: hidden; }
+.st-row.is-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* A row under another already has its rule: the blocks above draw their bottom hairline. One hairline, never two (§7). */
+.st-row + .st-row { border-top: 0; }
+@media (min-width: 560px) { .st-row:not(.is-3) { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.st-block { position: relative; padding: 14px 16px; display: grid; gap: 6px; align-content: start; min-width: 0; box-shadow: -1px 0 0 var(--color-rule), 0 1px 0 var(--color-rule); margin-bottom: 1px; }
+.st-block.st-desk { display: none; }
+/* Desktop: the two rows become one 3-column grid, so every vertical rule lines up. */
+@media (min-width: 1120px) {
+  .st-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--color-rule); overflow: hidden; }
+  .st-tiles > .st-row { display: contents; }
+  .st-block.st-desk { display: grid; }
+}
+.st-v { font-family: var(--numeral-family); font-weight: var(--numeral-weight); font-size: var(--type-headline-size); line-height: 1; letter-spacing: -0.02em; font-variation-settings: "opsz" 72; color: var(--color-ink); white-space: nowrap; }
+.st-v .type-unit { margin-left: 2px; }
+
+/* ---------- Calendar ("ticket-punch") ----------------------------------- */
+/* 4px dots on a 7px pitch (spec §12.8); the Year card sets them tighter so all 53 weeks fit the card. */
+.st-cal { --cal-dot: 4px; --cal-gap: 3px; position: relative; overflow-x: auto; scrollbar-width: none; padding: 2px 2px 4px; border-radius: var(--radius-control); }
+.st-cal::-webkit-scrollbar { display: none; }
+.st-cal:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.st-cal-in { width: max-content; }
+.st-cal-grid { display: grid; grid-template-rows: repeat(7, var(--cal-dot)); grid-auto-flow: column; grid-auto-columns: var(--cal-dot); gap: var(--cal-gap); }
+.st-cal-grid i { width: var(--cal-dot); height: var(--cal-dot); border-radius: 50%; box-shadow: inset 0 0 0 1px var(--color-star-empty); }
+.st-cal-grid i.is-pad { visibility: hidden; }
+.st-cal-grid i.w { background: var(--color-ink); box-shadow: none; }
+.st-cal-grid i.r { box-shadow: inset 0 0 0 1.5px var(--color-ink); }
+.st-cal-grid i.f { background: var(--color-marker); box-shadow: inset 0 0 0 0.5px var(--color-marker); }
+.st-cal-months { position: relative; height: 16px; margin-top: 6px; }
+.st-cal-months span { position: absolute; top: 0; }
+.st-cal-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 10px; }
+.st-cal-key span { display: inline-flex; align-items: center; gap: 6px; }
+.st-cal-key i { width: 6px; height: 6px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--color-star-empty); flex: none; }
+.st-cal-key i.w { background: var(--color-ink); box-shadow: none; }
+.st-cal-key i.r { box-shadow: inset 0 0 0 1.5px var(--color-ink); }
+.st-cal-key i.f { background: var(--color-marker); box-shadow: none; }
+
+/* ---------- Bars: histogram and months ---------------------------------- */
+.st-hist { display: grid; grid-template-columns: repeat(var(--n, 10), minmax(0, 1fr)); gap: 6px; align-items: end; height: 120px; }
+.st-hist .b { display: grid; grid-template-rows: auto 1fr; gap: 4px; height: 100%; text-align: center; min-width: 0; }
+.st-hist .bar { align-self: end; justify-self: center; width: 100%; max-width: 40px; border: 1px solid var(--color-ink); position: relative; }
+.st-hist .bar.is-zero { border-color: var(--color-rule-strong); border-width: 1px 0 0; }
+/* §12.8: an outlined 1px ink bar, an 85% ink fill up to the value. A 1px paper gap inside the outline keeps it
+   an engraved bar, not a solid slab (45° hatch is reserved for skeletons, §12.11). */
+.st-hist .bar i { position: absolute; inset: 1px; background: color-mix(in oklab, var(--color-ink) 85%, transparent); }
+@media (forced-colors: active) { .st-hist .bar i { background: CanvasText; } }
+.st-hist-x { display: grid; grid-template-columns: repeat(var(--n, 10), minmax(0, 1fr)); gap: 6px; text-align: center; margin-top: 6px; }
+.st-hist-x span { min-width: 0; overflow: hidden; }
+
+/* ---------- End credits (dotted leaders) -------------------------------- */
+/* End credits are centred (spec §12.8): a measured column in the middle of its section. */
+.st-credits { display: grid; gap: 6px; margin: 0 auto; padding: 0; list-style: none; width: 100%; max-width: 420px; }
+.st-credits li { position: relative; display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.st-credits .nm { font-family: var(--font-names); font-weight: 600; font-size: 1rem; line-height: 1.25rem; font-variant-caps: all-small-caps; letter-spacing: 0.06em; color: var(--color-ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-credits.is-label .nm { font-family: var(--type-label-font); font-weight: 500; font-variant-caps: normal; font-size: 0.75rem; line-height: 1rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--color-ink-2); font-feature-settings: "case" 1; }
+.st-credits .lead { flex: 1 1 24px; min-width: 24px; height: 2px; align-self: center; background: radial-gradient(circle, var(--color-rule-strong) 1px, transparent 1.2px) 0 0 / 4px 2px repeat-x; }
+.st-credits .ct { font-family: var(--type-label-font); font-weight: 500; font-size: 0.75rem; line-height: 1rem; letter-spacing: 0.04em; color: var(--color-ink-2); font-variant-numeric: lining-nums tabular-nums; flex: none; }
+.st-credits a.nm { text-decoration: none; }
+.st-credits a.nm:hover { text-decoration: underline; text-decoration-color: var(--color-rule-strong); text-underline-offset: 4px; }
+
+/* ---------- Decades ------------------------------------------------------ */
+.st-decades { display: flex; border: 1px solid var(--color-rule-strong); border-radius: var(--radius-control); overflow: hidden; width: max-content; }
+.st-decades .dl { text-transform: none; }
+.st-decades-wrap { position: relative; overflow-x: auto; scrollbar-width: none; border-radius: var(--radius-control); }
+.st-decades-wrap:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.st-sec .ledger { border-top: 0; }
+.st-decades-wrap::-webkit-scrollbar { display: none; }
+.st-decades li { position: relative; list-style: none; display: grid; justify-items: center; align-content: center; min-width: 52px; min-height: 44px; padding: 4px 10px; flex: none; }
+.st-decades li + li { border-left: 1px solid var(--color-rule-strong); }
+.st-decades { margin: 0; padding: 0; }
+
+/* ---------- Runtime dial ------------------------------------------------- */
+.st-dial { width: 160px; height: 160px; position: relative; margin: 0 auto; }
+.st-dial svg { width: 100%; height: 100%; overflow: visible; }
+.st-dial .c { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; }
+.st-dial .c .n { font-family: var(--numeral-family); font-weight: var(--numeral-weight); font-size: 3.5rem; line-height: 1; color: var(--color-ink); font-variation-settings: "opsz" 72; }
+
+/* ---------- Goal gauge (the one allowed pill) --------------------------- */
+.st-gauge { display: flex; align-items: center; gap: 12px; }
+.st-gauge .track { flex: 1; height: 8px; border: 1px solid var(--color-ink); border-radius: 999px; overflow: hidden; }
+.st-gauge .track i { display: block; height: 100%; background: var(--color-ink); }
+
+/* ---------- Year in film (link card + the pushed screen) ---------------- */
+.st-yearlink { margin: 48px auto 0; max-width: 560px; }
+.st-yearlink .arch { padding: 64px 18px 24px; text-align: center; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 8px; }
+.st-yearlink a { position: absolute; inset: 0; border-radius: inherit; }
+.st-yearlink a:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; box-shadow: 0 0 0 2px var(--color-bg); }
+.st-yearlink .st-year-num { font-size: 6rem; }
+.st-year { padding: 24px var(--gutter) 40px; max-width: 600px; margin: 0 auto; }
+.st-year .arch { padding: 70px 18px 28px; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; gap: 10px; }
+.st-year .arch > * { max-width: 100%; min-width: 0; }
+/* The card is a picture, not a scroller: the 53 weeks always fit inside the arch. */
+.st-year .st-cal { --cal-dot: 3px; --cal-gap: 2px; overflow: visible; }
+.st-year .st-cal-in { margin-inline: auto; }
+@media (min-width: 480px) { .st-year .st-cal { --cal-dot: 4px; --cal-gap: 3px; } }
+.st-year .st-cal-wrap { width: 100%; justify-self: stretch; text-align: left; }
+.st-year .sprocket { width: 100%; margin: 18px 0 10px; height: 4px; }
+.st-year .st-credits { width: 100%; margin-top: 20px; }
+.st-year-base { height: 1px; background: var(--arch-stroke); margin: 0 -10px; }
+.st-year-actions { display: grid; gap: 4px; justify-items: center; margin-top: 32px; }

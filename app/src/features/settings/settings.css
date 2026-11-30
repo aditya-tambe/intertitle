@@ -1,0 +1,102 @@
+/*
+ * Settings: "Make it yours", the index and About (PLAN F8, spec §11, §12.9, §15 drawer).
+ * Ported from the docs drawer (_source/docs.css .ed-card / .swatch / .dline).
+ * Plain CSS, tokens only.
+ */
+
+/* ---------- Page frame ---------------------------------------------------- */
+.set-page { padding: 8px var(--gutter) 96px; max-width: 1120px; }
+@media (min-width: 1120px) { .set-page { padding-inline: 32px; } }
+.set-intro { padding: 16px 0 8px; }
+.set-intro p { max-width: 46ch; }
+.set-section { padding-top: 32px; }
+.set-section > .set-section-body { padding-top: 4px; }
+
+/* Desktop: editions on the left (sticky), refinements on the right. */
+@media (min-width: 1120px) {
+  .set-split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: start; }
+  .set-split > .set-sticky { position: sticky; top: calc(var(--header-h) + 8px); }
+}
+
+/* ---------- Edition cards (mini phones, 2-up) ------------------------------ */
+.ed-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding-top: 12px; }
+@media (min-width: 768px) { .ed-cards.is-wide { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.ed-card {
+  text-align: left; padding: 0; border: 1px solid var(--color-rule); border-radius: var(--radius-card);
+  overflow: hidden; display: grid; grid-template-rows: auto 1fr; background: var(--color-bg); color: var(--color-ink);
+  min-height: 44px; position: relative;
+}
+.ed-card[aria-pressed="true"] { outline: 1.5px solid var(--color-ink); outline-offset: 2px; }
+.ed-card:focus-visible { outline: var(--line-focus) solid var(--color-focus); outline-offset: 2px; }
+/* The mini phone: portrait (4:5, so the card is taller still with its text), the arch inset 24px. */
+.ed-card .ec-top {
+  aspect-ratio: 4 / 5; position: relative; display: grid; grid-template-rows: 1fr auto; justify-items: center; align-items: end; gap: 8px;
+  padding: 26px 24px 12px; background: var(--atmos-wash, none), var(--color-bg); overflow: hidden;
+}
+.ed-card .ec-top .ec-arch {
+  width: 100%; max-width: 132px; aspect-ratio: 1 / 1.15; border-radius: 50% 50% 0 0 / 43.5% 43.5% 0 0;
+  display: grid; justify-items: center; align-content: start; padding-top: 28.8%; position: relative;
+}
+/* The plate at 55% of the CARD width (§4.3): the arch is the card less its 24px insets, so that is
+   ~77% of the arch at phone sizes; it still clears the curve from the spring line down. */
+.ed-card .ec-top .ec-arch .ec-plate { width: 77% !important; max-width: none !important; }
+.ed-card .ec-top .ec-count { display: grid; justify-items: center; }
+.ed-card .ec-top .ec-num { font-family: var(--numeral-family); font-weight: var(--numeral-weight); font-size: 1.5rem; line-height: 1; color: var(--color-ink); font-variant-numeric: lining-nums tabular-nums; }
+.ed-card .ec-top .ec-unit { margin-top: 5px; width: 24px; height: 3px; background: var(--color-marker); box-shadow: inset 0 -1px 0 var(--color-ink); }
+.ed-card .ec-sw { position: absolute; top: 8px; left: 8px; display: flex; gap: 3px; }
+.ed-card .ec-sw i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-ink) 20%, transparent); }
+.ed-card .ec-log { position: absolute; right: 10px; top: 8px; width: 14px; height: 10px; background: var(--logcell-bg, var(--color-ink)); border-radius: var(--radius-control); }
+.ed-card .ec-b { padding: 8px 10px 10px; border-top: 1px solid var(--color-rule); background: var(--color-surface); display: grid; gap: 2px; align-content: start; }
+.ed-card .ec-b .ec-name { font-family: var(--type-label-font); font-weight: 500; font-size: 0.6875rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--color-ink); }
+.ed-card .ec-b .ec-mood { font-family: var(--type-caption-font); font-size: 0.6875rem; line-height: 0.875rem; color: var(--color-ink-2); }
+.ed-card .ec-b .ec-paper { font-family: var(--type-caption-font); font-size: 0.6875rem; line-height: 0.875rem; color: var(--color-muted); }
+
+/* ---------- Refinement rows (ledger lines: LABEL + control) ---------------- */
+.set-rows { border-top: 1px solid var(--color-rule); margin-top: 12px; }
+.set-section > .set-rows { border-top: 0; margin-top: 0; }
+.set-row { display: grid; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--color-rule); min-height: 56px; align-content: center; }
+.set-row > .set-row-label { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.set-row .seg { width: 100%; }
+.set-row .seg button { flex: 1 1 0; padding: 0 6px; }
+.set-row.is-inline { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.set-row .set-hint { color: var(--color-muted); }
+@media (min-width: 600px) {
+  .set-row:not(.is-inline) { grid-template-columns: 148px minmax(0, 1fr); align-items: center; column-gap: 16px; }
+  .set-row:not(.is-inline) > .set-hint, .set-row:not(.is-inline) > .accent-note { grid-column: 2; }
+}
+
+/* ---------- Accent swatches ------------------------------------------------ */
+.swatches { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.swatch { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; position: relative; }
+.swatch i { width: 28px; height: 28px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-ink) 20%, transparent); }
+.swatch[aria-pressed="true"]::after, .swatch.is-on::after { content: ""; position: absolute; inset: 3px; border: 1.5px solid var(--color-ink); border-radius: 50%; pointer-events: none; }
+/* Custom: a hairline ring with a + in ink, filled with the fitted colour once chosen (spec §3.7 point 8). */
+.swatch.is-custom i { background: transparent; box-shadow: inset 0 0 0 1px var(--color-ink); display: grid; place-items: center; color: var(--color-ink); }
+.swatch.is-custom.has-colour i { background: var(--c); }
+.swatch.is-custom.has-colour i svg { display: none; }
+.swatch.is-custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; border: 0; padding: 0; }
+.swatch.is-custom:focus-within { outline: var(--line-focus) solid var(--color-focus); outline-offset: 2px; box-shadow: 0 0 0 2px var(--color-bg); }
+.accent-note { color: var(--color-ink-2); max-width: 52ch; }
+.accent-note .tnum { color: var(--color-muted); }
+
+/* ---------- Select (region) ------------------------------------------------ */
+.set-row .field select { height: 44px; }
+
+/* ---------- Settings index: link rows -------------------------------------- */
+.set-links { border-top: 1px solid var(--color-rule); }
+.set-link { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 64px; padding: 10px 0; border-bottom: 1px solid var(--color-rule); text-decoration: none; color: var(--color-ink); }
+.set-link:hover .set-link-title, .set-link:focus-visible .set-link-title { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; text-decoration-color: var(--color-rule-strong); }
+.set-link .set-link-arrow { color: var(--color-ink-2); }
+
+/* ---------- About ---------------------------------------------------------- */
+.about-hero { display: grid; justify-items: center; text-align: center; gap: 16px; padding: 24px 0 8px; }
+.about-credit { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: start; padding: 16px 0; border-bottom: 1px solid var(--color-rule); }
+.about-credit .tmdb-mark { width: 96px; height: auto; color: var(--color-ink); }
+.about-credit .jw-mark { width: 96px; height: auto; color: var(--color-ink); }
+.about-links { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.about-fonts { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--color-ink-2); }
+
+@media (forced-colors: active) {
+  .ed-card[aria-pressed="true"], .swatch[aria-pressed="true"]::after, .swatch.is-on::after { outline-color: Highlight; border-color: Highlight; forced-color-adjust: none; }
+  .ed-card .ec-sw i, .swatch i { forced-color-adjust: none; }
+}

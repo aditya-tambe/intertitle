@@ -1,0 +1,3 @@
+# Copy this file to ".dev.vars" (same folder) and paste your TMDB key after the =
+# Use the long "API Read Access Token" (starts with eyJ) or the short "API Key". Both work.
+TMDB_TOKEN=

@@ -1,0 +1,990 @@
+/* ==========================================================================
+   INTERTITLE · Design tokens 1.2
+   A film journal, printed for one.
+
+   Import as-is. Pure CSS custom properties, no rules that paint anything
+   (the only exception is html font-size under data-text-scale, §10).
+
+   Tiers
+     1  Primitives   --p-*            raw scale, never read by components
+     2  Semantic     --color-* --type-* --space-* --radius-* --atmos-*
+                     set per [data-theme][data-mode], [data-type],
+                     [data-corners], [data-density]. No multipliers.
+                     Type sizes and line heights are rem (1rem = 16px at
+                     100% text size) so they follow the OS / browser text
+                     size and the in-app Text size setting. The px value
+                     each rem stands for is the spec value: 0.6875rem = 11px.
+     3  Component    --sheet-radius --tabbar-h --cover-radius --row-h ...
+                     reference tier 2 only.
+
+   Runtime attributes (on <html>, or on any nested preview root):
+     data-theme      cyanotype | matinee | magichour | screening
+     data-mode       light | dark
+     data-accent     1 | 2 | 3 | 4 | custom  (1 = edition default)
+     data-type       bookish | arthouse | bauhaus | mincho
+     data-corners    square | ticket | arch
+     data-density    comfortable | compact
+     data-texture    on | off
+     data-text-scale 100 | 115 | 130         (on <html> only)
+     data-rating     stars | ten | like      (read by components)
+     data-originals  show | hide | different (read by components)
+
+   Custom accent: set data-accent="custom" on the root and the fitted values
+   (see the guardrail, spec §3.7) as inline custom properties on <html>:
+     --ua-light  --ua-light-on  --ua-dark  --ua-dark-on
+
+   Nesting: every block below is also declared at nested [data-theme] roots, so
+   a preview (an onboarding phone, a docs mini-poster) re-resolves on its own.
+   Nested roots should carry data-theme + data-mode; type, corners and density
+   are inherited from the nearest ancestor that sets them unless re-declared.
+   Accent: a nested root of the SAME edition as an ancestor that carries
+   data-accent inherits that accent (curated or custom) in its own mode.
+   Put data-accent="1" on a nested root to show the edition default instead.
+   ========================================================================== */
+
+
+/* --------------------------------------------------------------------------
+   1 · PRIMITIVES
+   -------------------------------------------------------------------------- */
+:root {
+  /* Space · base 4 */
+  --p-0: 0px;   --p-2: 2px;   --p-4: 4px;   --p-8: 8px;   --p-12: 12px;
+  --p-16: 16px; --p-20: 20px; --p-24: 24px; --p-32: 32px; --p-48: 48px;
+  --p-64: 64px; --p-96: 96px; --p-128: 128px;
+
+  /* Radii */
+  --p-r-0: 0px; --p-r-2: 2px; --p-r-6: 6px; --p-r-10: 10px; --p-r-12: 12px;
+  --p-r-16: 16px; --p-r-24: 24px; --p-r-28: 28px; --p-r-pill: 999px;
+
+  /* Durations */
+  --p-dur-120: 120ms; --p-dur-160: 160ms; --p-dur-200: 200ms; --p-dur-240: 240ms;
+  --p-dur-320: 320ms; --p-dur-380: 380ms; --p-dur-600: 600ms; --p-dur-900: 900ms;
+
+  /* Font stacks (all OFL, Google Fonts) */
+  --p-font-newsreader: "Newsreader", "Iowan Old Style", Georgia, serif;
+  /* Bookish display, quote and numerals: a high-contrast Garamond, set at 400–500, tracking 0.
+     No opsz axis, so the "opsz" settings the roles carry are ignored by it. */
+  --p-font-cormorant: "Cormorant Garamond", "Cormorant", "EB Garamond", "Newsreader", Georgia, serif;
+  --p-font-jost: "Jost", "Futura", "Avenir Next", system-ui, sans-serif;
+  --p-font-bodoni: "Bodoni Moda", "Didot", "Newsreader", Georgia, serif;
+  --p-font-shippori: "Shippori Mincho B1", "Noto Serif JP", "Newsreader", serif;
+  --p-font-zenkaku: "Zen Kaku Gothic New", "Noto Sans JP", "Jost", system-ui, sans-serif;
+  --p-font-script-serif: "Shippori Mincho B1", "Noto Serif JP", "Noto Serif SC", "Noto Serif KR", "Noto Serif Devanagari", serif;
+  --p-font-script-sans: "Zen Kaku Gothic New", "Noto Sans JP", "Noto Sans SC", "Noto Sans KR", "Noto Sans Devanagari", sans-serif;
+  /* Code only (token names, the Tailwind preset). Always with font-variant-ligatures: none so
+     "--" never fuses into a dash. The app never shows code; the docs and dev tooling do. */
+  --p-font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  /* Paper grain: fractalNoise 0.85, 2 octaves, stitched, 256px tile */
+  --p-grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='256' height='256'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.5  0 0 0 0 0.45  0 0 0 0 0.4  0 0 0 1.4 -0.2'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+
+
+/* --------------------------------------------------------------------------
+   2 · CONSTANT SEMANTIC TOKENS (theme-independent)
+   -------------------------------------------------------------------------- */
+:root {
+  /* Space scale (keys 0, 0.5, 1, 2, 3, 4, 5, 6, 8, 12, 16, 24, 32) */
+  --space-0: var(--p-0);    --space-0-5: var(--p-2);  --space-1: var(--p-4);
+  --space-2: var(--p-8);    --space-3: var(--p-12);   --space-4: var(--p-16);
+  --space-5: var(--p-20);   --space-6: var(--p-24);   --space-8: var(--p-32);
+  --space-12: var(--p-48);  --space-16: var(--p-64);  --space-24: var(--p-96);
+  --space-32: var(--p-128);
+
+  /* Breakpoints (for reference; media queries cannot read vars) */
+  --bp-sm: 390px; --bp-md: 768px; --bp-lg: 1120px;
+
+  /* Layout */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --header-h: 52px;
+  --tabbar-h: calc(64px + var(--safe-bottom));
+  --content-max: 560px;
+
+  /* Z-index */
+  --z-base: 0; --z-sticky: 10; --z-tabbar: 20; --z-sheet: 40;
+  --z-stamp: 50; --z-toast: 50; --z-dialog: 60; --z-drawer: 70;
+
+  /* Motion */
+  --dur-fast: var(--p-dur-120);
+  --dur-base: var(--p-dur-200);
+  --dur-slow: var(--p-dur-320);
+  --dur-sheet: var(--p-dur-380);
+  --dur-sheet-out: var(--p-dur-240);
+  --dur-stamp: var(--p-dur-240);
+  --dur-punch: var(--p-dur-160);
+  --dur-roll: var(--p-dur-600);
+  --dur-arch: var(--p-dur-900);
+  --dur-ring: 1200ms;
+  --dur-beam: 6000ms;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.6, 0, 0.3, 1);
+  --ease-settle: cubic-bezier(0.3, 1.4, 0.5, 1);
+  --motion-ok: 1;                   /* 0 under reduced motion; JS reads it */
+  --motion-scale: 1;                /* 0 under reduced motion. Every keyframe transform is written
+                                       against it, so movement collapses to an opacity fade (§10) */
+
+  /* Line weights (the complete set) */
+  --rule-w: 1px;
+  --line-select: 1.5px;
+  --line-focus: 2px;
+  --line-marker: 3px;
+
+  /* Marker geometry (opaque block behind one word) */
+  --marker-overhang-l: 0.12em;
+  --marker-overhang-r: 0.20em;
+  --marker-drop: 0.08em;
+
+  /* Fonts that never change */
+  --font-ui: var(--p-font-jost);
+  --font-display-bookish: var(--p-font-cormorant);
+  --font-script-serif: var(--p-font-script-serif);
+  --font-script-sans: var(--p-font-script-sans);
+  --font-wordmark: var(--p-font-newsreader);
+  --font-mono: var(--p-font-mono);
+  /* Personal names in tracked rows (end credits, leaders) are set as small caps in Cormorant,
+     never text-transform: uppercase. The served Jost and Newsreader builds misplace the macron
+     on Ō, Ū, Ā (it floats beside the letter); Cormorant draws them precomposed. */
+  --font-names: var(--p-font-cormorant);
+
+  /* Cover */
+  --cover-aspect: 2 / 3;
+  --punch-size: 6px;               /* a hole in the cloth; watchlist + mixed grids only */
+  --punch-inset: 7px;
+}
+
+:root, [data-mode="light"] { --dark-shift: 0; color-scheme: light; }
+[data-mode="dark"] { --dark-shift: 100; color-scheme: dark; }
+
+
+/* --------------------------------------------------------------------------
+   3 · USER SETTINGS · TYPE PAIRINGS  (data-type)
+   Format per role: -font -weight -size -lh -track -case -opsz -style
+   -------------------------------------------------------------------------- */
+
+/* 3.1 Bookish · Cormorant Garamond + Jost (default). Two families.
+   One serif per screen: Cormorant sets every serif role, at 500–600 below 20px so its
+   text sizes never go spindly. The one exception is long prose (body-serif: reviews,
+   notes, synopsis), which stays Newsreader for 15–17px reading. */
+:root,
+[data-type="bookish"],
+:where([data-type="bookish"] [data-theme]) {
+  --font-display: var(--p-font-cormorant);
+  --font-text: var(--p-font-newsreader);
+  --font-label: var(--p-font-jost);
+  /* The edition can swap the numeral face (Matinée, Magic Hour: thin Jost) and its weight */
+  --numeral-family: var(--theme-bookish-numeral, var(--p-font-cormorant));
+  --numeral-weight: var(--theme-bookish-numeral-weight, calc(400 + var(--dark-shift)));
+
+  --type-label-font: var(--p-font-jost); --type-label-weight: 500;
+  --type-label-size: 0.6875rem; --type-label-lh: 0.875rem; --type-label-track: 0.16em; --type-label-case: uppercase;
+
+  --type-wordmark-font: var(--p-font-cormorant); --type-wordmark-weight: 600; --type-wordmark-opsz: 16;
+  --type-wordmark-size: 0.8125rem; --type-wordmark-lh: 1rem; --type-wordmark-track: 0.42em;
+
+  --type-caption-font: var(--p-font-jost); --type-caption-weight: 400;
+  --type-caption-size: 0.75rem; --type-caption-lh: 1rem; --type-caption-track: 0.01em;
+
+  --type-body-font: var(--p-font-jost); --type-body-weight: 400;
+  --type-body-size: 0.9375rem; --type-body-lh: 1.4375rem; --type-body-track: 0em;
+
+  --type-body-serif-font: var(--p-font-newsreader); --type-body-serif-weight: 400; --type-body-serif-opsz: 16;
+  --type-body-serif-size: 1.0625rem; --type-body-serif-lh: 1.625rem; --type-body-serif-track: 0em;
+
+  --type-title-font: var(--p-font-cormorant); --type-title-weight: 600; --type-title-opsz: 20;
+  --type-title-size: 1.25rem; --type-title-lh: 1.5rem; --type-title-track: 0em;
+  --type-title-sm-size: 1rem; --type-title-sm-lh: 1.25rem;
+
+  --type-quote-font: var(--p-font-cormorant); --type-quote-weight: calc(400 + var(--dark-shift)); --type-quote-opsz: 60;
+  --type-quote-size: 1.75rem; --type-quote-lh: 2rem; --type-quote-track: 0em; --type-quote-style: normal;
+
+  --type-sheet-head-font: var(--p-font-cormorant); --type-sheet-head-weight: 500; --type-sheet-head-opsz: 36;
+  --type-sheet-head-size: 1.625rem; --type-sheet-head-lh: 1.875rem; --type-sheet-head-track: 0em;
+
+  --type-headline-font: var(--p-font-cormorant); --type-headline-weight: 500; --type-headline-opsz: 36;
+  --type-headline-size: 2.125rem; --type-headline-lh: 2.375rem; --type-headline-track: 0em;
+
+  --type-display-font: var(--p-font-cormorant); --type-display-weight: calc(400 + var(--dark-shift)); --type-display-opsz: 72;
+  --type-display-size: 3.5rem; --type-display-lh: 3.25rem; --type-display-track: 0em; --type-display-case: uppercase;
+
+  --type-numeral-size-comfortable: 6rem; --type-numeral-size-compact: 5rem;
+  --type-numeral-lh: 0.86; --type-numeral-track: 0em; --type-numeral-opsz: 72;
+  --type-numeral-xl-size-comfortable: 10rem; --type-numeral-xl-size-compact: 8rem;
+  --type-numeral-xl-lh: 0.82; --type-numeral-xl-track: 0em;
+
+  --type-day-font: var(--p-font-cormorant); --type-day-weight: calc(500 + var(--dark-shift)); --type-day-opsz: 36;
+  --type-day-size: 1.875rem; --type-day-lh: 1.875rem; --type-day-track: 0em;
+
+  --type-original-font: var(--p-font-jost); --type-original-weight: 500;
+  --type-original-size: 0.6875rem; --type-original-lh: 0.875rem; --type-original-track: 0.14em;
+  --type-original-script-font: var(--p-font-script-sans);
+
+  --type-unit-font: var(--p-font-cormorant); --type-unit-style: italic; --type-unit-weight: 500;
+}
+
+/* 3.2 Arthouse · Bodoni Moda display over a Newsreader text face */
+[data-type="arthouse"],
+:where([data-type="arthouse"] [data-theme]) {
+  --font-display: var(--p-font-bodoni);
+  --font-text: var(--p-font-newsreader);
+  --font-label: var(--p-font-jost);
+  --numeral-family: var(--p-font-bodoni);
+  --numeral-weight: 400;
+
+  --type-label-font: var(--p-font-jost); --type-label-weight: 500;
+  --type-label-size: 0.6875rem; --type-label-lh: 0.875rem; --type-label-track: 0.16em; --type-label-case: uppercase;
+  --type-wordmark-font: var(--p-font-newsreader); --type-wordmark-weight: 400; --type-wordmark-opsz: 16;
+  --type-wordmark-size: 0.8125rem; --type-wordmark-lh: 1rem; --type-wordmark-track: 0.42em;
+  --type-caption-font: var(--p-font-jost); --type-caption-weight: 400;
+  --type-caption-size: 0.75rem; --type-caption-lh: 1rem; --type-caption-track: 0.01em;
+  --type-body-font: var(--p-font-jost); --type-body-weight: 400;
+  --type-body-size: 0.9375rem; --type-body-lh: 1.4375rem; --type-body-track: 0em;
+  --type-body-serif-font: var(--p-font-newsreader); --type-body-serif-weight: 400; --type-body-serif-opsz: 16;
+  --type-body-serif-size: 1.0625rem; --type-body-serif-lh: 1.625rem; --type-body-serif-track: 0em;
+  --type-title-font: var(--p-font-newsreader); --type-title-weight: 450; --type-title-opsz: 20;
+  --type-title-size: 1.1875rem; --type-title-lh: 1.5rem; --type-title-track: -0.005em;
+  --type-title-sm-size: 0.9375rem; --type-title-sm-lh: 1.1875rem;
+  --type-sheet-head-font: var(--p-font-newsreader); --type-sheet-head-weight: 400; --type-sheet-head-opsz: 36;
+  --type-sheet-head-size: 1.5rem; --type-sheet-head-lh: 1.75rem; --type-sheet-head-track: -0.01em;
+
+  /* Bodoni on screen: opsz capped near 32 and weight 500 so the hairlines
+     survive at 1x DPR. No dark-mode +100 (a heavier Bodoni turns muddy). */
+  --type-quote-font: var(--p-font-bodoni); --type-quote-weight: 500; --type-quote-opsz: 28;
+  --type-quote-size: 1.625rem; --type-quote-lh: 1.9375rem; --type-quote-track: 0em; --type-quote-style: italic;
+  --type-headline-font: var(--p-font-bodoni); --type-headline-weight: 500; --type-headline-opsz: 32;
+  --type-headline-size: 1.875rem; --type-headline-lh: 2.125rem; --type-headline-track: 0em;
+  --type-display-font: var(--p-font-bodoni); --type-display-weight: 500; --type-display-opsz: 32;
+  --type-display-size: 3.25rem; --type-display-lh: 3.125rem; --type-display-track: 0.04em; --type-display-case: uppercase;
+  /* Bodoni figures are wide-bodied with ball terminals: negative tracking makes 4 and 1 touch */
+  --type-numeral-size-comfortable: 5.75rem; --type-numeral-size-compact: 4.75rem;
+  --type-numeral-lh: 0.88; --type-numeral-track: 0em; --type-numeral-opsz: 60;
+  --type-numeral-xl-size-comfortable: 9.375rem; --type-numeral-xl-size-compact: 7.5rem;
+  --type-numeral-xl-lh: 0.84; --type-numeral-xl-track: -0.01em;
+  --type-day-font: var(--p-font-newsreader); --type-day-weight: calc(300 + var(--dark-shift)); --type-day-opsz: 36;
+  --type-day-size: 1.875rem; --type-day-lh: 1.875rem; --type-day-track: -0.01em;
+  --type-original-font: var(--p-font-jost); --type-original-weight: 500;
+  --type-original-size: 0.6875rem; --type-original-lh: 0.875rem; --type-original-track: 0.14em;
+  --type-original-script-font: var(--p-font-script-sans);
+  --type-unit-font: var(--p-font-bodoni); --type-unit-style: italic; --type-unit-weight: 400;
+}
+
+/* 3.3 Bauhaus · Jost only (spec sheet) */
+[data-type="bauhaus"],
+:where([data-type="bauhaus"] [data-theme]) {
+  --font-display: var(--p-font-jost);
+  --font-text: var(--p-font-jost);
+  --font-label: var(--p-font-jost);
+  --numeral-family: var(--p-font-jost);
+  --numeral-weight: calc(200 + var(--dark-shift));
+
+  --type-label-font: var(--p-font-jost); --type-label-weight: 500;
+  --type-label-size: 0.6875rem; --type-label-lh: 0.875rem; --type-label-track: 0.24em; --type-label-case: uppercase;
+  --type-wordmark-font: var(--p-font-jost); --type-wordmark-weight: 400; --type-wordmark-opsz: 16;
+  --type-wordmark-size: 0.8125rem; --type-wordmark-lh: 1rem; --type-wordmark-track: 0.48em;
+  --type-caption-font: var(--p-font-jost); --type-caption-weight: 400;
+  --type-caption-size: 0.75rem; --type-caption-lh: 1rem; --type-caption-track: 0.01em;
+  --type-body-font: var(--p-font-jost); --type-body-weight: 400;
+  --type-body-size: 0.9375rem; --type-body-lh: 1.4375rem; --type-body-track: 0em;
+  --type-body-serif-font: var(--p-font-jost); --type-body-serif-weight: 400; --type-body-serif-opsz: 16;
+  --type-body-serif-size: 1rem; --type-body-serif-lh: 1.5625rem; --type-body-serif-track: 0em;
+  --type-title-font: var(--p-font-jost); --type-title-weight: 500; --type-title-opsz: 20;
+  --type-title-size: 1.0625rem; --type-title-lh: 1.375rem; --type-title-track: 0em;
+  --type-title-sm-size: 0.875rem; --type-title-sm-lh: 1.125rem;
+  --type-sheet-head-font: var(--p-font-jost); --type-sheet-head-weight: 400; --type-sheet-head-opsz: 36;
+  --type-sheet-head-size: 1.5rem; --type-sheet-head-lh: 1.75rem; --type-sheet-head-track: -0.005em;
+  --type-quote-font: var(--p-font-jost); --type-quote-weight: calc(300 + var(--dark-shift)); --type-quote-opsz: 60;
+  --type-quote-size: 1.625rem; --type-quote-lh: 2rem; --type-quote-track: 0em; --type-quote-style: normal;
+  --type-headline-font: var(--p-font-jost); --type-headline-weight: 400; --type-headline-opsz: 36;
+  --type-headline-size: 1.875rem; --type-headline-lh: 2.125rem; --type-headline-track: -0.005em;
+  --type-display-font: var(--p-font-jost); --type-display-weight: calc(300 + var(--dark-shift)); --type-display-opsz: 72;
+  --type-display-size: 3.25rem; --type-display-lh: 3.25rem; --type-display-track: 0.06em; --type-display-case: uppercase;
+  --type-numeral-size-comfortable: 6rem; --type-numeral-size-compact: 5rem;
+  --type-numeral-lh: 0.86; --type-numeral-track: -0.02em; --type-numeral-opsz: 72;
+  --type-numeral-xl-size-comfortable: 10rem; --type-numeral-xl-size-compact: 8rem;
+  --type-numeral-xl-lh: 0.82; --type-numeral-xl-track: -0.03em;
+  --type-day-font: var(--p-font-jost); --type-day-weight: calc(300 + var(--dark-shift)); --type-day-opsz: 36;
+  --type-day-size: 1.875rem; --type-day-lh: 1.875rem; --type-day-track: 0em;
+  --type-original-font: var(--p-font-jost); --type-original-weight: 500;
+  --type-original-size: 0.6875rem; --type-original-lh: 0.875rem; --type-original-track: 0.14em;
+  --type-original-script-font: var(--p-font-script-sans);
+  --type-unit-font: var(--p-font-jost); --type-unit-style: italic; --type-unit-weight: 300;
+}
+
+/* 3.4 Mincho · bilingual archive (Shippori Mincho B1 + Zen Kaku Gothic New) */
+[data-type="mincho"],
+:where([data-type="mincho"] [data-theme]) {
+  --font-display: var(--p-font-shippori);
+  --font-text: var(--p-font-shippori);
+  --font-label: var(--p-font-zenkaku);
+  --numeral-family: var(--p-font-newsreader);
+  --numeral-weight: calc(200 + var(--dark-shift));
+
+  --type-label-font: var(--p-font-zenkaku); --type-label-weight: 500;
+  --type-label-size: 0.6875rem; --type-label-lh: 0.875rem; --type-label-track: 0.16em; --type-label-case: uppercase;
+  --type-wordmark-font: var(--p-font-newsreader); --type-wordmark-weight: 400; --type-wordmark-opsz: 16;
+  --type-wordmark-size: 0.8125rem; --type-wordmark-lh: 1rem; --type-wordmark-track: 0.42em;
+  --type-caption-font: var(--p-font-zenkaku); --type-caption-weight: 400;
+  --type-caption-size: 0.75rem; --type-caption-lh: 1rem; --type-caption-track: 0.02em;
+  --type-body-font: var(--p-font-zenkaku); --type-body-weight: 400;
+  --type-body-size: 0.9375rem; --type-body-lh: 1.5rem; --type-body-track: 0em;
+  --type-body-serif-font: var(--p-font-shippori); --type-body-serif-weight: 400; --type-body-serif-opsz: 16;
+  --type-body-serif-size: 1rem; --type-body-serif-lh: 1.6875rem; --type-body-serif-track: 0em;
+  --type-title-font: var(--p-font-shippori); --type-title-weight: 500; --type-title-opsz: 20;
+  --type-title-size: 1.125rem; --type-title-lh: 1.5rem; --type-title-track: 0em;
+  --type-title-sm-size: 0.9375rem; --type-title-sm-lh: 1.25rem;
+  --type-sheet-head-font: var(--p-font-shippori); --type-sheet-head-weight: 500; --type-sheet-head-opsz: 36;
+  --type-sheet-head-size: 1.5rem; --type-sheet-head-lh: 1.875rem; --type-sheet-head-track: 0em;
+  --type-quote-font: var(--p-font-shippori); --type-quote-weight: calc(400 + var(--dark-shift)); --type-quote-opsz: 60;
+  --type-quote-size: 1.5rem; --type-quote-lh: 2rem; --type-quote-track: 0em; --type-quote-style: normal;
+  --type-headline-font: var(--p-font-shippori); --type-headline-weight: 500; --type-headline-opsz: 36;
+  --type-headline-size: 1.875rem; --type-headline-lh: 2.25rem; --type-headline-track: 0em;
+  --type-display-font: var(--p-font-shippori); --type-display-weight: calc(400 + var(--dark-shift)); --type-display-opsz: 72;
+  --type-display-size: 3.25rem; --type-display-lh: 3.5rem; --type-display-track: 0em; --type-display-case: none;
+  --type-numeral-size-comfortable: 6rem; --type-numeral-size-compact: 5rem;
+  --type-numeral-lh: 0.86; --type-numeral-track: -0.03em; --type-numeral-opsz: 72;
+  --type-numeral-xl-size-comfortable: 10rem; --type-numeral-xl-size-compact: 8rem;
+  --type-numeral-xl-lh: 0.82; --type-numeral-xl-track: -0.035em;
+  --type-day-font: var(--p-font-newsreader); --type-day-weight: calc(300 + var(--dark-shift)); --type-day-opsz: 36;
+  --type-day-size: 1.875rem; --type-day-lh: 1.875rem; --type-day-track: -0.01em;
+  --type-original-font: var(--p-font-zenkaku); --type-original-weight: 500;
+  --type-original-size: 0.6875rem; --type-original-lh: 0.875rem; --type-original-track: 0.14em;
+  --type-original-script-font: var(--p-font-shippori);
+  --type-unit-font: var(--p-font-newsreader); --type-unit-style: italic; --type-unit-weight: 400;
+}
+
+/* Pairing guardrails */
+[data-type="bauhaus"][data-corners="square"] { --type-label-track: 0.20em; }
+[data-type="mincho"][data-theme="screening"][data-mode="dark"] { --type-label-track: 0.20em; }
+
+
+/* --------------------------------------------------------------------------
+   4 · USER SETTINGS · DENSITY  (data-density)
+   -------------------------------------------------------------------------- */
+:root,
+[data-density="comfortable"],
+:where([data-density="comfortable"] [data-theme]) {
+  --row-h: 4.5rem;                 /* 72px at 100%; rem so the row grows with the type (min-height) */
+  --gutter: 20px;
+  --ctl-sm: 32px; --ctl-md: 40px; --ctl-lg: 48px;
+  --hit: 44px;
+  --shelf-cover-h: 132px;
+  --section-pad: 48px;
+  --section-pad-lg: 64px;
+  --type-numeral-size: var(--type-numeral-size-comfortable);
+  --type-numeral-xl-size: var(--type-numeral-xl-size-comfortable);
+}
+[data-density="compact"],
+:where([data-density="compact"] [data-theme]) {
+  --row-h: 3.5rem;                 /* 56px at 100% */
+  --gutter: 16px;
+  --ctl-sm: 28px; --ctl-md: 36px; --ctl-lg: 44px;
+  --hit: 44px;
+  --shelf-cover-h: 112px;
+  --section-pad: 32px;
+  --section-pad-lg: 48px;
+  --type-numeral-size: var(--type-numeral-size-compact);
+  --type-numeral-xl-size: var(--type-numeral-xl-size-compact);
+}
+
+
+/* --------------------------------------------------------------------------
+   5 · USER SETTINGS · CORNERS  (data-corners)
+   The arch remains the masthead in every style; corners change character.
+   -------------------------------------------------------------------------- */
+:root,
+[data-corners="arch"],
+:where([data-corners="arch"] [data-theme]) {
+  --radius-control: var(--p-r-6);
+  --radius-card: var(--p-r-10);
+  --radius-sheet: var(--p-r-28);
+  --radius-dialog: var(--p-r-16);
+  --radius-cover: var(--p-r-2);
+  --radius-tag: var(--p-r-pill);
+  --radius-press: 50%;
+  --logcell-w: 44px; --logcell-h: 44px;    /* wholly above the label row, never under it */
+  --logcell-radius: 22px 22px 0 0;
+  --notch: 0;
+  --icon-cap: round; --icon-join: round;
+  --star-join: round;
+  --sheet-divider: linear-gradient(var(--color-rule), var(--color-rule)) center / 100% 1px no-repeat;
+  --tab-icons: 1;
+}
+[data-corners="ticket"],
+:where([data-corners="ticket"] [data-theme]) {
+  --radius-control: var(--p-r-2);
+  --radius-card: var(--p-r-2);
+  --radius-sheet: var(--p-r-12);
+  --radius-dialog: var(--p-r-2);
+  --radius-cover: var(--p-r-2);
+  --radius-tag: var(--p-r-2);
+  --radius-press: 2px;
+  --logcell-w: 44px; --logcell-h: 40px;
+  --logcell-radius: 2px;
+  --notch: 1;
+  --icon-cap: square; --icon-join: miter;
+  --star-join: miter;
+  --sheet-divider: radial-gradient(circle, var(--color-rule-strong) 1px, transparent 1.4px) 0 50% / 6px 6px repeat-x;
+  --tab-icons: 1;
+}
+[data-corners="square"],
+:where([data-corners="square"] [data-theme]) {
+  --radius-control: var(--p-r-0);
+  --radius-card: var(--p-r-0);
+  --radius-sheet: var(--p-r-0);
+  --radius-dialog: var(--p-r-0);
+  --radius-cover: var(--p-r-0);
+  --radius-tag: var(--p-r-0);
+  --radius-press: 0;
+  --logcell-w: 44px; --logcell-h: 40px;
+  --logcell-radius: 0;
+  --notch: 0;
+  --icon-cap: square; --icon-join: miter;
+  --star-join: miter;
+  --sheet-divider: linear-gradient(var(--color-rule), var(--color-rule)) center / 100% 1px no-repeat;
+  --tab-icons: 0;
+}
+
+
+/* --------------------------------------------------------------------------
+   6 · EDITIONS · SEMANTIC COLOUR ROLES  ([data-theme][data-mode])
+   Ratios in comments are WCAG 2.x vs the role's bg.
+   Foil: --color-foil-1…6 are the only foil tokens that may set text (each
+   >= 4.5 on its own cloth-n). The bare --color-foil is a decorative tint for
+   hairline ornament and is never used for type (it fails 4.5 on most cloths).
+   -------------------------------------------------------------------------- */
+
+/* 6.A Cyanotype · light "Cyanotype" (default flagship) ------------------- */
+:root,
+[data-theme="cyanotype"][data-mode="light"] {
+  --color-bg: #F2ECDF;             /* oklch(0.94 0.02 85) */
+  --color-canvas: #E7E0D0;
+  --color-surface: #F7F2E7;
+  --color-sunken: #EAE3D3;
+  --color-ink: #221E1A;            /* 14.1 */
+  --color-ink-2: #3E3830;          /* 9.8 */
+  --color-muted: #655F56;          /* 5.4 · 5.7 surface · 4.9 sunken · 4.8 canvas */
+  --color-rule: #D6CCB8;
+  --color-rule-strong: #857B69;    /* 3.5 · 3.17 canvas · 3.26 sunken · 3.7 surface */
+  --color-star-empty: #837866;     /* 3.7 · 3.30 canvas · 3.4 sunken */
+  --color-accent: #2F4C8F;
+  --color-on-accent: #F7F2E7;      /* 7.4 */
+  --color-accent-text: #2F4C8F;    /* 7.0 */
+  --color-marker: #E3B23C;
+  --color-on-marker: #221E1A;      /* 8.4 */
+  --color-engraving: #3A5A9E;      /* 5.7 */
+  --color-focus: #2F4C8F;
+  --color-danger: #9E2B1F;         /* 6.3 */
+  --color-success: #4C6B3C;        /* 5.1 */
+  --color-cloth-1: #7E8E6E; --color-cloth-2: #6B2D28; --color-cloth-3: #3B4A63;
+  --color-cloth-4: #B48A43; --color-cloth-5: #D8CEB8; --color-cloth-6: #5C6064;
+  --color-foil: #C9A85A;   /* ornament on its own cloth only, NEVER text: text on cloth-n reads --color-foil-n */
+  --color-foil-1: #252015; --color-foil-2: #C9A85A; --color-foil-3: #D3B878;   /* 4.6 · 4.6 · 4.7 vs cloth */
+  --color-foil-4: #2A2418; --color-foil-5: #65552B; --color-foil-6: #EFE3C2;   /* 4.9 · 4.7 · 5.0 */
+  --color-label-band: #E9E0CC;
+  --color-on-band: #221E1A;     /* text on the bone label band */
+  --color-seal: #221E1A;
+
+  --theme-bookish-numeral: var(--p-font-cormorant);
+  --grain-opacity: 0.05; --grain-blend: multiply;
+  --atmos-wash: none;
+  --atmos-beam: linear-gradient(118deg, transparent 30%, rgba(243,222,176,0.22) 42%, rgba(243,222,176,0.10) 58%, transparent 70%);
+  --atmos-shadow: none;
+  --vignette: none;
+  --stage-edge: none;
+  --poster-overlay: transparent; --poster-glow: none;
+  --stamp-style: hairline;
+  --cover-mix: 50 25 15 10;        /* binding still label leader */
+  --arch-stroke: var(--color-ink-2);
+  --plate-variant: engraved; --plate-flat: 0;
+}
+
+/* 6.A' Cyanotype · dark "Blueprint Night" -------------------------------- */
+[data-theme="cyanotype"][data-mode="dark"] {
+  --color-bg: #1C1B19;
+  --color-canvas: #141312;
+  --color-surface: #252320;
+  --color-sunken: #171615;
+  --color-ink: #ECE6DA;            /* 13.9 */
+  --color-ink-2: #C9C1B2;          /* 9.6 */
+  --color-muted: #9A9184;          /* 5.5 · 5.0 on surface */
+  --color-rule: #34312C;
+  --color-rule-strong: #736D62;    /* 3.4 · 3.05 on surface */
+  --color-star-empty: #7C7468;     /* 3.7 */
+  --color-accent: #8FA8D8;
+  --color-on-accent: #1C1B19;      /* 7.2 */
+  --color-accent-text: #9DB3DD;    /* 8.1 */
+  --color-marker: #C99A3A;
+  --color-on-marker: #1C1B19;      /* 6.7 */
+  --color-engraving: #9DB3DD;      /* 8.1 */
+  --color-focus: #9DB3DD;
+  --color-danger: #E07A66;         /* 5.9 */
+  --color-success: #9DB88A;        /* 7.9 */
+  --color-cloth-1: #4E5A42; --color-cloth-2: #55231F; --color-cloth-3: #2E3A4F;
+  --color-cloth-4: #5A4520; --color-cloth-5: #B5AC97; --color-cloth-6: #474A4E;
+  --color-foil: #BCA267;   /* ornament on its own cloth only, NEVER text: text on cloth-n reads --color-foil-n */
+  --color-foil-1: #E6D3A0; --color-foil-2: #BCA267; --color-foil-3: #BCA267;   /* every foil >= 4.5 vs its cloth */
+  --color-foil-4: #E6D3A0; --color-foil-5: #4A3E22; --color-foil-6: #E6D3A0;
+  --color-label-band: #CFC6B2;
+  --color-on-band: #1C1B19;     /* text on the bone label band */
+  --color-seal: #ECE6DA;
+
+  --theme-bookish-numeral: var(--p-font-cormorant);
+  --grain-opacity: 0.06; --grain-blend: screen;
+  --atmos-wash: none;
+  --atmos-beam: none;
+  --atmos-shadow: none;
+  --vignette: radial-gradient(120% 80% at 50% 0%, rgba(236,230,218,0.04), transparent 70%);
+  --stage-edge: none;
+  --poster-overlay: transparent; --poster-glow: none;
+  --stamp-style: hairline;
+  --cover-mix: 50 25 15 10;
+  --arch-stroke: var(--color-rule-strong);
+  --plate-variant: engraved; --plate-flat: 0;
+}
+
+/* 6.B Matinée · light "Matinée" ------------------------------------------ */
+[data-theme="matinee"][data-mode="light"] {
+  --color-bg: #F6F4EE;
+  --color-canvas: #ECE8DF;
+  --color-surface: #FBFAF6;
+  --color-sunken: #EDEAE2;
+  --color-ink: #111111;            /* 17.2 */
+  --color-ink-2: #333333;          /* 11.5 */
+  --color-muted: #67635C;          /* 5.4 · 5.7 surface · 5.0 sunken · 4.9 canvas */
+  --color-rule: #E6E1D7;
+  --color-rule-strong: #87817A;    /* 3.5 · 3.15 canvas · 3.2 sunken · 3.7 surface */
+  --color-star-empty: #847E77;     /* 3.65 · 3.28 canvas */
+  --color-accent: #111111;
+  --color-on-accent: #F6F4EE;
+  --color-accent-text: #111111;
+  --color-marker: #111111;         /* inverted block */
+  --color-on-marker: #F6F4EE;      /* 17.2 */
+  --color-engraving: #333333;
+  --color-focus: #111111;
+  --color-danger: #8E2A1E;         /* 7.6 */
+  --color-success: #3F5A36;        /* 7.0 */
+  --color-cloth-1: #333333; --color-cloth-2: #4A4743; --color-cloth-3: #7E7E7E;
+  --color-cloth-4: #A39D92; --color-cloth-5: #BEB8AD; --color-cloth-6: #D2CCC0;
+  --color-foil: rgba(246,244,238,0.78);   /* ornament on its own cloth only, NEVER text: text on cloth-n reads --color-foil-n */
+  --color-foil-1: #EDEAE2; --color-foil-2: #EDEAE2; --color-foil-3: #111111;
+  --color-foil-4: #111111; --color-foil-5: #111111; --color-foil-6: #111111;
+  --color-label-band: #F6F4EE;
+  --color-on-band: #111111;     /* text on the bone label band */
+  --color-seal: #111111;
+
+  --theme-bookish-numeral: var(--p-font-jost);   /* Matinée numerals are Jost in Bookish too (spec §3.4) */
+  --theme-bookish-numeral-weight: calc(200 + var(--dark-shift));
+  --grain-opacity: 0.03; --grain-blend: multiply;
+  --atmos-wash: none; --atmos-beam: none; --atmos-shadow: none;
+  --vignette: none; --stage-edge: none;
+  --poster-overlay: transparent; --poster-glow: none;
+  --stamp-style: seal;
+  --cover-mix: 40 10 30 20;
+  --arch-stroke: var(--color-ink);
+  --plate-variant: flat; --plate-flat: 1;
+}
+
+/* 6.B' Matinée · dark "Late Show" ---------------------------------------- */
+[data-theme="matinee"][data-mode="dark"] {
+  --color-bg: #191817;
+  --color-canvas: #111110;
+  --color-surface: #222120;
+  --color-sunken: #141413;
+  --color-ink: #EDEAE3;            /* 14.8 */
+  --color-ink-2: #C8C3BA;          /* 10.1 */
+  --color-muted: #8F8A82;          /* 5.2 · 4.7 */
+  --color-rule: #2F2D2A;
+  --color-rule-strong: #716C64;    /* 3.4 · 3.09 on surface */
+  --color-star-empty: #77726A;     /* 3.7 */
+  --color-accent: #EDEAE3;
+  --color-on-accent: #191817;
+  --color-accent-text: #EDEAE3;
+  --color-marker: #EDEAE3;
+  --color-on-marker: #191817;      /* 14.8 */
+  --color-engraving: #BEB8AD;
+  --color-focus: #EDEAE3;
+  --color-danger: #D97A6A;         /* 5.9 */
+  --color-success: #93AE85;        /* 7.3 */
+  --color-cloth-1: #2A2927; --color-cloth-2: #3A3835; --color-cloth-3: #55524D;
+  --color-cloth-4: #6E6A63; --color-cloth-5: #8F8A82; --color-cloth-6: #B0AAA0;
+  --color-foil: rgba(237,234,227,0.62);   /* ornament on its own cloth only, NEVER text: text on cloth-n reads --color-foil-n */
+  --color-foil-1: #D8D3CA; --color-foil-2: #D8D3CA; --color-foil-3: #E2DED6;
+  --color-foil-4: #F0EDE7; --color-foil-5: #191817; --color-foil-6: #191817;
+  --color-label-band: #D2CCC0;
+  --color-on-band: #191817;     /* text on the bone label band */
+  --color-seal: #EDEAE3;
+
+  --theme-bookish-numeral: var(--p-font-jost);
+  --theme-bookish-numeral-weight: calc(200 + var(--dark-shift));
+  --grain-opacity: 0.03; --grain-blend: screen;
+  --atmos-wash: none; --atmos-beam: none; --atmos-shadow: none;
+  --vignette: none; --stage-edge: none;
+  --poster-overlay: transparent; --poster-glow: none;
+  --stamp-style: seal;
+  --cover-mix: 40 10 30 20;
+  --arch-stroke: var(--color-rule-strong);
+  --plate-variant: flat; --plate-flat: 1;
+}
+
+/* 6.C Magic Hour · light "Magic Hour" ------------------------------------ */
+[data-theme="magichour"][data-mode="light"] {
+  --color-bg: #F1E3C8;             /* base under the wash */
+  --color-canvas: #E3D0AE;
+  --color-surface: #F7EDDA;
+  --color-sunken: #EADAB9;
+  --color-ink: #2B2118;            /* 10.8 at darkest wash stop */
+  --color-ink-2: #4A3A2A;          /* 7.5 */
+  --color-muted: #66523D;          /* 5.1 · 6.3 */
+  --color-rule: #DCC7A3;
+  --color-rule-strong: #8A6E4E;    /* 3.75 · 3.14 canvas · 3.44 sunken */
+  --color-star-empty: #85694A;     /* 3.5 */
+  --color-accent: #9A4A1A;         /* safelight sienna */
+  --color-on-accent: #F7EDDA;      /* 5.4 */
+  --color-accent-text: #8C4318;    /* 4.9 at darkest stop */
+  --color-marker: #EDB24A;
+  --color-on-marker: #2B2118;      /* 8.3 */
+  --color-engraving: #7A4E2A;      /* sepia, 4.9 */
+  --color-focus: #9A4A1A;
+  --color-danger: #9B2C1E;         /* 5.2 */
+  --color-success: #4A5C30;        /* 5.0 */
+  --color-cloth-1: #B48A43; --color-cloth-2: #95512F; --color-cloth-3: #CDB48E;
+  --color-cloth-4: #6E5640; --color-cloth-5: #8A9A7B; --color-cloth-6: #4F6B67;
+  --color-foil: #F3DEB0;   /* ornament on its own cloth only, NEVER text: text on cloth-n reads --color-foil-n */
+  --color-foil-1: #2E2216; --color-foil-2: #F3DEB0; --color-foil-3: #5A4127;
+  --color-foil-4: #F3DEB0; --color-foil-5: #2E2216; --color-foil-6: #F5E4BD;
+  --color-label-band: #F3E6CC;
+  --color-on-band: #2B2118;     /* text on the bone label band */
+  --color-seal: #2B2118;
+
+  --theme-bookish-numeral: var(--p-font-jost);   /* thin sans numerals, lock-screen clock */
+  --theme-bookish-numeral-weight: calc(200 + var(--dark-shift));
+  --grain-opacity: 0.06; --grain-blend: multiply;
+  --atmos-wash: linear-gradient(160deg, #F7ECD7 0%, #F1E3C8 45%, #E8D3AF 100%);
+  --atmos-beam: none;
+  --atmos-shadow: linear-gradient(118deg, transparent 0 16%, rgba(122,95,64,0.07) 16% 38%, transparent 38% 52%, rgba(122,95,64,0.07) 52% 74%, transparent 74% 88%, rgba(122,95,64,0.07) 88% 100%);
+  --vignette: none; --stage-edge: none;
+  --poster-overlay: rgba(243,222,176,0.08); --poster-glow: none;
+  --stamp-style: hairline;
+  --cover-mix: 35 40 15 10;
+  --arch-stroke: var(--color-ink-2);
+  --plate-variant: engraved; --plate-flat: 0;
+}
+
+/* 6.C' Magic Hour · dark "Dusk" ------------------------------------------ */
+[data-theme="magichour"][data-mode="dark"] {
+  --color-bg: #201A15;
+  --color-canvas: #17120E;
+  --color-surface: #2A221B;
+  --color-sunken: #1A1511;
+  --color-ink: #F0E2CA;            /* 13.5 */
+  --color-ink-2: #D4C3A6;          /* 10.0 */
+  --color-muted: #A8957A;          /* 5.9 */
+  --color-rule: #3A2F25;
+  --color-rule-strong: #806C55;    /* 3.4 · 3.1 surface · 3.2 lightest wash stop */
+  --color-star-empty: #85705A;     /* 3.7 */
+  --color-accent: #E59A55;
+  --color-on-accent: #201A15;      /* 7.5 */
+  --color-accent-text: #E8A56A;    /* 8.2 */
+  --color-marker: #8A5A22;
+  --color-on-marker: #F0E2CA;      /* 4.6 */
+  --color-engraving: #D9B78A;      /* 9.1 */
+  --color-focus: #E59A55;
+  --color-danger: #E58370;         /* 6.4 */
+  --color-success: #A7B98A;        /* 8.2 */
+  --color-cloth-1: #997539; --color-cloth-2: #7F4528; --color-cloth-3: #AE9978;
+  --color-cloth-4: #5E4936; --color-cloth-5: #758369; --color-cloth-6: #435B58;
+  --color-foil: #C9A86A;   /* ornament on its own cloth only, NEVER text: text on cloth-n reads --color-foil-n */
+  --color-foil-1: #100C07; --color-foil-2: #F0DDB4; --color-foil-3: #3A2B1C;
+  --color-foil-4: #D6BD8E; --color-foil-5: #18110B; --color-foil-6: #F0DDB4;
+  --color-label-band: #D9C6A4;
+  --color-on-band: #201A15;     /* text on the bone label band */
+  --color-seal: #F0E2CA;
+
+  --theme-bookish-numeral: var(--p-font-jost);
+  --theme-bookish-numeral-weight: calc(200 + var(--dark-shift));
+  --grain-opacity: 0.06; --grain-blend: screen;
+  --atmos-wash: linear-gradient(170deg, #2A2018 0%, #201A15 60%, #18130F 100%);
+  --atmos-beam: none;
+  --atmos-shadow: linear-gradient(118deg, transparent 0 16%, rgba(0,0,0,0.18) 16% 38%, transparent 38% 52%, rgba(0,0,0,0.18) 52% 74%, transparent 74% 88%, rgba(0,0,0,0.18) 88% 100%);
+  --vignette: none; --stage-edge: none;
+  --poster-overlay: transparent; --poster-glow: none;
+  --stamp-style: hairline;
+  --cover-mix: 35 40 15 10;
+  --arch-stroke: var(--color-rule-strong);
+  --plate-variant: engraved; --plate-flat: 0;
+}
+
+/* 6.D Screening Room · dark "Screening Room" (flagship) ------------------ */
+[data-theme="screening"][data-mode="dark"] {
+  --color-bg: #1F1E1C;
+  --color-canvas: #121110;
+  --color-surface: #282624;
+  --color-sunken: #181716;
+  --color-ink: #ECE8E1;            /* 13.6 */
+  --color-ink-2: #BDB7AE;          /* 8.4 */
+  --color-muted: #9C968D;          /* 5.7 · 5.1 */
+  --color-rule: #34322F;
+  --color-rule-strong: #78736B;    /* 3.5 · 3.2 on surface */
+  --color-star-empty: #77726A;     /* 3.5 */
+  --color-accent: #ED6A52;         /* shu: small type + now-dot only */
+  --color-on-accent: #121110;      /* 6.1 */
+  --color-accent-text: #ED6A52;    /* 5.4 */
+  --color-marker: #C29243;         /* tungsten amber */
+  --color-on-marker: #121110;      /* 6.7 */
+  --color-engraving: #CFC8BC;      /* bone plate */
+  --color-focus: #ECE8E1;
+  --color-danger: #F07A62;         /* 6.1 */
+  --color-success: #9DB88A;        /* 7.7 */
+  --color-cloth-1: #2A2826; --color-cloth-2: #4A2621; --color-cloth-3: #24303F;
+  --color-cloth-4: #5B574E; --color-cloth-5: #2F3A33; --color-cloth-6: #5E4A2F;
+  --color-stripe-red: #8E2F22; --color-stripe-amber: #A0803F;   /* tape-label stripes; artwork only */
+  --color-foil: #E4DDCF;   /* ornament on its own cloth only, NEVER text: text on cloth-n reads --color-foil-n */
+  --color-foil-1: #E4DDCF; --color-foil-2: #E4DDCF; --color-foil-3: #E4DDCF;
+  --color-foil-4: #E4DDCF; --color-foil-5: #E4DDCF; --color-foil-6: #E4DDCF;
+  --color-label-band: #E4DDCF;
+  --color-on-band: #121110;     /* text on the bone label band */
+  --color-seal: #B8321F;           /* bone monogram on seal: 5.3 */
+
+  --theme-bookish-numeral: var(--p-font-cormorant);
+  --grain-opacity: 0.07; --grain-blend: screen;
+  --atmos-wash: none; --atmos-beam: none; --atmos-shadow: none;
+  --vignette: radial-gradient(110% 70% at 50% 0%, rgba(255,240,220,0.05), transparent 65%);
+  --stage-edge: inset 0 0 120px rgba(0,0,0,0.25);
+  --poster-overlay: transparent; --poster-glow: 0 0 40px rgba(236,232,225,0.06);
+  --stamp-style: seal;
+  --cover-mix: 20 0 60 20;
+  --arch-stroke: var(--color-rule-strong);
+  --plate-variant: engraved; --plate-flat: 0;
+}
+
+/* 6.D' Screening Room · light "House Lights" ----------------------------- */
+[data-theme="screening"][data-mode="light"] {
+  --color-bg: #ECE7DD;
+  --color-canvas: #E0DACE;
+  --color-surface: #F4F0E8;
+  --color-sunken: #E3DDD1;
+  --color-ink: #1A1918;            /* 14.3 */
+  --color-ink-2: #3A3734;          /* 9.6 */
+  --color-muted: #615C55;          /* 5.4 · 5.8 surface · 4.9 sunken · 4.8 canvas */
+  --color-rule: #D3CCBF;
+  --color-rule-strong: #807869;    /* 3.5 · 3.14 canvas · 3.23 sunken · 3.8 surface */
+  --color-star-empty: #7E7669;     /* 3.6 · 3.22 canvas */
+  --color-accent: #B3301C;
+  --color-on-accent: #F4F0E8;      /* 5.5 */
+  --color-accent-text: #B3301C;    /* 5.1 */
+  --color-marker: #1A1918;         /* inverted block */
+  --color-on-marker: #ECE7DD;      /* 14.3 */
+  --color-engraving: #3A3734;
+  --color-focus: #1A1918;
+  --color-danger: #9E2B1F;         /* 6.0 */
+  --color-success: #4C6B3C;        /* 4.9 */
+  --color-cloth-1: #5C6064; --color-cloth-2: #6B2D28; --color-cloth-3: #3B4A63;
+  --color-cloth-4: #7E8E6E; --color-cloth-5: #4A4743; --color-cloth-6: #95512F;
+  --color-stripe-red: #95512F; --color-stripe-amber: #B48A43;
+  --color-foil: #F4F0E8;   /* ornament on its own cloth only, NEVER text: text on cloth-n reads --color-foil-n */
+  --color-foil-1: #F4F0E8; --color-foil-2: #F4F0E8; --color-foil-3: #F4F0E8;
+  --color-foil-4: #1A1918; --color-foil-5: #F4F0E8; --color-foil-6: #F4F0E8;
+  --color-label-band: #F4F0E8;
+  --color-on-band: #1A1918;     /* text on the bone label band */
+  --color-seal: #B3301C;
+
+  --theme-bookish-numeral: var(--p-font-cormorant);
+  --grain-opacity: 0.05; --grain-blend: multiply;
+  --atmos-wash: none; --atmos-beam: none; --atmos-shadow: none;
+  --vignette: none; --stage-edge: none;
+  --poster-overlay: transparent; --poster-glow: none;
+  --stamp-style: seal;
+  --cover-mix: 20 0 60 20;
+  --arch-stroke: var(--color-ink-2);
+  --plate-variant: engraved; --plate-flat: 0;
+}
+
+
+/* --------------------------------------------------------------------------
+   7 · ACCENTS  (data-accent 2–4 curated, custom; 1 is the edition default)
+   Every hex >= 4.5:1 as text on its edition's bg (Magic Hour light: on
+   #E8D3AF, dark: on #2A2018, the worst wash stops).
+   The accent never feeds marker, stars, engraving, cloths or seal.
+   Each rule has two selectors: the root itself, and a nested root of the
+   same edition (no data-accent of its own) under an ancestor that chose it.
+   Curated swatches are hand-tuned and exempt from the marker-hue rule; the
+   one close pair (Dusk: Safelight vs the umber marker) is split by
+   lightness, about 0.25 OKLCH L.
+   -------------------------------------------------------------------------- */
+/* Cyanotype: 2 Oxblood · 3 Verdigris · 4 Aubergine ink */
+[data-theme="cyanotype"][data-mode="light"][data-accent="2"],
+[data-theme="cyanotype"][data-accent="2"] [data-theme="cyanotype"][data-mode="light"]:not([data-accent]) { --color-accent: #7A2620; --color-accent-text: #7A2620; --color-focus: #7A2620; --color-on-accent: #F7F2E7; }
+[data-theme="cyanotype"][data-mode="light"][data-accent="3"],
+[data-theme="cyanotype"][data-accent="3"] [data-theme="cyanotype"][data-mode="light"]:not([data-accent]) { --color-accent: #2F6A5E; --color-accent-text: #2F6A5E; --color-focus: #2F6A5E; --color-on-accent: #F7F2E7; }
+[data-theme="cyanotype"][data-mode="light"][data-accent="4"],
+[data-theme="cyanotype"][data-accent="4"] [data-theme="cyanotype"][data-mode="light"]:not([data-accent]) { --color-accent: #4E3352; --color-accent-text: #4E3352; --color-focus: #4E3352; --color-on-accent: #F7F2E7; }
+[data-theme="cyanotype"][data-mode="dark"][data-accent="2"],
+[data-theme="cyanotype"][data-accent="2"] [data-theme="cyanotype"][data-mode="dark"]:not([data-accent]) { --color-accent: #D9928A; --color-accent-text: #D9928A; --color-focus: #D9928A; --color-on-accent: #1C1B19; }
+[data-theme="cyanotype"][data-mode="dark"][data-accent="3"],
+[data-theme="cyanotype"][data-accent="3"] [data-theme="cyanotype"][data-mode="dark"]:not([data-accent]) { --color-accent: #8CC2B3; --color-accent-text: #8CC2B3; --color-focus: #8CC2B3; --color-on-accent: #1C1B19; }
+[data-theme="cyanotype"][data-mode="dark"][data-accent="4"],
+[data-theme="cyanotype"][data-accent="4"] [data-theme="cyanotype"][data-mode="dark"]:not([data-accent]) { --color-accent: #B9A3C4; --color-accent-text: #B9A3C4; --color-focus: #B9A3C4; --color-on-accent: #1C1B19; }
+/* Matinée: 2 Bleach bypass · 3 Carbon red · 4 Graphite blue */
+[data-theme="matinee"][data-mode="light"][data-accent="2"],
+[data-theme="matinee"][data-accent="2"] [data-theme="matinee"][data-mode="light"]:not([data-accent]) { --color-accent: #3F5F5C; --color-accent-text: #3F5F5C; --color-on-accent: #FBFAF6; }
+[data-theme="matinee"][data-mode="light"][data-accent="3"],
+[data-theme="matinee"][data-accent="3"] [data-theme="matinee"][data-mode="light"]:not([data-accent]) { --color-accent: #8E1F17; --color-accent-text: #8E1F17; --color-on-accent: #FBFAF6; }
+[data-theme="matinee"][data-mode="light"][data-accent="4"],
+[data-theme="matinee"][data-accent="4"] [data-theme="matinee"][data-mode="light"]:not([data-accent]) { --color-accent: #3B4A63; --color-accent-text: #3B4A63; --color-on-accent: #FBFAF6; }
+[data-theme="matinee"][data-mode="dark"][data-accent="2"],
+[data-theme="matinee"][data-accent="2"] [data-theme="matinee"][data-mode="dark"]:not([data-accent]) { --color-accent: #93B5B0; --color-accent-text: #93B5B0; --color-on-accent: #191817; }
+[data-theme="matinee"][data-mode="dark"][data-accent="3"],
+[data-theme="matinee"][data-accent="3"] [data-theme="matinee"][data-mode="dark"]:not([data-accent]) { --color-accent: #E08A80; --color-accent-text: #E08A80; --color-on-accent: #191817; }
+[data-theme="matinee"][data-mode="dark"][data-accent="4"],
+[data-theme="matinee"][data-accent="4"] [data-theme="matinee"][data-mode="dark"]:not([data-accent]) { --color-accent: #A3B3D1; --color-accent-text: #A3B3D1; --color-on-accent: #191817; }
+/* Magic Hour: 2 Autochrome · 3 Dusk rose · 4 Shade teal */
+[data-theme="magichour"][data-mode="light"][data-accent="2"],
+[data-theme="magichour"][data-accent="2"] [data-theme="magichour"][data-mode="light"]:not([data-accent]) { --color-accent: #5A5A1E; --color-accent-text: #5A5A1E; --color-focus: #5A5A1E; --color-on-accent: #F7EDDA; }
+[data-theme="magichour"][data-mode="light"][data-accent="3"],
+[data-theme="magichour"][data-accent="3"] [data-theme="magichour"][data-mode="light"]:not([data-accent]) { --color-accent: #8A3E3A; --color-accent-text: #8A3E3A; --color-focus: #8A3E3A; --color-on-accent: #F7EDDA; }
+[data-theme="magichour"][data-mode="light"][data-accent="4"],
+[data-theme="magichour"][data-accent="4"] [data-theme="magichour"][data-mode="light"]:not([data-accent]) { --color-accent: #275A5A; --color-accent-text: #275A5A; --color-focus: #275A5A; --color-on-accent: #F7EDDA; }
+[data-theme="magichour"][data-mode="dark"][data-accent="2"],
+[data-theme="magichour"][data-accent="2"] [data-theme="magichour"][data-mode="dark"]:not([data-accent]) { --color-accent: #B8B86A; --color-accent-text: #B8B86A; --color-focus: #B8B86A; --color-on-accent: #201A15; }
+[data-theme="magichour"][data-mode="dark"][data-accent="3"],
+[data-theme="magichour"][data-accent="3"] [data-theme="magichour"][data-mode="dark"]:not([data-accent]) { --color-accent: #E39A94; --color-accent-text: #E39A94; --color-focus: #E39A94; --color-on-accent: #201A15; }
+[data-theme="magichour"][data-mode="dark"][data-accent="4"],
+[data-theme="magichour"][data-accent="4"] [data-theme="magichour"][data-mode="dark"]:not([data-accent]) { --color-accent: #7FC0BE; --color-accent-text: #7FC0BE; --color-focus: #7FC0BE; --color-on-accent: #201A15; }
+/* Screening Room: 2 Ektachrome · 3 Nitrate · 4 Bone (focus stays ink) */
+[data-theme="screening"][data-mode="dark"][data-accent="2"],
+[data-theme="screening"][data-accent="2"] [data-theme="screening"][data-mode="dark"]:not([data-accent]) { --color-accent: #7FA6D6; --color-accent-text: #7FA6D6; --color-on-accent: #121110; }
+[data-theme="screening"][data-mode="dark"][data-accent="3"],
+[data-theme="screening"][data-accent="3"] [data-theme="screening"][data-mode="dark"]:not([data-accent]) { --color-accent: #9FB8A6; --color-accent-text: #9FB8A6; --color-on-accent: #121110; }
+[data-theme="screening"][data-mode="dark"][data-accent="4"],
+[data-theme="screening"][data-accent="4"] [data-theme="screening"][data-mode="dark"]:not([data-accent]) { --color-accent: #ECE8E1; --color-accent-text: #ECE8E1; --color-on-accent: #121110; }
+[data-theme="screening"][data-mode="light"][data-accent="2"],
+[data-theme="screening"][data-accent="2"] [data-theme="screening"][data-mode="light"]:not([data-accent]) { --color-accent: #2F5E8A; --color-accent-text: #2F5E8A; --color-on-accent: #F4F0E8; }
+[data-theme="screening"][data-mode="light"][data-accent="3"],
+[data-theme="screening"][data-accent="3"] [data-theme="screening"][data-mode="light"]:not([data-accent]) { --color-accent: #3F6A4A; --color-accent-text: #3F6A4A; --color-on-accent: #F4F0E8; }
+[data-theme="screening"][data-mode="light"][data-accent="4"],
+[data-theme="screening"][data-accent="4"] [data-theme="screening"][data-mode="light"]:not([data-accent]) { --color-accent: #1A1918; --color-accent-text: #1A1918; --color-on-accent: #F4F0E8; }
+/* Custom (fitted by the guardrail, spec §3.7). Values arrive as inline vars on <html>. */
+[data-theme="cyanotype"][data-mode="light"][data-accent="custom"],
+[data-theme="cyanotype"][data-accent="custom"] [data-theme="cyanotype"][data-mode="light"]:not([data-accent]) { --color-accent: var(--ua-light); --color-accent-text: var(--ua-light); --color-on-accent: var(--ua-light-on); --color-focus: var(--ua-light); }
+[data-theme="cyanotype"][data-mode="dark"][data-accent="custom"],
+[data-theme="cyanotype"][data-accent="custom"] [data-theme="cyanotype"][data-mode="dark"]:not([data-accent]) { --color-accent: var(--ua-dark); --color-accent-text: var(--ua-dark); --color-on-accent: var(--ua-dark-on); --color-focus: var(--ua-dark); }
+[data-theme="matinee"][data-mode="light"][data-accent="custom"],
+[data-theme="matinee"][data-accent="custom"] [data-theme="matinee"][data-mode="light"]:not([data-accent]) { --color-accent: var(--ua-light); --color-accent-text: var(--ua-light); --color-on-accent: var(--ua-light-on); }
+[data-theme="matinee"][data-mode="dark"][data-accent="custom"],
+[data-theme="matinee"][data-accent="custom"] [data-theme="matinee"][data-mode="dark"]:not([data-accent]) { --color-accent: var(--ua-dark); --color-accent-text: var(--ua-dark); --color-on-accent: var(--ua-dark-on); }
+[data-theme="magichour"][data-mode="light"][data-accent="custom"],
+[data-theme="magichour"][data-accent="custom"] [data-theme="magichour"][data-mode="light"]:not([data-accent]) { --color-accent: var(--ua-light); --color-accent-text: var(--ua-light); --color-on-accent: var(--ua-light-on); --color-focus: var(--ua-light); }
+[data-theme="magichour"][data-mode="dark"][data-accent="custom"],
+[data-theme="magichour"][data-accent="custom"] [data-theme="magichour"][data-mode="dark"]:not([data-accent]) { --color-accent: var(--ua-dark); --color-accent-text: var(--ua-dark); --color-on-accent: var(--ua-dark-on); --color-focus: var(--ua-dark); }
+[data-theme="screening"][data-mode="light"][data-accent="custom"],
+[data-theme="screening"][data-accent="custom"] [data-theme="screening"][data-mode="light"]:not([data-accent]) { --color-accent: var(--ua-light); --color-accent-text: var(--ua-light); --color-on-accent: var(--ua-light-on); }
+[data-theme="screening"][data-mode="dark"][data-accent="custom"],
+[data-theme="screening"][data-accent="custom"] [data-theme="screening"][data-mode="dark"]:not([data-accent]) { --color-accent: var(--ua-dark); --color-accent-text: var(--ua-dark); --color-on-accent: var(--ua-dark-on); }
+
+
+/* --------------------------------------------------------------------------
+   8 · DERIVED ROLES + COMPONENT TOKENS
+   Declared on every theme root so nested previews resolve their own values.
+   -------------------------------------------------------------------------- */
+:root,
+[data-theme] {
+  /* Elevation · paper does not float */
+  --lift-1: 0 0 0 1px var(--color-rule), 2px 2px 0 color-mix(in oklab, var(--color-ink) 6%, transparent);
+  --lift-sheet: 0 -12px 40px color-mix(in oklab, var(--color-ink) 14%, transparent);
+  --lift-cover: 0 1px 0 var(--color-rule-strong), 0 6px 14px -8px color-mix(in oklab, var(--color-ink) 30%, transparent);
+  --lift-phone: 0 30px 60px -30px color-mix(in oklab, var(--color-ink) 35%, transparent);
+
+  /* Marker · the tab underline normally IS the screen's marker */
+  --marker-tab: var(--color-marker);
+
+  /* Focus ring drawn inside an inverted (ink-filled) cell: segs, toggles, decades.
+     The normal ring is focus-on-bg; on an ink cell that would be ink on ink. */
+  --color-focus-on-ink: var(--color-bg);
+
+  /* Ledge, hatch, leader patterns */
+  --ledge-shadow: linear-gradient(color-mix(in oklab, var(--color-ink) 6%, transparent), transparent);
+  --hatch: repeating-linear-gradient(45deg, var(--color-rule) 0 1px, transparent 1px 6px);
+  --hatch-active: repeating-linear-gradient(45deg, currentColor 0 1px, transparent 1px 3px);
+  --perforation: radial-gradient(circle, var(--color-rule-strong) 1px, transparent 1.4px) 0 50% / 6px 6px repeat-x;
+  --sprocket-rule: repeating-linear-gradient(90deg, var(--color-rule-strong) 0 6px, transparent 6px 12px);   /* 6 × 4 holes */
+
+  /* Tape-label stripes on archive spines (artwork, not the accent or marker).
+     Screening Room defines its own; every other edition reuses two cloths. */
+  --color-stripe-red: var(--color-cloth-2);
+  --color-stripe-amber: var(--color-cloth-4);
+  --cover-weave: repeating-linear-gradient(45deg, rgba(0,0,0,0.04) 0 1px, transparent 1px 3px);
+
+  /* Component · tier 3 */
+  --sheet-radius: var(--radius-sheet);
+  --sheet-bg: var(--color-surface);
+  --sheet-max-h: min(85dvh, 560px);
+  --cover-radius: var(--radius-cover);
+  --row-divider: var(--color-rule);
+  --tabbar-bg: var(--color-bg);
+  --tabbar-rule: var(--color-rule);
+  --logcell-bg: var(--color-ink);
+  --logcell-fg: var(--color-bg);
+  --btn-primary-bg: var(--color-ink);
+  --btn-primary-fg: var(--color-bg);
+  --btn-secondary-border: var(--color-rule-strong);
+  --field-line: var(--color-rule-strong);
+  --spine-w-sliver-min: 14px; --spine-w-sliver-max: 22px;
+  --spine-w-dvd: 34px; --spine-w-vhs: 40px; --spine-w-bluray: 44px;
+  /* Stars never render below 14px (below that a card shows the numeral "4½") and cap at 28 */
+  --star-size-min: 14px; --star-size-list: 14px; --star-size-detail: 20px; --star-size-sheet: 28px;
+  --star-fill: color-mix(in oklab, var(--color-ink) 85%, transparent);
+}
+
+/* Magic Hour · long warm sheet shadow from a top-left light */
+[data-theme="magichour"][data-mode="light"] { --lift-sheet: 18px 22px 40px rgba(122,95,64,0.22); --lift-phone: 18px 22px 40px rgba(122,95,64,0.22); }
+[data-theme="magichour"][data-mode="dark"]  { --lift-sheet: 18px 22px 40px rgba(0,0,0,0.45); }
+[data-theme="screening"][data-mode="dark"]  { --btn-primary-fg: #121110; }
+
+
+/* --------------------------------------------------------------------------
+   9 · TEXTURE OFF
+   -------------------------------------------------------------------------- */
+/* (specificity 0,3,0 so it beats the edition blocks) */
+[data-texture="off"][data-theme][data-mode],
+:where([data-texture="off"]) [data-theme][data-mode] {
+  --grain-opacity: 0;
+  --atmos-beam: none;
+  --atmos-shadow: none;
+  --vignette: none;
+  --stage-edge: none;
+  --cover-weave: none;
+}
+@media (prefers-reduced-transparency: reduce) {
+  [data-theme]:not(#\#) { --grain-opacity: 0; --atmos-beam: none; --atmos-shadow: none; --vignette: none; --stage-edge: none; }
+}
+
+
+/* --------------------------------------------------------------------------
+   10 · REDUCED MOTION + TEXT SIZE
+   The contract: under reduced motion every transform becomes an opacity fade of
+   <= 120ms (spec §10). Tokens cannot rewrite a component's keyframes, so every
+   animated transform MUST be written against --motion-scale:
+     translateY(calc(100% * var(--motion-scale)))   sheet up / down
+     translateY(calc(4px * var(--motion-scale)))     tab change
+     scale(calc(1 + 0.3 * var(--motion-scale)))      stamp
+     rotate(calc(-3deg * var(--motion-scale)))       archive pull-out
+   At --motion-scale: 0 each resolves to no movement; only the opacity keyframe
+   remains, at the 120ms durations below. Infinite loops (leader ring, beam)
+   must also get animation: none in a prefers-reduced-motion block.
+   The docs page's blanket "animation-duration: 1ms !important" is a crutch for
+   the docs page only, not this contract. JS reads --motion-ok (0 | 1).
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  :root, [data-theme] {
+    --dur-sheet: 120ms; --dur-sheet-out: 120ms; --dur-stamp: 120ms; --dur-slow: 120ms;
+    --dur-punch: 0ms; --dur-roll: 0ms; --dur-arch: 0ms; --dur-ring: 0ms; --dur-beam: 0ms;
+    --ease-settle: var(--ease-out);
+    --motion-ok: 0;
+    --motion-scale: 0;
+  }
+}
+
+/* Text size (Settings > Text size). Every type token is rem, so this one
+   rule scales the whole type system on top of the OS / browser setting. */
+html[data-text-scale="115"] { font-size: 115%; }
+html[data-text-scale="130"] { font-size: 130%; }
