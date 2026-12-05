@@ -18,7 +18,9 @@
         "run",
         "dev",
         "--prefix",
-        "app"
+        "app",
+        "--",
+        "--host"
       ],
       "port": 5174
     },

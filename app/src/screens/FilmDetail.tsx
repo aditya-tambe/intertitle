@@ -1,6 +1,6 @@
-/** /film/:tmdbId — the film page (F3, spec §12.7). */
-import { DetailPage } from '../features/detail/DetailPage'
+/** /film/:tmdbId: the film page (features/detail/FilmPage). */
+import { FilmPage } from '../features/detail/FilmPage'
 
 export function FilmDetail() {
-  return <DetailPage type="movie" />
+  return <FilmPage type="movie" />
 }

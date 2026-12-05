@@ -1,6 +1,6 @@
-/** /show/:tmdbId — the show page with seasons and episodes (F3, spec §12.7). */
-import { DetailPage } from '../features/detail/DetailPage'
+/** /show/:tmdbId: the show page (features/detail/FilmPage, with seasons and episodes). */
+import { FilmPage } from '../features/detail/FilmPage'
 
 export function ShowDetail() {
-  return <DetailPage type="tv" />
+  return <FilmPage type="tv" />
 }

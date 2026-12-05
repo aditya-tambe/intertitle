@@ -281,3 +281,96 @@ export function validWatchedOn(s: string, now: LocalDate = today()): boolean {
   // A real calendar day ('2026-02-30' is not: parseLocalDate would throw during render), not in the future.
   return isValidLocalDate(s) && !isFuture(s, now)
 }
+
+/* ---------- v2 film page (mockup film.js) ------------------------------------------- */
+
+/**
+ * The film page's giant title (mockup film.js wrapTitle): words packed into lines of about ten characters
+ * ("|" = line break), at most five lines, ending in a full stop. "The Grand Budapest Hotel" →
+ * "the grand|budapest|hotel." (case is the CSS's job).
+ */
+export function wrapTitle(t: string): string {
+  const clean = t.replace(/\s+/g, ' ').trim()
+  if (!clean) return '.'
+  const words = clean.split(' ')
+  const len = clean.length
+  const longest = Math.max(...words.map((w) => w.length))
+  const lines = Math.max(1, Math.round(len / 10))
+  const target = Math.max(longest, Math.ceil(len / lines))
+  const out: string[] = []
+  let cur = ''
+  for (const w of words) {
+    if (cur && `${cur} ${w}`.length > target + 1) {
+      out.push(cur)
+      cur = w
+    } else cur = cur ? `${cur} ${w}` : w
+  }
+  if (cur) out.push(cur)
+  return `${out.slice(0, 5).join('|').replace(/[.!?]+$/, '')}.`
+}
+
+/**
+ * Synopsis split (mockup film.js splitSyn): the tagline (or the overview's first short sentence) becomes the
+ * display quote, lowercased and ending in one full stop; the rest is the body.
+ */
+export function splitSynopsis(overview: string | undefined, tagline: string | undefined): { quote: string; body: string } {
+  const ov = (overview ?? '').trim()
+  let quote = ''
+  let body = ov
+  if (tagline && tagline.trim()) quote = tagline.trim()
+  else if (ov) {
+    const m = ov.match(/^(.+?[.!?])(\s+|$)/)
+    if (m && m[1].length <= 140) {
+      quote = m[1]
+      body = ov.slice(m[0].length).trim()
+    }
+  }
+  if (quote) quote = `${quote.toLowerCase().replace(/[\s.!?…]+$/, '')}.`
+  return { quote, body }
+}
+
+export interface VideoLike {
+  key: string
+  site?: string
+  type?: string
+  official?: boolean
+  published_at?: string
+  iso_639_1?: string
+}
+
+/** The YouTube trailer to link: official trailers first, then English, then newest; teasers if no trailer. */
+export function pickTrailer(videos: VideoLike[] | undefined): string | null {
+  const yt = (videos ?? []).filter((v) => v.site === 'YouTube' && v.key && (v.type === 'Trailer' || v.type === 'Teaser'))
+  if (!yt.length) return null
+  const score = (v: VideoLike) => (v.type === 'Trailer' ? 4 : 0) + (v.official ? 2 : 0) + (!v.iso_639_1 || v.iso_639_1 === 'en' ? 1 : 0)
+  yt.sort((a, b) => score(b) - score(a) || (b.published_at ?? '').localeCompare(a.published_at ?? ''))
+  return yt[0].key
+}
+
+/** "s1 e3" / "season 2" / "" for a film or whole-show entry. */
+export function unitLabel(e: Partial<Unit>): string {
+  if (e.season != null && e.episode != null) return `s${e.season} e${e.episode}`
+  if (e.season != null) return `season ${e.season}`
+  return ''
+}
+
+/** "1h 49m" (mockup core.js fmtRuntime). */
+export function fmtRuntime(m: number | null | undefined): string {
+  if (!m) return ''
+  const h = Math.floor(m / 60)
+  const r = m % 60
+  return h ? `${h}h${r ? ` ${r}m` : ''}` : `${r}m`
+}
+
+/** year · runtime · director (film) / year · seasons · created by (show) */
+export function metaLine(m: Media): string {
+  const tv = m.type === 'tv'
+  const n = m.numberOfSeasons ?? m.seasons?.length ?? 0
+  const bits = [
+    m.year ? String(m.year) : '',
+    tv ? (n ? `${n} season${n > 1 ? 's' : ''}` : 'series') : fmtRuntime(m.runtime),
+    m.directors?.length ? (tv ? `created by ${m.directors[0]}` : m.directors.slice(0, 2).join(' & ')) : '',
+  ]
+  return bits.filter(Boolean).join(' · ')
+}
+

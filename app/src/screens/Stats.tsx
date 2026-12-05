@@ -1,384 +1,221 @@
 /**
- * Stats (PLAN.md §5 F5, spec §12.8, Plate VI). One hero (the year's count as
- * a 96 numeral that rolls on first view), then the stat blocks, then the tight
- * zone of sections: the punched calendar, months, ratings, directors as end
- * credits, habits, genres, countries, decades, the runtime dial, the goal
- * gauge and the Year-in-film card. Year switcher: All / 2026 / 2025 … (kept in
- * `?year=`). Desktop: the sections sit in a 3-column grid.
- *
- * Marker: on the hero's unit word ("Films"), and the tab underline drops to
- * ink. When the year has 5-star days, the calendar's marker dots are the
- * screen's marker and the hero marker is dropped (spec §12.8 item 3).
+ * Your year (mockup e-app/js/stats.js, calm copy from f-calm): giant numerals that count up on the first visit of
+ * a session, directors as type with their portraits, decades as a film strip, genres as stickers, ratings as
+ * ticket stubs, weekdays as columns, and the year card (share it as a 9:16 PNG; /year/:year shows it alone).
+ * ?year=2024 or ?year=all picks the year when the journal spans more than one; it opens on this year, or the newest
+ * year with entries. Letterboxd "watched, no date" imports only count toward all time (compute.ts).
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router'
-import { Header } from '../components/Header'
-import { useLogSheet } from '../components/logSheet'
+import { useEffect, useMemo, useRef } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import { Topbar } from '../components/Topbar'
 import { MONTHS, today } from '../lib/dates'
-import type { RatingMode } from '../lib/editions'
 import { paths } from '../lib/routes'
-import { plural } from '../lib/text'
+import { plural } from '../features/stats/year'
+import { posterUrl } from '../lib/tmdb'
 import { useSettings } from '../settings/settings'
-import { Button } from '../ui/Button'
-import { Dialog } from '../ui/Dialog'
-import { EmptyState } from '../ui/EmptyState'
-import { RollingNumeral } from '../ui/RollingNumeral'
-import { Segmented } from '../ui/Segmented'
-import { Skeleton, Ledger, LedgerRow } from '../ui/bits'
-import { TextField } from '../ui/TextField'
-import { busiestMonth, computeStats, parseStatsYear, percent, statYears, type StatsSummary, type StatsYear } from '../features/stats/compute'
-import { Credits, DecadeStrip, GoalGauge, Histogram, MonthBars, None, RuntimeDial, Section, StatRow, YearBars, YearCalendarView, type StatItem } from '../features/stats/charts'
-import { YearInFilmLink } from '../features/stats/bits'
-import { saveGoal, useGoal, useInkTabMarker, useStatsData } from '../features/stats/useStatsData'
+import { Badge, Giant, HeroArt } from '../look/type'
+import { animOK, countUp } from '../look/motion'
+import { busiestMonth, computeStats, parseStatsYear, topFilms, type StatsYear } from '../features/stats/compute'
+import { useStatsData } from '../features/stats/useStatsData'
+import { bestPosters, cardLine, decadePosters, defaultStatsYear, directorPosters, weekdays, yearList, yearsWithEntries } from '../features/stats/year'
+import { DecadeStrip, Directors, Genres, NumLine, Ratings, Weekdays } from '../features/stats/Blocks'
+import { YearCardBlock, type CardData } from '../features/stats/Card'
 import '../features/stats/stats.css'
 
-const fmtDate = (d: string) => `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 7)) - 1].slice(0, 3)}`
+const SEEN = 'intertitle.seen.stats'
+const DAYS_LONG = ['sun', 'mon', 'tues', 'wednes', 'thurs', 'fri', 'satur']
+
+/** First visit this session (and motion allowed): the numbers count up and the stubs punch in. Read once per mount. */
+function useFirstVisit(): boolean {
+  const first = useRef<boolean | null>(null)
+  if (first.current === null) {
+    let seen = true
+    try {
+      seen = !!sessionStorage.getItem(SEEN)
+    } catch {
+      seen = false
+    }
+    first.current = !seen && animOK()
+  }
+  return first.current
+}
 
 export function Stats() {
   const data = useStatsData()
   const [settings] = useSettings()
-  const [params, setParams] = useSearchParams()
-  const log = useLogSheet()
+  const [params] = useSearchParams()
+  const first = useFirstVisit()
+  const heroRef = useRef<HTMLElement>(null)
   const now = today()
   const thisYear = Number(now.slice(0, 4))
 
-  const years = useMemo(() => (data ? statYears(data.entries, now) : [thisYear]), [data, now, thisYear])
-  const fallbackYear = useMemo<StatsYear>(() => {
-    if (!data) return thisYear
-    const hasThis = data.entries.some((e) => e.watchedOn.startsWith(String(thisYear)))
-    return hasThis ? thisYear : (years.find((y) => data.entries.some((e) => e.watchedOn.startsWith(String(y)))) ?? thisYear)
-  }, [data, thisYear, years])
-  const asked = parseStatsYear(params.get('year'))
-  const year: StatsYear = asked ?? fallbackYear
+  const years = useMemo(() => (data ? yearsWithEntries(data.entries) : []), [data])
+  const year: StatsYear = parseStatsYear(params.get('year')) ?? (data ? defaultStatsYear(data.entries, now) : thisYear)
+  const v = useMemo(() => {
+    if (!data) return null
+    const { entries, media } = data
+    const s = computeStats(entries, media, year, { weekStart: settings.weekStart })
+    const { list, fives } = yearList(entries, year)
+    const wd = weekdays(list)
+    const fan = bestPosters(list, media, 4)
+    const hero = bestPosters(list, media, 1, true)[0] ?? fan[0]
+    const films = topFilms(list, media, 5).map((t) => ({ title: t.media?.title ?? 'untitled', rating: t.rating, liked: t.liked, year: t.media?.year, key: t.mediaKey, posterPath: t.media?.posterPath }))
+    return { s, list, fives, wd, fan, hero, films, dirPosters: directorPosters(list, media), decPosters: decadePosters(list, media) }
+  }, [data, year, settings.weekStart])
 
-  const stats = useMemo(() => (data ? computeStats(data.entries, data.media, year, { weekStart: settings.weekStart, now }) : undefined), [data, year, settings.weekStart, now])
-
-  const fiveDays = (stats?.calendar?.fiveStarDays ?? 0) > 0
-  const heroMarker = !!stats && stats.totals.logs > 0 && !fiveDays
-  useInkTabMarker(!!stats && stats.archive > 0)
-
-  const label = `Stats / ${year === 'all' ? 'All' : year}`
-
-  if (!data || !stats)
-    return (
-      <>
-        <Header label="Stats" />
-        <div className="st-screen" aria-busy="true">
-          <div className="st-hero">
-            <Skeleton shape="text" count={2} />
-          </div>
-          <Skeleton shape="row" count={4} />
-        </div>
-      </>
-    )
-
-  if (stats.archive === 0)
-    return (
-      <>
-        <Header label="Stats" />
-        <div className="st-screen pt-12">
-          <EmptyState
-            plate={5}
-            title="Every number starts with one film."
-            marker="film"
-            body="Log a film and the archive starts counting: hours, directors, and a calendar of your year."
-            action={{ label: 'Log a film', onClick: () => log.open() }}
-            secondary={{ label: 'Import from Letterboxd', to: paths.data }}
-          />
-        </div>
-      </>
-    )
-
-  const select = (v: string) => {
-    const next = new URLSearchParams(params)
-    next.set('year', v)
-    setParams(next, { replace: true })
-  }
-
-  return (
-    <>
-      <Header label={label} />
-      <div className="st-screen">
-        <div className="st-years">
-          <Segmented label="Year" value={String(year)} onChange={select} options={[{ value: 'all', label: 'All' }, ...years.map((y) => ({ value: String(y), label: String(y) }))]} />
-        </div>
-
-        <Hero stats={stats} marker={heroMarker} />
-
-        {/* Desktop: both rows flow into one 3-column hairline grid (3 × 3, PLAN §3.4). */}
-        <div className="st-tiles">
-        <StatRow
-          label="The year in numbers"
-          items={[
-            { label: 'Hours', value: stats.totals.hours, unit: 'h', sr: plural(stats.totals.hours, 'hour') },
-            { label: 'Directors', value: stats.totals.directors },
-            { label: 'Countries', value: stats.totals.countries },
-            { label: 'Rewatches', value: stats.totals.rewatches },
-          ]}
-        />
-        <StatRow
-          three
-          label="Films and shows"
-          items={[
-            { label: 'Films', value: stats.totals.films },
-            { label: 'Shows', value: stats.totals.shows },
-            { label: 'Episodes', value: stats.totals.episodes },
-            { label: 'Days out', value: stats.totals.activeDays, desktopOnly: true, sr: plural(stats.totals.activeDays, 'day') + ' at the pictures' },
-            averageTile(stats, settings.rating),
-          ]}
-        />
-        </div>
-
-        <div className="st-grid">
-          {stats.calendar ? (
-            <Section className="st-span-2" label="The year, punched" aside={fiveDays ? '5★ days in marker' : `${plural(stats.calendar.watchedDays, 'day')} at the pictures`}>
-              <YearCalendarView cal={stats.calendar} />
-            </Section>
-          ) : (
-            <Section className="st-span-2" label="By year" aside={stats.since ? `since ${stats.since}` : ''}>
-              {stats.years && stats.years.length ? <YearBars years={stats.years} /> : <None>Nothing logged yet.</None>}
-            </Section>
-          )}
-
-          {stats.months && (
-            <Section label="By month" aside={busiestMonth(stats.months) >= 0 ? `busiest: ${MONTHS[busiestMonth(stats.months)]}` : ''}>
-              <MonthBars months={stats.months} />
-            </Section>
-          )}
-
-          <Section label="Ratings" aside={avgText(stats, settings.rating)}>
-            {stats.totals.rated ? <Histogram bins={stats.histogram} mode={settings.rating} /> : <None>No ratings yet.</None>}
-          </Section>
-
-          <Section label="Directors" aside="as end credits">
-            {stats.directors.length ? (
-              <Credits label="Top directors" lines={stats.directors.map((d) => ({ key: d.name, name: d.name, value: String(d.count), sr: plural(d.count, 'film') }))} />
-            ) : (
-              <None>Directors appear once film details have loaded.</None>
-            )}
-          </Section>
-
-          <Section label="Habits">
-            <Habits stats={stats} mode={settings.rating} />
-          </Section>
-
-          <Section label="Genres">
-            {stats.genres.length ? (
-              <Credits style="label" label="Top genres" lines={stats.genres.map((g) => ({ key: g.name, name: g.name, value: String(g.count), sr: plural(g.count, 'title') }))} />
-            ) : (
-              <None>No genres yet.</None>
-            )}
-          </Section>
-
-          <Section label="Countries">
-            {stats.countries.length ? (
-              <Credits style="label" label="Top countries" lines={stats.countries.map((c) => ({ key: c.name, name: c.name, value: String(c.count), sr: plural(c.count, 'title') }))} />
-            ) : (
-              <None>No countries yet.</None>
-            )}
-          </Section>
-
-          <Section label="Decades" aside="by release">
-            {stats.decades.length ? <DecadeStrip decades={stats.decades} /> : <None>No release years yet.</None>}
-          </Section>
-
-          <Section label="Runtime" aside={dialCaption(stats)}>
-            {stats.totals.minutes ? <Dial stats={stats} /> : <None>No runtimes yet.</None>}
-          </Section>
-
-          {year === thisYear && (
-            <Section label="Goal" aside="films this year">
-              <Goal year={thisYear} films={stats.totals.filmLogs} />
-            </Section>
-          )}
-
-          {typeof year === 'number' && stats.totals.logs > 0 && (
-            <div className="st-span-3">
-              <YearInFilmLink year={year} count={stats.totals.logs} />
-            </div>
-          )}
-        </div>
-      </div>
-    </>
-  )
-}
-
-/** The ninth desktop tile: the average rating (or likes in Like mode). */
-function averageTile(stats: StatsSummary, mode: RatingMode): StatItem {
-  const t = stats.totals
-  if (mode === 'like') return { label: 'Liked', value: t.liked, desktopOnly: true }
-  if (t.average == null) return { label: 'Average', value: '–', desktopOnly: true, sr: 'No ratings yet' }
-  if (mode === 'ten') return { label: 'Average', value: t.average.toFixed(1), unit: '/10', desktopOnly: true, sr: `${t.average.toFixed(1)} out of 10` }
-  const v = (t.average / 2).toFixed(1)
-  return { label: 'Average', value: v, unit: '/5', desktopOnly: true, sr: `${v} out of 5 stars` }
-}
-
-/* ---------- Hero --------------------------------------------------------- */
-
-function Hero({ stats, marker }: { stats: StatsSummary; marker: boolean }) {
-  const t = stats.totals
-  const word = t.logs === t.filmLogs ? 'Films' : 'Watches'
-  const when = stats.year === 'all' ? 'in the archive' : `in ${stats.year}`
-  const caption =
-    stats.year === 'all'
-      ? stats.since
-        ? `since ${stats.since} · ${plural(t.activeDays, 'day')} at the pictures`
-        : ''
-      : `${stats.archive} in the archive${stats.since ? ` since ${stats.since}` : ''}`
-  return (
-    <section className="st-hero" aria-label={`${t.logs} ${word.toLowerCase()} ${when}`}>
-      <div className="st-atm" aria-hidden="true">
-        <div className="atmos-beam" />
-        <div className="atmos-shadow" />
-      </div>
-      <div className="st-hero-in" aria-hidden="true">
-        <RollingNumeral value={t.logs} id={`stats-${stats.year}`} className="type-numeral text-ink" />
-        <p className="st-hero-label type-label text-ink">
-          {marker ? <span className="marker">{word}</span> : word} {when}
-        </p>
-        {caption && <p className="st-hero-cap type-caption text-muted">{caption}</p>}
-      </div>
-    </section>
-  )
-}
-
-/* ---------- Sections ----------------------------------------------------- */
-
-function avgText(s: StatsSummary, mode: 'stars' | 'ten' | 'like'): string {
-  if (mode === 'like') return s.totals.liked ? `${s.totals.liked} liked` : ''
-  const a = s.totals.average
-  if (a == null) return ''
-  return mode === 'ten' ? `avg ${a.toFixed(1)}` : `avg ${(a / 2).toFixed(1)}★`
-}
-
-function Habits({ stats, mode }: { stats: StatsSummary; mode: 'stars' | 'ten' | 'like' }) {
-  const t = stats.totals
-  const s = stats.streak
-  const avg = t.average == null ? '—' : mode === 'ten' ? `${t.average.toFixed(1)} / 10` : `${(t.average / 2).toFixed(1)} / 5`
-  return (
-    <Ledger label="Habits">
-      <LedgerRow label="Average">{avg}</LedgerRow>
-      <LedgerRow label="Longest run">
-        {s.days ? (
-          <>
-            {plural(s.days, 'day')}
-            {s.days > 1 && s.start && s.end && <span className="type-caption text-muted"> · {fmtDate(s.start)} – {fmtDate(s.end)}</span>}
-          </>
-        ) : (
-          '—'
-        )}
-      </LedgerRow>
-      <LedgerRow label="Rewatches">
-        {percent(t.rewatchShare)}%<span className="type-caption text-muted"> of {plural(t.logs, 'log')}</span>
-      </LedgerRow>
-      <LedgerRow label="Days">{plural(t.activeDays, 'day')} with a film</LedgerRow>
-      <LedgerRow label="Liked">{t.liked}</LedgerRow>
-      <LedgerRow label="Reviews">{t.reviews}</LedgerRow>
-    </Ledger>
-  )
-}
-
-function dialShare(s: StatsSummary): { frac: number; label: string; caption: string } {
-  const h = s.totals.hours
-  if (s.year !== 'all' && s.previousHours) {
-    const prev = s.previousHours
-    const frac = h / prev
-    return {
-      frac,
-      caption: frac > 1 ? `past ${s.year - 1}’s ${prev} h` : `of ${s.year - 1}’s ${prev} h`,
-      label: `${plural(h, 'hour')} watched, ${percent(frac)} percent of ${s.year - 1}’s ${prev}`,
-    }
-  }
-  const frac = s.totals.minutes ? s.totals.filmMinutes / s.totals.minutes : 0
-  return { frac, caption: `${percent(frac)}% films`, label: `${plural(h, 'hour')} watched, ${percent(frac)} percent of them films` }
-}
-
-const dialCaption = (s: StatsSummary) => (s.totals.minutes ? dialShare(s).caption : '')
-
-function Dial({ stats }: { stats: StatsSummary }) {
-  const d = dialShare(stats)
-  return <RuntimeDial hours={stats.totals.hours} frac={d.frac} label={d.label} />
-}
-
-function Goal({ year, films }: { year: number; films: number }) {
-  const goal = useGoal(year)
-  const [open, setOpen] = useState(false)
-  const [draft, setDraft] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const input = useRef<HTMLInputElement>(null)
+  /* count up once per session, when the numbers first arrive */
+  const counted = useRef(false)
   useEffect(() => {
-    if (!open) return
-    // After the dialog's focus trap settles, put the caret in the field.
-    const t = setTimeout(() => {
-      input.current?.focus()
-      input.current?.select()
-    }, 30)
-    return () => clearTimeout(t)
-  }, [open])
-  const start = () => {
-    setDraft(goal ? String(goal) : '52')
-    setError(null)
-    setOpen(true)
-  }
-  const save = async () => {
-    const n = Number(draft)
-    if (draft.trim() === '') {
-      await saveGoal(year, null)
-      setOpen(false)
-      return
+    if (!v || counted.current) return
+    counted.current = true
+    if (first && v.s.totals.logs) countUp(heroRef.current)
+    try {
+      sessionStorage.setItem(SEEN, '1')
+    } catch {
+      /* private mode */
     }
-    if (!Number.isInteger(n) || n < 1 || n > 9999) {
-      setError('A whole number from 1 to 9999.')
-      return
-    }
-    await saveGoal(year, n)
-    setOpen(false)
-  }
-  if (goal === undefined) return null
+  }, [v, first])
+
+  const t = v?.s.totals
+  const label = year === 'all' ? 'all time' : String(year)
+  const kicker =
+    year === 'all'
+      ? `all time${v?.s.since ? ` · since ${v.s.since}` : ''}`
+      : year === thisYear
+        ? `${year} so far · up to ${Number(now.slice(8, 10))} ${MONTHS[Number(now.slice(5, 7)) - 1].toLowerCase()}`
+        : `${year} · the whole year`
+  const busiest = v?.s.months ? busiestMonth(v.s.months) : -1
+  const bestDay = v ? v.wd.indexOf(Math.max(...v.wd)) : -1
+  const cap = !t
+    ? ''
+    : t.logs
+      ? `${plural(t.films, 'film')} and ${plural(t.shows, 'show')}. ${t.liked} loved. ${v.fives} five-star${v.fives === 1 ? '' : 's'}.`
+      : year === 'all'
+        ? 'nothing logged yet.'
+        : `nothing logged in ${year} yet.`
+  const cap2 = t?.logs ? [busiest >= 0 ? `busiest month: ${MONTHS[busiest].toLowerCase()}.` : '', Math.max(...(v?.wd ?? [0])) > 0 ? `you mostly watch on ${DAYS_LONG[bestDay]}days.` : ''].filter(Boolean).join(' ') : ''
+  const avg = t?.average != null ? t.average / 2 : null
+  const avgLine = avg == null ? 'no ratings yet.' : `average ${avg.toFixed(1)} stars${avg >= 4 ? '. generous.' : avg < 2.5 ? '. a tough crowd.' : '.'}`
+  const old = v ? v.s.decades.filter((d) => d.decade < 1980).reduce((a, d) => a + d.count, 0) : 0
+  const card: CardData | null = v && t ? { label, logs: t.logs, hours: t.hours, liked: t.liked, line: cardLine(v.s.directors, v.wd, t.logs), fan: v.fan, films: v.films } : null
+  const heroArt = v?.hero ? posterUrl(v.hero.posterPath, 'w342') : null
+  const showPicker = years.length > 1 || (years.length === 1 && years[0] !== thisYear)
+
   return (
-    <>
-      {goal ? (
-        <div className="grid gap-1">
-          <GoalGauge value={films} goal={goal} />
-          <p className="type-caption text-muted">
-            {films >= goal ? 'Goal reached.' : `${plural(goal - films, 'film')} to go.`}{' '}
-            <Button variant="quiet" onClick={start}>
-              Change goal
-            </Button>
+    <div className="page">
+      <section className={`blk dark stats-hero${heroArt ? ' has-art' : ''}`} ref={heroRef}>
+        <Topbar />
+        <p className="kick rise" style={{ ['--i' as string]: 0 }}>
+          {kicker}
+        </p>
+        <Giant text={year === 'all' ? 'all of it.' : 'your year.'} fit={0.74} max={260} className="st-yr" dot={<Badge text={`${label} ✶ a very good year ✶ `} className="alt st-badge" />} />
+        {t ? (
+          <div className="nums">
+            <NumLine n={t.logs} word={t.logs === 1 ? 'log.' : 'logs.'} i={0} />
+            <NumLine n={t.hours} word={t.hours === 1 ? 'hour.' : 'hours.'} i={1} />
+            <NumLine n={0} word="regrets." i={2} />
+          </div>
+        ) : null}
+        {t ? (
+          <p className="cap rise st-cap" style={{ ['--i' as string]: 3 }}>
+            {cap}
+            {cap2 ? (
+              <>
+                <br />
+                {cap2}
+              </>
+            ) : null}
           </p>
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-baseline gap-x-3">
-          <p className="type-caption text-muted">No goal for {year}.</p>
-          <Button variant="quiet" onClick={start}>
-            Set a goal
-          </Button>
-        </div>
-      )}
-      <Dialog
-        open={open}
-        onClose={() => setOpen(false)}
-        title={`Films in ${year}`}
-        actions={
-          <>
-            <Button variant="secondary" onClick={() => setOpen(false)}>
-              Cancel
-            </Button>
-            <Button variant="primary" onClick={() => void save()}>
-              Save goal
-            </Button>
-          </>
-        }
-      >
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            void save()
-          }}
-        >
-          <TextField ref={input} label="Goal" inputMode="numeric" pattern="[0-9]*" value={draft} onChange={setDraft} error={error} hint="Leave empty to clear the goal." />
-        </form>
-      </Dialog>
-    </>
+        ) : null}
+        {showPicker ? (
+          <nav className="chips rise st-years" style={{ ['--i' as string]: 4 }} aria-label="Year">
+            {[...new Set([...years, thisYear])]
+              .sort((a, b) => b - a)
+              .map((y) => (
+                <Link className="chip" to={`?year=${y}`} replace preventScrollReset aria-current={year === y ? 'true' : undefined} key={y}>
+                  {y}
+                </Link>
+              ))}
+            <Link className="chip" to="?year=all" replace preventScrollReset aria-current={year === 'all' ? 'true' : undefined}>
+              all time
+            </Link>
+          </nav>
+        ) : null}
+        {heroArt ? <HeroArt src={heroArt} shape="circle" w="260px" wD="260px" className="st-art" shapeClass /> : null}
+      </section>
+
+      {v && t ? (
+        <>
+          <div className="st-pair">
+            <section className="blk light st-dirs" aria-labelledby="sd-h">
+              <h2 className="disp sec-t" id="sd-h">
+                top directors.
+              </h2>
+              {v.s.directors.length ? (
+                <>
+                  <Directors dirs={v.s.directors} posters={v.dirPosters} />
+                  <p className="cap">{`${v.s.directors[0].name.toLowerCase()} leads with ${plural(v.s.directors[0].count, 'film')}.`}</p>
+                </>
+              ) : (
+                <div className="st-empty">
+                  <p className="cap">directors show up once you log some films.</p>
+                  <p className="st-empty-act">
+                    <Link className="btn primary" to={paths.data}>
+                      bring your letterboxd ↑
+                    </Link>
+                  </p>
+                </div>
+              )}
+            </section>
+            <section className="blk dark st-dec" aria-labelledby="sdc-h">
+              <h2 className="disp sec-t" id="sdc-h">
+                decades.
+              </h2>
+              <DecadeStrip decades={v.s.decades} posters={v.decPosters} />
+              {v.s.decades.length ? <p className="cap">{old ? `${plural(old, 'title')} from before 1980.` : 'all from 1980 on.'}</p> : null}
+            </section>
+          </div>
+
+          <section className="blk light st-genres" aria-labelledby="sg-h">
+            <h2 className="disp sec-t" id="sg-h">
+              genres.
+            </h2>
+            <Genres genres={v.s.genres} />
+          </section>
+
+          <div className="st-pair">
+            <section className="blk dark st-rate" aria-labelledby="sr-h">
+              <h2 className="disp sec-t" id="sr-h">
+                how you rate.
+              </h2>
+              <Ratings hist={v.s.histogram} first={first} />
+              <p className="cap">{avgLine}</p>
+            </section>
+            <section className="blk light st-week" aria-labelledby="sw-h">
+              <h2 className="disp sec-t" id="sw-h">
+                which nights.
+              </h2>
+              <Weekdays wd={v.wd} weekStart={settings.weekStart} />
+              <p className="cap">{t.activeDays ? `${plural(t.activeDays, 'day')} with something on.` : 'no dated logs yet.'}</p>
+            </section>
+          </div>
+
+          {card && t.logs ? (
+            <section className="blk light st-card-blk" aria-labelledby="sc-h">
+              <h2 className="disp sec-t" id="sc-h">
+                your year card.
+              </h2>
+              <YearCardBlock d={card} shareName={year}>
+                {year !== 'all' ? (
+                  <Link className="btn ghost" to={paths.year(year)}>
+                    open the card <span className="arr" aria-hidden="true">→</span>
+                  </Link>
+                ) : null}
+              </YearCardBlock>
+            </section>
+          ) : null}
+        </>
+      ) : null}
+    </div>
   )
 }

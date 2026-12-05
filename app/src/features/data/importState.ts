@@ -8,7 +8,7 @@
 import { useSyncExternalStore } from 'react'
 import type { MediaSummary } from '../../lib/tmdb'
 import { readPickedFiles, type ReadResult } from './files'
-import { OfflineError, resolveFilm, runImport, type ImportProgress, type ImportSummary } from './importer'
+import { matchAll, OfflineError, resolveFilm, runImport, writePlan, type ImportProgress, type ImportSummary } from './importer'
 import { buildPlan, type ImportPlan, type PlanFilm } from './letterboxd'
 
 export type UnmatchedStatus = 'added' | 'skipped'
@@ -105,4 +105,48 @@ export async function resolveUnmatched(film: PlanFilm, match: MediaSummary): Pro
 export function skipUnmatched(film: PlanFilm): void {
   if (state.s !== 'done') return
   set({ ...state, resolved: { ...state.resolved, [film.key]: 'skipped' } })
+}
+
+/**
+ * Try the films that are still unmatched once more (a dropped connection or a long rate-limit pause can leave
+ * films unmatched that TMDB does know). Matches are written straight away and folded into the summary.
+ * Resolves to how many matched this time. On failure the previous summary comes back untouched (and it throws).
+ */
+export async function retryUnmatched(): Promise<number> {
+  if (state.s !== 'done') return 0
+  const prev = state
+  const films = prev.summary.unmatched.filter((f) => !prev.resolved[f.key])
+  if (!films.length) return 0
+  const { plan } = prev
+  controller = new AbortController()
+  set({ s: 'running', plan, progress: { phase: 'matching', done: 0, total: films.length } })
+  const onProgress = (progress: ImportProgress) => {
+    if (state.s === 'running') set({ s: 'running', plan, progress })
+  }
+  try {
+    const matches = await matchAll(films, { signal: controller.signal, onProgress })
+    const res = matches.size ? await writePlan(plan, matches, { only: new Set(matches.keys()), onProgress }) : null
+    const s = prev.summary
+    set({
+      s: 'done',
+      plan,
+      resolved: prev.resolved,
+      summary: {
+        ...s,
+        created: s.created + (res?.created ?? 0),
+        duplicates: s.duplicates + (res?.duplicates ?? 0),
+        watchlistAdded: s.watchlistAdded + (res?.watchlistAdded ?? 0),
+        reviewsAttached: s.reviewsAttached + (res?.reviewsAttached ?? 0),
+        matched: s.matched + matches.size,
+        unmatched: s.unmatched.filter((f) => !matches.has(f.key)),
+      },
+    })
+    return matches.size
+  } catch (err) {
+    set(prev)
+    if ((err as DOMException)?.name === 'AbortError') return 0
+    throw err
+  } finally {
+    controller = null
+  }
 }

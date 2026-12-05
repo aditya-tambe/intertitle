@@ -1,0 +1,94 @@
+/* Intertitle · calm. Same print identity (type, two-ink pairs, cut-outs), with the volume turned down so the
+   app is used, not just looked at. Loaded last; it only overrides.
+   1. one ground: the app sits on paper; sections are split by a printed rule, not stacked coloured cards.
+      One ink block per screen is the loud moment (today: tonight?, film: the hero, stats: the year, diary: empty).
+   2. posters are content: grids, rows, deck cards and results show the real poster. Only hero cut-outs are printed.
+   3. one accent: inside the page the pop ink becomes the block's ink. Only the log button and a loved heart keep it.
+   4. plain captions: sentence case, normal tracking, readable size.
+   5. page titles are big but not half the screen; they hand over to a slim header on scroll (minibar.js). */
+
+/* ---------- 1. one ground ---------- */
+html, body, .main { background: var(--paper); }
+.view { padding-top: var(--sat, 0px); }
+.blk { margin: 0; border-radius: 0; padding-top: 22px; padding-bottom: 30px; }
+.blk + .blk { border-top: 1.5px solid var(--ink); }
+.blk.dark:not(.deck-blk):not(.film-hero):not(.stats-hero):not(.d-empty) { --bg: var(--paper); --fg: var(--ink); }
+/* the one ink block reads as a card, so it sits apart from the rules around it */
+.blk.dark.deck-blk, .blk.dark.stats-hero, .blk.dark.d-empty { margin: 8px 8px; border-radius: var(--rad); border-top: 0; }
+.blk.dark.deck-blk + .blk, .blk.dark.stats-hero + .blk, .blk.dark.d-empty + .blk { border-top: 0; }
+.film { background: var(--paper); }
+.page .film .blk, .page .you { margin: 0; border-radius: 0; }
+.film .blk + .blk { border-top-color: var(--ink); }
+.grain .blk::after, .grain .grainy::after { opacity: .09; }
+
+/* search opens onto paper too; its top result is a keylined card, not a coloured slab */
+.sx-panel { background: var(--paper); color: var(--ink); --bg: var(--paper); --fg: var(--ink); --pop: var(--ink); --pop-on: var(--paper); --pop-edge: var(--ink); }
+.sx-head { border-radius: 0; border-bottom: 1.5px solid var(--ink); }
+.sx-panel .sr-top { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.sx-panel .lk, .sx-panel .sr-like { --pop: var(--pop-real); }
+
+/* ---------- 2. posters are content ---------- */
+img.duo { filter: none; }
+.pc img.duo, .pcw img.duo, .pcw .pc:hover .peel img.duo.top, .pcw .pc:focus-visible .peel img.duo.top,
+.pcw .pc:active .peel img.duo.top { filter: none !important; }
+.peel .top { clip-path: none !important; }
+.peel .base { display: none; }
+.hero-art img.duo, .th-arch img.duo, .yearcard img.duo { filter: url(#duo); }
+.film[data-pal] img.duo { filter: none; }
+.fh-art img.duo { filter: url(#duo); }
+.film[data-pal="0"] .fh-art img.duo { filter: url(#duo-0); }
+.film[data-pal="1"] .fh-art img.duo { filter: url(#duo-1); }
+.film[data-pal="2"] .fh-art img.duo { filter: url(#duo-2); }
+.film[data-pal="3"] .fh-art img.duo { filter: url(#duo-3); }
+.film[data-pal="4"] .fh-art img.duo { filter: url(#duo-4); }
+/* real posters need a quiet frame, not a coloured slab */
+.pimg, .dcard .pimg { background: var(--fg); }
+
+/* ---------- 3. one accent ---------- */
+html, .film { --pop-real: var(--pop); --pop-on-real: var(--pop-on); }
+.blk { --pop: var(--fg); --pop-on: var(--bg); --pop-edge: var(--fg); }
+.lk, .sr-like, .marks .lk, .fh-love[aria-pressed="true"] { --pop: var(--pop-real); --pop-edge: var(--pop-real); --pop-on: var(--pop-on-real); }
+/* stickers and badges stay, but sit still and print in the block's own ink */
+.badge svg, .logbtn .ring { animation: none !important; }
+.badge-star, .badge.alt .badge-star { fill: var(--bg); }
+.badge.alt .badge-bg { fill: var(--fg); }
+.badge.alt .badge-txt { fill: var(--bg); }
+
+/* ---------- 4. plain captions ---------- */
+.cap { text-transform: none; letter-spacing: 0; font-weight: 550; font-size: .9375rem; line-height: 1.42; }
+.kick { text-transform: none; letter-spacing: .005em; font-weight: 700; font-size: .875rem; }
+.meta { text-transform: none; letter-spacing: .005em; font-weight: 600; font-size: .875rem; }
+.pc .pt { text-transform: none; letter-spacing: 0; font-weight: 700; font-size: .8125rem; }
+.tab span { text-transform: none; letter-spacing: .01em; font-size: 11.5px; }
+
+/* ---------- 5. page titles: big, not half the screen ---------- */
+.today-hero .giant, .diary-head .giant, .shelf-head .giant, .set-head .giant, .stats-hero .giant:first-of-type { font-size: clamp(64px, 23vw, 100px) !important; }
+.sec-head .disp { font-size: 40px; }
+.page .you .giant { font-size: clamp(56px, 17vw, 84px) !important; }
+.st-badge { display: none; }
+@media (max-width: 999px) { .shelf-head .giant.has-art .hero-art { width: 40%; right: -2%; } .shelf-head .giant.has-art { margin-top: 64px; } }
+@media (min-width: 1000px) {
+  .today-hero .giant, .diary-head .giant, .shelf-head .giant, .set-head .giant, .stats-hero .giant:first-of-type { font-size: clamp(96px, 8vw, 140px) !important; }
+  .sec-head .disp { font-size: 56px; }
+  /* desktop has the room: today keeps a title big enough to hold its half of the spread */
+  .today-hero .giant { font-size: clamp(150px, 15vw, 230px) !important; }
+  .page .shelf-head .giant.has-art .hero-art { width: 24%; right: 2%; }
+  .shelf-head .giant.has-art { margin-top: 56px; }
+  .shelf-head .sh-year { top: auto; bottom: 30px; }
+}
+
+/* the slim header that takes over from the page title on scroll */
+.minibar {
+  position: fixed; top: 0; z-index: 60; display: flex; align-items: center; gap: 10px;
+  height: calc(50px + var(--sat, 0px)); padding: var(--sat, 0px) var(--gut) 0;
+  background: var(--paper); color: var(--ink); border-bottom: 1.5px solid var(--ink);
+  transform: translateY(-101%); transition: transform .26s cubic-bezier(.2, 1, .3, 1); pointer-events: none;
+}
+.minibar.on { transform: none; pointer-events: auto; }
+.minibar button {
+  all: unset; cursor: pointer; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--display); font-weight: 600; font-size: 24px; line-height: 1; text-transform: lowercase;
+  font-variation-settings: "SOFT" 100, "WONK" 1; letter-spacing: -.02em;
+}
+.minibar button:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; border-radius: 4px; }
+html.rm .minibar { transition: none; }

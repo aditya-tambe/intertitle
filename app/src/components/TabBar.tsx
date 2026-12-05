@@ -1,81 +1,88 @@
 /**
- * TODAY · SHELF · LOG · DIARY · STATS (spec §12.9).
- * Phone: fixed bar at the bottom (hidden on pushed screens).
- * Desktop (lg): a 224px left rail — wordmark, Log button, nav items (plus
- * Watchlist, Search, Settings) and the sync line at the bottom.
- * The LOG cell is ink in every edition; its shape follows the corner setting.
+ * Phone tab bar (mockup index.html #tabbar): today / diary / [log ring] / search / shelf, with the sliding pill.
+ * Hidden at ≥1000px by base.css (the rail takes over). Search and log are opened by the Layout's global
+ * [data-open-search] / [data-open-log] click handling, as in the mockup.
  */
-import { NavLink, useLocation } from 'react-router'
-import { paths } from '../lib/routes'
-import { Icon, type IconName } from '../ui/Icon'
-import { useLogSheet } from './logSheet'
-import { SyncStatusLine } from './SyncStatusLine'
+import { useEffect, useLayoutEffect, useRef, type MouseEvent as ReactMouseEvent } from 'react'
+import { Link } from 'react-router'
+import { useLogTargetValue } from '../look/logTarget'
+import { PILLS_EVENT, placePill } from '../look/pills'
+import type { ScreenName } from '../look/nav'
 
-const main: { to: string; label: string; icon: IconName }[] = [
-  { to: paths.today, label: 'Today', icon: 'today' },
-  { to: paths.shelf, label: 'Shelf', icon: 'shelf' },
-  { to: paths.diary, label: 'Diary', icon: 'diary' },
-  { to: paths.stats, label: 'Stats', icon: 'stats' },
-]
-const extra: { to: string; label: string; icon: IconName }[] = [
-  { to: paths.watchlist, label: 'Watchlist', icon: 'watchlist' },
-  { to: paths.search, label: 'Search', icon: 'search' },
-  { to: paths.settings, label: 'Settings', icon: 'settings' },
-]
-
-function Tab({ to, label, icon, railOnly }: { to: string; label: string; icon: IconName; railOnly?: boolean }) {
-  return (
-    <NavLink
-      to={to}
-      end={to === paths.today}
-      className={({ isActive }) =>
-        `tab ${railOnly ? 'hidden lg:flex' : 'flex'} min-h-hit flex-1 flex-col items-center justify-end gap-1 pb-3 type-label no-underline lg:flex-none lg:flex-row lg:justify-start lg:gap-3 lg:py-3 ${
-          isActive ? 'is-active font-semibold text-ink' : 'text-ink-2'
-        }`
-      }
-    >
-      <Icon name={icon} size={20} className="tab-icon" />
-      <span className="tab-label">{label}</span>
-    </NavLink>
-  )
+export interface ChromeProps {
+  /** The screen showing (under any overlay). */
+  screen: ScreenName
+  /** Search overlay open (the search tab reads pressed). */
+  searchOpen: boolean
+  /** Tapping the tab you're on: back to the top, or the title rises again. */
+  onActiveTab: (e: ReactMouseEvent) => void
 }
 
-export function TabBar({ hiddenOnPhone = false }: { hiddenOnPhone?: boolean }) {
-  const log = useLogSheet()
-  // On Today the wordmark lives inside the arch only (spec §12.9); the rail keeps its space.
-  const onToday = useLocation().pathname === paths.today
+export function TabBar({ screen, searchOpen, onActiveTab }: ChromeProps) {
+  const ref = useRef<HTMLElement>(null)
+  const pill = useRef<HTMLSpanElement>(null)
+  const target = useLogTargetValue()
+  const cur = (name: ScreenName) => (screen === name ? ('page' as const) : undefined)
+  const place = () => placePill(pill.current, ref.current?.querySelector<HTMLElement>('.tab[aria-current="page"]') ?? null)
+  useLayoutEffect(place, [screen])
+  useEffect(() => {
+    const on = () => place()
+    document.addEventListener(PILLS_EVENT, on)
+    return () => document.removeEventListener(PILLS_EVENT, on)
+  }, [])
+  const tabClick = (name: ScreenName) => (e: ReactMouseEvent) => {
+    if (screen === name && !e.metaKey && !e.ctrlKey && !e.shiftKey) onActiveTab(e)
+  }
+  const ring = target ? 'log this ✶ log this ✶ log this ✶ ' : 'log it ✶ log it ✶ log it ✶ log it ✶ '
   return (
-    <nav
-      aria-label="Main"
-      data-tabbar={hiddenOnPhone ? 'off' : 'on'}
-      className={`fixed inset-x-0 bottom-0 z-20 h-tabbar items-stretch border-t border-rule bg-bg pb-[var(--safe-bottom)] ${hiddenOnPhone ? 'hidden' : 'flex'}
-                 lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-56 lg:shrink-0 lg:flex-col lg:gap-1 lg:border-t-0 lg:border-r lg:px-6 lg:pt-8 lg:pb-6`}
-    >
-      <p className={`type-wordmark mb-8 hidden text-ink lg:order-[-2] lg:block${onToday ? ' lg:invisible' : ''}`} aria-hidden="true">
-        Intertitle
-      </p>
-      <Tab {...main[0]} />
-      <Tab {...main[1]} />
-      <button
-        type="button"
-        onClick={() => log.open()}
-        aria-label="Log a film"
-        className="flex flex-1 flex-col items-center justify-end gap-1 pb-3 type-label text-ink
-                   lg:order-[-1] lg:mb-6 lg:flex-none lg:flex-row lg:justify-start lg:gap-3 lg:pb-0"
-      >
-        <span className="log-cell grid shrink-0 place-items-center">
-          <Icon name="plus" size={20} />
+    <nav className="tabbar grainy has-pill" id="tabbar" aria-label="Main" ref={ref}>
+      <span className="tab-pill" aria-hidden="true" ref={pill} />
+      <Link className="tab" to="/" data-tab="today" aria-current={cur('today')} onClick={tabClick('today')}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="4.6" fill="currentColor" />
+          <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+        </svg>
+        <span>today</span>
+      </Link>
+      <Link className="tab" to="/diary" data-tab="diary" aria-current={cur('diary')} onClick={tabClick('diary')}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 3.5h11.5A2.5 2.5 0 0 1 19 6v14.5H7.5A2.5 2.5 0 0 1 5 18z" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" />
+          <path d="M5 18a2.5 2.5 0 0 1 2.5-2.5H19M9 8h6" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+        </svg>
+        <span>diary</span>
+      </Link>
+      <button className="logbtn grainy" type="button" data-open-log={target ?? ''} aria-label={target ? 'Log this' : 'Log a film or show'} aria-keyshortcuts="L">
+        <svg className="ring" viewBox="0 0 120 120" aria-hidden="true">
+          <defs>
+            <path id="logring" d="M60 60 m-47 0 a47 47 0 1 1 94 0 a47 47 0 1 1 -94 0" />
+          </defs>
+          <text>
+            <textPath href="#logring" textLength="290">
+              {ring}
+            </textPath>
+          </text>
+        </svg>
+        <span className="logplus" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="M12 4v16M4 12h16" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" />
+          </svg>
         </span>
-        <span aria-hidden="true">Log</span>
       </button>
-      <Tab {...main[2]} />
-      <Tab {...main[3]} />
-      <div className="hidden lg:mt-6 lg:block lg:border-t lg:border-rule lg:pt-4" />
-      {extra.map((t) => (
-        <Tab key={t.to} {...t} railOnly />
-      ))}
-      {/* The desktop's one live sync region (the header dot is quiet there). */}
-      <SyncStatusLine className="mt-auto hidden lg:flex" />
+      <button className="tab" type="button" data-open-search="" aria-expanded={searchOpen} aria-label="Search">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="10.5" cy="10.5" r="6.4" fill="none" stroke="currentColor" strokeWidth="2.2" />
+          <path d="M15.4 15.4 20.5 20.5" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+        </svg>
+        <span>search</span>
+      </button>
+      <Link className="tab" to="/shelf" data-tab="shelf" aria-current={cur('shelf')} onClick={tabClick('shelf')}>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="3.5" y="4" width="4" height="15.5" rx="1" fill="none" stroke="currentColor" strokeWidth="2.1" />
+          <rect x="10" y="4" width="4" height="15.5" rx="1" fill="currentColor" />
+          <path d="m16.6 5.2 3.6-.9 3.2 14.4-3.6.9z" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinejoin="round" transform="translate(-2.4 .4)" />
+        </svg>
+        <span>shelf</span>
+      </Link>
     </nav>
   )
 }

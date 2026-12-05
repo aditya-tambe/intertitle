@@ -1,460 +1,379 @@
 /**
- * Diary (PLAN F4, spec §12.6, Plate VI): your watches by date, newest first,
- * grouped by month under a bled display month name with sticky headers.
- *   Header `DIARY / 2026`, a year strip, in-diary search, Type / Rating / Tags filters.
- *   Rows are ui/DiaryRow ledger lines (whole row → /entry/:id; long-press logs),
- *   with swipe left → Edit / Delete (confirm, then Undo toast), swipe right →
- *   quick re-rate in the Log sheet; hover actions on desktop.
- *   Desktop (≥1120): a sticky month index on the right.
- *   Performance: rows render progressively (150, then +300 as you near the end)
- *   and month sections use content-visibility, so 5,000 entries stay smooth.
- * Filter state lives in the URL (?y=&t=&r=&tag=&q=) so Back from the editor
- * returns to the same view and scroll position.
+ * Diary (mockup e-app/js/diary.js, calm copy from f-calm): a printed calendar. Giant month names, giant day
+ * numerals biting the poster, 5★ nights as feature rows, perforations between months.
+ * Swipe a row right to love it, left for edit / delete (⋯ does the same from the keyboard).
+ * ?uid=<entry id> scrolls to that entry, flashes it and focuses its title. Filters (?t= ?r= ?tag= ?q=) use the v1
+ * filter logic. Big diaries: months render as you approach them (and .dmonth is content-visibility: auto).
  */
-import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router'
-import { useLiveQuery } from 'dexie-react-hooks'
-import { db, type Entry, type Media } from '../db/db'
-import { deleteEntry, restoreEntry, useEntries } from '../db/entries'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router'
+import { Topbar } from '../components/Topbar'
+import type { Entry } from '../db/db'
+import { deleteEntry, restoreEntry, updateEntry, useEntries } from '../db/entries'
 import { useMediaMap } from '../db/media'
-import { Header } from '../components/Header'
-import { useLogSheet } from '../components/logSheet'
-import { useSyncRuntime } from '../features/sync/store'
-import { MONTHS, formatFullDate } from '../lib/dates'
-import { paths } from '../lib/routes'
+import { detailPathForKey } from '../lib/routes'
+import { plural } from '../features/stats/year'
+import { backdropUrl, posterUrl } from '../lib/tmdb'
 import { useSettings } from '../settings/settings'
-import { EmptyState } from '../ui/EmptyState'
-import { Skeleton } from '../ui/bits'
-import { useConfirm } from '../ui/Confirm'
-import { useToast } from '../ui/Toast'
-import { DiaryTools } from '../features/diary/DiaryTools'
-import { MonthIndex } from '../features/diary/MonthIndex'
-import { SwipeRow } from '../features/diary/SwipeRow'
-import { useStable } from '../features/diary/useStable'
+import { useOverlay } from '../look/overlay'
+import { Giant, HeroArt } from '../look/type'
+import { openMenu, type MenuItem } from '../look/menuStore'
+import { animOK, announce, boing, collapseOut, haptic } from '../look/motion'
+import { fitBatch } from '../look/fit'
+import { toast } from '../look/toastStore'
 import {
-  NO_FILTER,
-  defaultYear,
   diaryParams,
-  diaryYears,
   filterEntries,
   groupDiary,
-  inScope,
   isEmptyFilter,
-  limitThrough,
-  monthCountLabel,
   parseDiaryParams,
-  sliceMonths,
+  ratingOptions,
   tagCounts,
   type DiaryFilter,
-  type DiaryMonth,
-  type DiaryUrlState,
-  type YearScope,
+  type RatingFilter,
+  type TypeFilter,
 } from '../features/diary/filter'
+import { useStable } from '../features/diary/useStable'
+import { DiaryMonth, featureSet, monthName, monthSig, type MonthData } from '../features/diary/DiaryMonth'
+import { useSwipeRows } from '../features/diary/useSwipeRows'
 import '../features/diary/diary.css'
 
-const INITIAL_ROWS = 150
-const MORE_ROWS = 300
-const SCROLL_KEY = 'intertitle.diary.scroll'
-const NO_PENDING: ReadonlySet<string> = new Set()
+const FIRST = 6
+const BATCH = 4
 
-const monthHeadingId = (key: string) => `diary-m-${key}`
-
-interface SavedScroll {
-  key: string
-  y: number
-  limit: number
+function useWide(q = '(min-width: 1000px)') {
+  const [on, setOn] = useState(() => typeof matchMedia !== 'undefined' && matchMedia(q).matches)
+  useEffect(() => {
+    const mq = matchMedia(q)
+    const f = () => setOn(mq.matches)
+    mq.addEventListener('change', f)
+    return () => mq.removeEventListener('change', f)
+  }, [q])
+  return on
 }
 
-function readSaved(key: string): SavedScroll | null {
-  try {
-    const raw = sessionStorage.getItem(SCROLL_KEY)
-    const s = raw ? (JSON.parse(raw) as SavedScroll) : null
-    return s && s.key === key ? s : null
-  } catch {
-    return null
+const TYPE_LABEL: Record<TypeFilter, string> = { all: 'all', movie: 'films', tv: 'shows' }
+
+/**
+ * The month index under the head. Up to 18 months: one chip per month (the mockup). Bigger diaries: the newest
+ * year's months, then one chip per older year (it jumps to that year's latest month), so an imported archive
+ * doesn't print a wall of a hundred chips.
+ */
+function monthIndex(months: MonthData[], thisYear: number) {
+  const chip = (g: MonthData) => ({
+    id: g.key,
+    key: g.key,
+    label: `${monthName(g.month).slice(0, 3)}${g.year !== thisYear ? ` ’${String(g.year).slice(2)}` : ''}`,
+    n: g.entries.length,
+    aria: `${monthName(g.month)} ${g.year}, ${plural(g.entries.length, 'entry', 'entries')}`,
+  })
+  if (months.length <= 18) return months.map(chip)
+  const newest = months[0].year
+  const out = months.filter((g) => g.year === newest).map(chip)
+  const years = new Map<number, { key: string; n: number }>()
+  for (const g of months) {
+    if (g.year === newest) continue
+    const y = years.get(g.year)
+    if (y) y.n += g.entries.length
+    else years.set(g.year, { key: g.key, n: g.entries.length })
   }
+  for (const [y, v] of years) out.push({ id: `y${y}`, key: v.key, label: String(y), n: v.n, aria: `${y}, ${plural(v.n, 'entry', 'entries')}` })
+  return out
 }
 
 export function Diary() {
   const entries = useEntries()
-  const [settings] = useSettings()
+  const keys = useMemo(() => (entries ? [...new Set(entries.map((e) => e.mediaKey))] : []), [entries])
+  const media = useMediaMap(keys, { fetchMissing: true })
   const [params, setParams] = useSearchParams()
+  const [settings] = useSettings()
+  const overlay = useOverlay()
   const navigate = useNavigate()
-  const location = useLocation()
-  const navType = useNavigationType()
-  const log = useLogSheet()
-  const confirm = useConfirm()
-  const toast = useToast()
+  const wide = useWide()
+  const thisYear = new Date().getFullYear()
+  const rootRef = useRef<HTMLDivElement>(null)
 
-  /* ---------- filter state (URL) ---------- */
-  const url = useMemo(() => parseDiaryParams(params), [params])
-  const years = useMemo(() => (entries ? diaryYears(entries) : []), [entries])
-  const year: YearScope = url.year ?? defaultYear(years)
-  const [query, setQuery] = useState(url.query)
-  const deferredQuery = useDeferredValue(query)
-
-  const writeUrl = useCallback(
-    (next: DiaryUrlState) => setParams(diaryParams(next), { replace: true, preventScrollReset: true }),
+  /* ---------- filters (URL state) ---------- */
+  const filter: DiaryFilter = useMemo(() => {
+    const p = parseDiaryParams(params)
+    return { type: p.type, rating: p.rating, tags: p.tags, query: p.query }
+  }, [params])
+  const setFilter = useCallback(
+    (f: DiaryFilter) => {
+      const next = diaryParams({ ...f })
+      setParams(next, { replace: true, preventScrollReset: true })
+    },
     [setParams],
   )
-  const onFilter = (patch: Partial<DiaryFilter>) => writeUrl({ ...url, query, ...patch })
-  const onYear = (y: YearScope) => writeUrl({ ...url, query, year: y })
-  const onClear = () => {
-    setQuery('')
-    writeUrl({ ...NO_FILTER, year: url.year })
-  }
+  const [q, setQ] = useState(filter.query)
+  useEffect(() => setQ(filter.query), [filter.query])
 
-  // The query reaches the URL after a pause (typing never waits on the router).
-  useEffect(() => {
-    if (query === url.query) return
-    const t = setTimeout(() => writeUrl({ ...url, query }), 300)
-    return () => clearTimeout(t)
-  }, [query, url, writeUrl])
-
-  const filter = useMemo<DiaryFilter>(
-    () => ({ type: url.type, rating: url.rating, tags: url.tags, query: deferredQuery }),
-    [url.type, url.rating, url.tags, deferredQuery],
+  const filtered = useMemo(() => (entries ? filterEntries(entries, media, filter) : undefined), [entries, media, filter])
+  const months: MonthData[] = useMemo(
+    () => (filtered ? groupDiary(filtered).map((g) => ({ key: g.key, year: g.year, month: g.month, entries: g.items.map((i) => i.entry) })) : []),
+    [filtered],
   )
+  const feats = useMemo(() => featureSet(filtered ?? [], media), [filtered, media])
 
-  /* ---------- data ---------- */
-  const scoped = useMemo(() => (entries ? entries.filter((e) => inScope(e, year)) : []), [entries, year])
-  const keys = useMemo(() => [...new Set(scoped.map((e) => e.mediaKey))], [scoped])
-  const media = useMediaMap(keys, { fetchMissing: true })
-  const filtered = useMemo(() => filterEntries(scoped, media, filter), [scoped, media, filter])
-  const months = useMemo(() => groupDiary(filtered), [filtered])
-  const tags = useMemo(() => tagCounts(scoped), [scoped])
-  const counts = useMemo(() => new Map(months.map((m) => [m.key, monthCountLabel(m.items.map((i) => i.entry))])), [months])
-
-  // Rings only while an account is signed in: signed out, nothing is waiting to go anywhere.
-  const syncOn = !!useSyncRuntime().user
-  const pending = useLiveQuery(
-    async () => (syncOn ? new Set((await db.outbox.where('table').equals('entries').toArray()).map((o) => o.rowKey)) : NO_PENDING),
-    [syncOn],
-    NO_PENDING,
-  )
-
-  /* ---------- progressive render + scroll restore ---------- */
-  const [saved] = useState(() => (navType === 'POP' ? readSaved(location.key) : null)) // first render only
-  const filterKey = `${year}|${url.type}|${url.rating}|${url.tags.join(',')}|${deferredQuery}`
-  const [limitState, setLimitState] = useState({ key: filterKey, n: Math.max(INITIAL_ROWS, saved?.limit ?? 0) })
-  const limit = limitState.key === filterKey ? limitState.n : INITIAL_ROWS
-  const setLimit = useCallback((n: number) => setLimitState({ key: filterKey, n }), [filterKey])
-  const visible = useMemo(() => sliceMonths(months, limit), [months, limit])
-
+  /* ---------- progressive months ---------- */
+  const [shown, setShown] = useState(FIRST)
   const sentinel = useRef<HTMLDivElement>(null)
-  const hasMore = visible.shown < visible.rows
+  const more = months.length > shown
   useEffect(() => {
     const el = sentinel.current
-    if (!hasMore || !el || typeof IntersectionObserver === 'undefined') return
-    const io = new IntersectionObserver((list) => list.some((x) => x.isIntersecting) && setLimit(limit + MORE_ROWS), { rootMargin: '1600px 0px' })
+    if (!el || !more || typeof IntersectionObserver === 'undefined') return
+    const main = document.getElementById('main')
+    const io = new IntersectionObserver((rs) => rs.some((r) => r.isIntersecting) && setShown((s) => s + BATCH), { root: main, rootMargin: '1600px 0px' })
     io.observe(el)
     return () => io.disconnect()
-  }, [hasMore, limit, setLimit])
-
-  const scrollY = useRef(0)
-  const limitRef = useRef(limit)
-  useEffect(() => {
-    limitRef.current = limit
-  }, [limit])
+  }, [more, shown])
+  // keep long-list giants fitted as months arrive (Giant lazy queues them too; this catches font swaps)
   useLayoutEffect(() => {
-    const onScroll = () => {
-      scrollY.current = window.scrollY
+    const root = rootRef.current
+    if (root) fitBatch(root)
+  }, [shown, wide])
+
+  /* ---------- jumps + deep link ---------- */
+  const pendingScroll = useRef<{ id: string; uid?: string } | null>(null)
+  const ensureMonth = (key: string) => {
+    const i = months.findIndex((g) => g.key === key)
+    if (i >= 0 && i >= shown) setShown(i + 1)
+  }
+  const jump = useStable((target: string) => {
+    const key = target.replace(/^m-/, '')
+    ensureMonth(key)
+    pendingScroll.current = { id: target }
+    setTick((t) => t + 1)
+  })
+  const [tick, setTick] = useState(0)
+  const uid = params.get('uid')
+  useEffect(() => {
+    if (!uid || !entries) return
+    const e = entries.find((x) => x.id === uid)
+    if (!e) {
+      const next = new URLSearchParams(params)
+      next.delete('uid')
+      setParams(next, { replace: true, preventScrollReset: true })
+      return
     }
-    window.addEventListener('scroll', onScroll, { passive: true })
-    const key = location.key
-    return () => {
-      window.removeEventListener('scroll', onScroll)
-      try {
-        sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ key, y: scrollY.current, limit: limitRef.current } satisfies SavedScroll))
-      } catch {
-        /* storage blocked */
+    if (filtered && !filtered.some((x) => x.id === uid)) {
+      setParams({ uid }, { replace: true, preventScrollReset: true }) // the filter hid it: show everything
+      return
+    }
+    ensureMonth(e.watchedOn.slice(0, 7))
+    pendingScroll.current = { id: `m-${e.watchedOn.slice(0, 7)}`, uid }
+    setTick((t) => t + 1)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uid, entries === undefined, filtered === undefined])
+
+  useEffect(() => {
+    const p = pendingScroll.current
+    if (!p) return
+    // a timeout, not rAF: runs after the Layout restores scroll and focus, and still runs in a hidden tab
+    const t = setTimeout(() => {
+      const root = rootRef.current
+      const main = document.getElementById('main')
+      if (!root || !main) return
+      const li = p.uid ? root.querySelector<HTMLElement>(`.swipe-row[data-uid="${CSS.escape(p.uid)}"]`) : null
+      const target = li ?? document.getElementById(p.id)
+      if (!target) return
+      pendingScroll.current = null
+      const smooth = animOK()
+      const y = () => main.scrollTop + target.getBoundingClientRect().top - main.getBoundingClientRect().top - (li ? main.clientHeight * 0.3 : 8)
+      main.scrollTo({ top: y(), behavior: smooth ? 'smooth' : 'auto' })
+      // months off-screen are estimated sizes until they render: settle once the scroll lands
+      setTimeout(() => {
+        const ty = y()
+        if (Math.abs(ty - main.scrollTop) > 40) main.scrollTo({ top: ty, behavior: 'auto' })
+      }, smooth ? 650 : 40)
+      if (li) {
+        const top = li.querySelector<HTMLElement>('.sr-top')
+        if (top && smooth && top.animate) {
+          const pop = getComputedStyle(li).getPropertyValue('--pop').trim() || '#F0642F'
+          const bg = getComputedStyle(top).backgroundColor
+          top.animate([{ backgroundColor: pop }, { backgroundColor: bg }], { duration: 900, easing: 'ease-out', delay: 350, fill: 'backwards' })
+        }
+        li.querySelector<HTMLElement>('a.dtitle')?.focus({ preventScroll: true })
+        const next = new URLSearchParams(window.location.search)
+        next.delete('uid')
+        setParams(next, { replace: true, preventScrollReset: true })
+      } else {
+        target.querySelector<HTMLElement>('.giant')?.focus({ preventScroll: true })
       }
-    }
-  }, [location.key])
-
-  const ready = entries !== undefined && media !== undefined
-  const restored = useRef(false)
-  useEffect(() => {
-    if (!ready || restored.current) return
-    restored.current = true
-    if (saved && saved.y > 0) requestAnimationFrame(() => window.scrollTo(0, saved.y))
-  }, [ready, saved])
-
-  /* ---------- desktop month index: active month + jump ---------- */
-  const [activeKey, setActiveKey] = useState<string | null>(null)
-  useEffect(() => {
-    if (!ready || typeof window.matchMedia !== 'function') return
-    const mq = window.matchMedia('(min-width: 1120px)')
-    let raf = 0
-    const measure = () => {
-      raf = 0
-      if (!mq.matches) return
-      const top = 52 + 48
-      let key: string | null = null
-      for (const el of document.querySelectorAll<HTMLElement>('.diary-month[data-month]')) {
-        if (el.getBoundingClientRect().top <= top) key = el.dataset.month ?? null
-        else break
-      }
-      setActiveKey(key ?? document.querySelector<HTMLElement>('.diary-month[data-month]')?.dataset.month ?? null)
-    }
-    const onScroll = () => {
-      if (!raf) raf = requestAnimationFrame(measure)
-    }
-    measure()
-    window.addEventListener('scroll', onScroll, { passive: true })
-    mq.addEventListener?.('change', onScroll)
-    return () => {
-      window.removeEventListener('scroll', onScroll)
-      mq.removeEventListener?.('change', onScroll)
-      if (raf) cancelAnimationFrame(raf)
-    }
-  }, [ready, visible])
-
-  const jumpTo = useRef<string | null>(null)
-  const [jumpTick, setJumpTick] = useState(0)
-  const onJump = useCallback(
-    (key: string) => {
-      const need = limitThrough(months, key)
-      if (need > limit) setLimit(need)
-      jumpTo.current = key
-      setJumpTick((t) => t + 1)
-    },
-    [months, limit, setLimit],
-  )
-  useEffect(() => {
-    const key = jumpTo.current
-    if (!key) return
-    const h = document.getElementById(monthHeadingId(key))
-    if (!h) return
-    jumpTo.current = null
-    h.closest('section')?.scrollIntoView({ block: 'start' })
-    h.focus({ preventScroll: true })
-    setActiveKey(key)
-  }, [jumpTick, visible])
+    }, 40)
+    return () => clearTimeout(t)
+  }, [tick, shown, setParams])
 
   /* ---------- row actions ---------- */
-  const [openId, setOpenId] = useState<string | null>(null)
-  useEffect(() => {
-    if (!openId) return
-    const onDown = (e: PointerEvent) => {
-      const row = (e.target as Element | null)?.closest?.('[data-swipe-id]')
-      if (!row || row.getAttribute('data-swipe-id') !== openId) setOpenId(null)
-    }
-    document.addEventListener('pointerdown', onDown, true)
-    return () => document.removeEventListener('pointerdown', onDown, true)
-  }, [openId])
-
-  const onEdit = useStable((e: Entry) => navigate(paths.entry(e.id)))
-  const onRelog = useStable((e: Entry) => log.open({ mediaKey: e.mediaKey, season: e.season ?? undefined, episode: e.episode ?? undefined, entryId: e.id }))
-  const onDelete = useStable(async (e: Entry, title: string) => {
-    const ok = await confirm({
-      title: 'Delete this entry?',
-      body: `${title} · ${formatFullDate(e.watchedOn)}. It leaves your diary, shelf and stats; you can undo for a few seconds.`,
-      confirmLabel: 'Delete',
-      destructive: true,
-    })
-    if (!ok) return
-    // Focus moves to the neighbouring row, never to <body>.
-    const rows = [...document.querySelectorAll<HTMLElement>('.diary-rows .dsw')]
-    const i = rows.findIndex((r) => r.dataset.swipeId === e.id)
-    const next = (rows[i + 1] ?? rows[i - 1])?.querySelector<HTMLElement>('.drow')
-    await deleteEntry(e.id)
-    setOpenId(null)
-    toast.show({ text: `Deleted · ${title}`, action: { label: 'Undo', onClick: () => void restoreEntry(e.id) } })
-    setTimeout(() => (next?.isConnected ? next : document.querySelector<HTMLElement>('.diary-rows .drow, .diary-searchrow input'))?.focus(), 0)
+  const titleOf = (e: Entry) => media?.get(e.mediaKey)?.title ?? 'that entry'
+  const find = (id: string) => entries?.find((x) => x.id === id)
+  const like = useStable((id: string, li: HTMLElement) => {
+    const e = find(id)
+    if (!e) return
+    haptic([8, 30, 8])
+    const liked = !e.liked
+    void updateEntry(id, { liked }).then(() => setTimeout(() => boing(li.querySelector('.dmeta .lk') ?? li.querySelector('.dmeta')), 40))
+    announce(`${liked ? 'loved' : 'unloved'} ${titleOf(e).toLowerCase()}`)
   })
-
-  /* ---------- render ---------- */
-  const label = `Diary / ${year === 'all' ? 'All' : year}`
-  const rowPx = (settings.density === 'compact' ? 56 : 72) * (Number(settings.textScale) / 100)
-
-  if (!ready)
-    return (
-      <>
-        <Header label={label} />
-        <div className="px-gutter pt-8" aria-busy="true">
-          <Skeleton shape="text" className="mb-6 w-40" />
-          <Skeleton shape="row" count={6} />
-        </div>
-      </>
+  const edit = useStable((id: string) => overlay.openLog({ entryId: id }))
+  const del = useStable((id: string, li: HTMLElement) => {
+    const e = find(id)
+    if (!e) return
+    const t = titleOf(e).toLowerCase()
+    const go = () => {
+      void deleteEntry(id)
+      toast(`deleted ${t}.`, { undo: () => void restoreEntry(id) })
+    }
+    const top = li.querySelector<HTMLElement>('.sr-top')
+    if (animOK() && top?.animate) {
+      top.animate([{ transform: getComputedStyle(top).transform }, { transform: 'translateX(-60%) rotate(-3deg)', opacity: 0 }], { duration: 260, easing: 'ease-in', fill: 'forwards' })
+      setTimeout(() => void collapseOut(li, { remove: false, ms: 240 }).then(go), 220)
+    } else go()
+  })
+  const menu = useStable((id: string, anchor: HTMLElement) => {
+    const e = find(id)
+    if (!e) return
+    const li = anchor.closest<HTMLElement>('.swipe-row')
+    openMenu(
+      [
+        { label: e.liked ? 'unlove' : 'love it', icon: 'heart', run: () => li && like(id, li) },
+        { label: 'edit entry', icon: 'pencil', run: () => edit(id) },
+        { label: e.mediaKey.startsWith('tv:') ? 'show page' : 'film page', icon: 'arrow', run: () => navigate(detailPathForKey(e.mediaKey)) },
+        { label: 'delete', icon: 'trash', run: () => li && del(id, li) },
+      ],
+      { at: anchor, title: titleOf(e) },
     )
+  })
+  const handlers = useMemo(() => ({ like, edit, del, menu, jump }), [like, edit, del, menu, jump])
+  useSwipeRows(rootRef, handlers)
 
-  if (entries.length === 0)
-    return (
-      <>
-        <Header label={label} />
-        <div className="px-gutter pt-12 pb-16">
-          <EmptyState
-            plate={6}
-            title="The diary is waiting for its first film."
-            marker="film"
-            body="Log what you watch and it's entered here by date, a line in the ledger for every night."
-            action={{ label: 'Log a film', onClick: () => log.open() }}
-            secondary={{ label: 'Import from Letterboxd', to: paths.data }}
-          />
-        </div>
-      </>
-    )
+  /* ---------- filter menu ---------- */
+  const ratingOpts = useMemo(() => ratingOptions(settings.rating), [settings.rating])
+  const tags = useMemo(() => tagCounts(entries ?? []).slice(0, 10), [entries])
+  const ratingWord = (r: RatingFilter) => {
+    if (r === 'any') return 'any rating'
+    if (r === 'liked') return 'loved'
+    if (r === 'notliked') return 'not loved'
+    if (r === 'unrated') return 'unrated'
+    const o = ratingOpts.find((x) => x.value === r)
+    return settings.rating === 'stars' ? `${'★'.repeat(Number(r.slice(1)))}` : (o?.label ?? r)
+  }
+  const filterLabel = [TYPE_LABEL[filter.type], ratingWord(filter.rating), ...filter.tags.map((t) => `#${t}`)].join(' · ')
+  const openFilter = (anchor: HTMLElement) => {
+    const pick = (f: Partial<DiaryFilter>) => () => setFilter({ ...filter, ...f })
+    const check = (on: boolean) => (on ? ' ✓' : '')
+    const items: MenuItem[] = [
+      { section: 'show' },
+      ...(['all', 'movie', 'tv'] as TypeFilter[]).map((t) => ({ label: `${TYPE_LABEL[t]}${check(filter.type === t)}`, run: pick({ type: t }) })),
+      { section: 'rating' },
+      ...ratingOpts.map((o) => ({ label: `${ratingWord(o.value)}${check(filter.rating === o.value)}`, run: pick({ rating: o.value }) })),
+      ...(settings.rating !== 'like' ? [{ label: `loved${check(filter.rating === 'liked')}`, run: pick({ rating: 'liked' }) }] : []),
+    ]
+    if (tags.length) {
+      items.push({ section: 'tags' })
+      for (const { tag, count } of tags) {
+        const on = filter.tags.includes(tag)
+        items.push({ label: `#${tag} (${count})${check(on)}`, run: pick({ tags: on ? filter.tags.filter((x) => x !== tag) : [...filter.tags, tag] }) })
+      }
+    }
+    if (!isEmptyFilter(filter)) items.push({ label: 'clear filters', icon: 'x', run: () => setFilter({ type: 'all', rating: 'any', tags: [], query: '' }) })
+    openMenu(items, { at: anchor, title: 'filter' })
+  }
+  const qTimer = useRef(0)
+  const onQuery = (v: string) => {
+    setQ(v)
+    clearTimeout(qTimer.current)
+    qTimer.current = window.setTimeout(() => setFilter({ ...filter, query: v }), 160)
+  }
 
-  const narrowed = !isEmptyFilter(filter)
+  /* ---------- hero ---------- */
+  const all = entries ?? []
+  const lead = useMemo(() => {
+    if (!entries || !media) return null
+    const e = entries.find((x) => media.get(x.mediaKey)?.backdropPath) ?? entries.find((x) => media.get(x.mediaKey)?.posterPath)
+    const m = e ? media.get(e.mediaKey) : undefined
+    return m ? (m.backdropPath ? backdropUrl(m.backdropPath, 'w780') : posterUrl(m.posterPath, 'w780')) : null
+  }, [entries, media])
+  const rewatches = all.filter((e) => e.rewatch).length
+  const fives = all.filter((e) => e.rating === 10).length
+  const quip = all.length
+    ? fives
+      ? `${plural(all.length, 'entry', 'entries')}. ${plural(rewatches, 'rewatch', 'rewatches')}. ${fives} five-star${fives === 1 ? '' : 's'}.`
+      : `${plural(all.length, 'entry', 'entries')}. no five-stars yet.`
+    : 'nothing logged. the night is young.'
+  const filtering = !isEmptyFilter(filter)
+  const index = useMemo(() => monthIndex(months, thisYear), [months, thisYear])
+  const sigs = months.slice(0, shown).map((g) => monthSig(g, feats, media))
 
   return (
-    <>
-      <Header label={label} />
-      <DiaryTools
-        years={years}
-        total={entries.length}
-        year={year}
-        onYear={onYear}
-        query={query}
-        onQuery={setQuery}
-        filter={filter}
-        onFilter={onFilter}
-        tags={tags}
-        ratingMode={settings.rating}
-        shown={filtered.length}
-        inYear={scoped.length}
-        onClear={onClear}
-      />
-
-      {months.length === 0 ? (
-        <div className="px-gutter pt-8 pb-16">
-          {narrowed ? (
-            <EmptyState
-              plate={4}
-              title="Nothing in the diary matches."
-              marker="matches"
-              body={year === 'all' ? 'Try fewer filters or another word.' : `Only ${year} is searched. Try fewer filters, or every year.`}
-              action={{ label: 'Clear filters', onClick: onClear }}
-              secondary={year === 'all' ? undefined : { label: 'Search every year', onClick: () => onYear('all') }}
-            />
-          ) : (
-            <EmptyState
-              plate={6}
-              title={`Nothing logged in ${year}.`}
-              marker={String(year)}
-              action={{ label: 'Show every year', onClick: () => onYear('all') }}
-            />
-          )}
-        </div>
-      ) : (
-        <div className="diary-body">
-          <div className="min-w-0">
-            {visible.months.map((m) => (
-              <MonthSection
-                key={m.key}
-                month={m}
-                countLabel={counts.get(m.key) ?? ''}
-                est={Math.round(m.items.length * rowPx + 120)}
-                media={media}
-                pending={pending}
-                openId={openId}
-                onOpenChange={setOpenId}
-                onEdit={onEdit}
-                onDelete={onDelete}
-                onRelog={onRelog}
-              />
-            ))}
-            {hasMore && (
-              <div ref={sentinel} className="diary-more">
-                <Skeleton shape="row" count={2} className="w-full" />
-                <span className="vh">More entries load as you scroll.</span>
-              </div>
-            )}
+    <div className="page" ref={rootRef}>
+      <section className={`blk light diary-head${lead ? ' has-art' : ''}`}>
+        <Topbar />
+        <Giant text="diary." fit={0.97} max={300} className={`over knock${lead ? ' has-art' : ''}`}>
+          {lead ? <HeroArt src={lead} shape="arch" bleed="right" tilt={-3} w="58%" wD="46%" shapeClass /> : null}
+        </Giant>
+        {entries ? (
+          <p className="cap rise d-quip" style={{ ['--i' as string]: 1 }}>
+            {quip}
+            {all.length ? (
+              <>
+                <br />
+                swipe right to love, left to edit.
+              </>
+            ) : null}
+          </p>
+        ) : null}
+        {all.length ? (
+          <div className="d-tools rise" style={{ ['--i' as string]: 2 }}>
+            <label className="d-find">
+              <span className="sr-only">Find in your diary</span>
+              <input type="search" value={q} placeholder="find in your diary" onChange={(e) => onQuery(e.target.value)} enterKeyHint="search" />
+            </label>
+            <button className="sticker stk d-filt" type="button" aria-haspopup="menu" aria-label={`Filter: ${filterLabel}`} onClick={(e) => openFilter(e.currentTarget)}>
+              {filterLabel} ▾
+            </button>
           </div>
-          <MonthIndex months={months} active={activeKey} onJump={onJump} />
-        </div>
-      )}
-    </>
+        ) : null}
+        {months.length ? (
+          <nav className="chips rise" style={{ ['--i' as string]: 3 }} aria-label="Jump to month">
+            {index.map((c) => (
+              <a className="chip" href={`#m-${c.key}`} data-jump={`m-${c.key}`} key={c.id} aria-label={c.aria}>
+                {c.label} <b>{c.n}</b>
+              </a>
+            ))}
+          </nav>
+        ) : null}
+        {filtering && filtered ? (
+          <p className="meta d-count" aria-live="polite">
+            {filtered.length} of {plural(all.length, 'entry', 'entries')}
+          </p>
+        ) : null}
+      </section>
+
+      {months.slice(0, shown).map((g, i) => (
+        <DiaryMonth key={g.key} g={g} index={i} feats={feats} media={media} wide={wide} thisYear={thisYear} sig={sigs[i]} />
+      ))}
+      {more ? <div ref={sentinel} className="d-more" aria-hidden="true" /> : null}
+
+      {entries && !all.length ? (
+        <section className="blk dark d-empty">
+          <p className="disp h3">empty.</p>
+          <p className="cap">your diary starts the first time you log something.</p>
+          <p className="d-empty-act">
+            <button className="btn popb" type="button" data-open-log="">
+              log last night <span className="plus" aria-hidden="true">+</span>
+            </button>
+          </p>
+        </section>
+      ) : null}
+      {filtering && filtered && !filtered.length ? (
+        <section className="blk dark sh-nomatch d-nomatch">
+          <p className="cap">nothing in the diary matches that.</p>
+          <button className="btn ghost sm" type="button" onClick={() => setFilter({ type: 'all', rating: 'any', tags: [], query: '' })}>
+            clear filters
+          </button>
+        </section>
+      ) : null}
+    </div>
   )
 }
-
-interface MonthSectionProps {
-  month: DiaryMonth
-  countLabel: string
-  est: number
-  media: Map<string, Media>
-  pending: ReadonlySet<string>
-  openId: string | null
-  onOpenChange: (id: string | null) => void
-  onEdit: (e: Entry) => void
-  onDelete: (e: Entry, title: string) => void
-  onRelog: (e: Entry) => void
-}
-
-/**
- * The bled month word (§6): it may run off the LEFT edge only. When the word
- * at the display size is wider than its line (a phone at 320px with 130% text,
- * "SEPTEMBER" in Bodoni) it steps down to fit, never clipped on the right.
- */
-function BledWord({ text }: { text: string }) {
-  const ref = useRef<HTMLSpanElement>(null)
-  useLayoutEffect(() => {
-    const el = ref.current
-    const box = el?.parentElement
-    if (!el || !box) return
-    let lastW = -1
-    const fit = (force = false) => {
-      const avail = box.clientWidth
-      if (!force && avail === lastW) return
-      lastW = avail
-      el.style.fontSize = ''
-      const need = el.offsetWidth
-      if (avail > 0 && need > avail) el.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(el).fontSize) * (avail / need) * 0.98)}px`
-    }
-    fit(true)
-    const ro = new ResizeObserver(() => fit())
-    ro.observe(box)
-    // Text size and edition (face) change the word's width without resizing its line.
-    const mo = new MutationObserver(() => fit(true))
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-text-scale', 'data-theme', 'data-type'] })
-    let live = true
-    document.fonts?.ready.then(() => live && fit(true)).catch(() => undefined)
-    return () => {
-      live = false
-      ro.disconnect()
-      mo.disconnect()
-    }
-  }, [text])
-  return (
-    <span ref={ref} aria-hidden="true" className="diary-mword">
-      {text}
-    </span>
-  )
-}
-
-const MonthSection = memo(function MonthSection({ month, countLabel, est, media, pending, openId, onOpenChange, onEdit, onDelete, onRelog }: MonthSectionProps) {
-  const id = monthHeadingId(month.key)
-  const name = MONTHS[month.month]
-  return (
-    <section className="diary-month" data-month={month.key} aria-labelledby={id} style={{ containIntrinsicSize: `auto ${est}px` }}>
-      <div className="diary-meta bg-page" aria-hidden="true">
-        <span className="type-label text-ink-2">Diary / {month.year}</span>
-        <span className="type-caption text-muted">{countLabel}</span>
-      </div>
-      <h2 id={id} tabIndex={-1} className="diary-mname bg-page type-display text-ink">
-        <BledWord text={name} />
-        <span className="vh">
-          {name} {month.year}, {countLabel}
-        </span>
-      </h2>
-      <ul className="diary-rows">
-        {month.items.map(({ entry, repeatDay }) => (
-          <li key={entry.id}>
-            <SwipeRow
-              entry={entry}
-              media={media.get(entry.mediaKey)}
-              repeatDay={repeatDay}
-              pending={pending.has(entry.id)}
-              open={openId === entry.id}
-              onOpenChange={onOpenChange}
-              onEdit={onEdit}
-              onDelete={onDelete}
-              onRelog={onRelog}
-            />
-          </li>
-        ))}
-      </ul>
-    </section>
-  )
-})

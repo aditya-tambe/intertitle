@@ -1,0 +1,193 @@
+/* Intertitle · print system: tokens, chrome, focus, toast, forced-colors. Loaded last.
+
+   HOUSE RULES (every stream):
+   1. pop never carries meaning alone. it needs a keyline in var(--fg) or must sit inside a .sticker disc.
+   2. no text under 12px on a pop ground.
+   3. text on pop is always var(--pop-on).
+   4. --pop-edge only for pop marks under 24px sitting straight on paper/ink (dots, underlines, tiny strokes).
+      big slabs and offset shadows stay var(--pop).
+   5. pop is never a focus colour. rings are var(--fg) on var(--bg).
+   6. no opacity on text. dim with a different ink, never with alpha. */
+
+html { font-size: 100%; }
+[hidden] { display: none !important; }
+
+/* ---------------- reprint: the squeegee wipe (core.reprint) ---------------- */
+html.reprinting .main, html.reprinting .tabbar, html.reprinting .rail,
+html.reprinting [style*="view-transition-name"]:not(.squeegee) { view-transition-name: none !important; }
+.squeegee { position: fixed; z-index: 1000; pointer-events: none; opacity: 0; }
+html.reprinting .squeegee { opacity: 1; }
+/* skew (not rotate) keeps the bead's travel axis-aligned, so its centre stays on the 8° clip edge the whole way */
+html[data-wipe="ltr"] .squeegee { top: -10vh; left: 0; width: 7px; height: 120vh; transform: skewX(-8deg); }
+html[data-wipe="ttb"] .squeegee { left: -10vw; top: 0; height: 7px; width: 120vw; transform: skewY(-8deg); }
+html[data-dir="reprint"]::view-transition-old(root) { animation: none; }
+html[data-dir="reprint"]::view-transition-new(root) { animation: wipe-ltr 560ms cubic-bezier(.65, 0, .35, 1) both; }
+html[data-dir="reprint"][data-wipe="ttb"]::view-transition-new(root) { animation-name: wipe-ttb; }
+@keyframes wipe-ltr {
+  from { clip-path: polygon(0 0, 0 0, -14vh 100%, -14vh 100%); }
+  to { clip-path: polygon(0 0, calc(100% + 14vh) 0, 100% 100%, -14vh 100%); }
+}
+@keyframes wipe-ttb {
+  from { clip-path: polygon(0 0, 100% 0, 100% -14vw, 0 0); }
+  to { clip-path: polygon(0 0, 100% 0, 100% 100%, 0 calc(100% + 14vw)); }
+}
+html[data-dir="reprint"]::view-transition-group(squeegee) { animation: none; }
+html[data-dir="reprint"]::view-transition-old(squeegee) { display: none; }
+html[data-dir="reprint"]::view-transition-new(squeegee) { opacity: 1; animation: bead-ltr 560ms cubic-bezier(.65, 0, .35, 1) both; }
+html[data-dir="reprint"][data-wipe="ttb"]::view-transition-new(squeegee) { animation-name: bead-ttb; }
+/* the bar's centre is 3.5px in; the clip edge at mid-height runs from -7vh to 100vw + 7vh (ttb: -7vw to 100vh + 7vw) */
+@keyframes bead-ltr { from { transform: translateX(calc(-7vh - 3.5px)); } to { transform: translateX(calc(100vw + 7vh - 3.5px)); } }
+@keyframes bead-ttb { from { transform: translateY(calc(-7vw - 3.5px)); } to { transform: translateY(calc(100vh + 7vw - 3.5px)); } }
+html.rm .squeegee { display: none; }
+
+/* ---------------- pop, keylined ---------------- */
+.marks .lk path, .stub-lk path { stroke: var(--fg); stroke-width: 1.5px; paint-order: stroke; }
+.rail-nav a[aria-current="page"]::after { box-shadow: 0 0 0 1.5px var(--paper); }
+.sp-pop, .m-count, .sk-1, .sr-like { color: var(--pop-on); }
+
+/* ---------------- type hygiene ---------------- */
+/* phone caption floor: nothing under 11px (badge SVG text is in SVG units and exempt) */
+.fr-cap, .printed, .pv .meta, .stub-tags, .cast-n, .cast-c, .lg-change, .tog, .lg-quick .chip, .tagc, .lg-tagsug .chip,
+.sb-ring small, .m-count .kick, .sr-acts button, .sticker .meta, .hb .meta, .yc-mark, .yc-l { font-size: .6875rem; }
+.sp-y { font-size: .6875rem; letter-spacing: 0; }
+/* posterCard() writes an inline 9.5px on the poster sub-line; the floor wins */
+.pc .ps .meta { font-size: .6875rem !important; }
+.m-count .kick { letter-spacing: .08em; }
+/* no opacity on text */
+.tn-quip, .sx-count, .fh-kick, .cast-c, .chip .x { opacity: 1; }
+::placeholder,
+.field input::placeholder, .lg-rev textarea::placeholder, .tagbox input::placeholder {
+  opacity: 1; color: inherit;
+  font-family: var(--display); font-style: italic; font-weight: 500;
+  font-variation-settings: "SOFT" 100, "WONK" 1; letter-spacing: -.005em; text-transform: lowercase;
+}
+/* kbd: inverse sticker */
+kbd { background: var(--fg, var(--ink)); color: var(--bg, var(--paper)); border: 0; border-radius: 4px; padding: 1px 5px; font: 800 .6875rem/1.3 var(--sans); letter-spacing: .06em; opacity: 1; }
+
+.btn.primary kbd { background: var(--bg); color: var(--fg); }
+.rail-log kbd { background: var(--paper); color: var(--ink); }
+
+/* ---------------- focus: never pop, never gone ---------------- */
+:focus-visible { outline: 3px solid var(--fg, var(--ink)); outline-offset: 3px; }
+.giant:focus-visible, .main:focus-visible { outline: none; }
+.tabbar { --bg: var(--paper); --fg: var(--ink); }
+.tab:focus-visible { outline-color: var(--ink); outline-offset: 2px; }
+.tab[aria-current]:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.logbtn:focus-visible { outline: 3px solid var(--ink); outline-offset: 9px; }
+.logbtn:focus-visible .ring text { fill: var(--pop); }
+.logbtn:focus-visible .ring { animation-duration: 3s; }
+/* lift focused controls above the z-40 grain layer. z-index works on positioned elements and on flex/grid items;
+   inline links in running text get position:relative (they are never absolutely placed) */
+.blk :is(a, button, input, select, textarea, [tabindex]):focus-visible:not(.badge) { z-index: 41; }
+.blk :is(p, li, h2, h3, span) > a:focus-visible { position: relative; }
+
+/* ---------------- chrome: one printed sheet ---------------- */
+.tabbar.grainy, .rail.grainy, .logbtn.grainy { isolation: isolate; }
+.tabbar.grainy::after, .rail.grainy::after { z-index: 1; }
+/* children ride above the grain; the motion stream's sliding .tab-pill stays underneath it (it is ink, so it gets the tooth too) */
+.tabbar.grainy > :not(.tab-pill), .rail.grainy > * { position: relative; z-index: 2; }
+.logbtn.grainy::after { z-index: 1; border-radius: 50%; }
+.logbtn .ring { z-index: 0; }
+.logbtn .logplus { z-index: 2; }
+.tab[aria-expanded="true"] { background: var(--ink); color: var(--paper); }
+.tab[data-open-search] { border: 0; padding: 0; background: transparent; color: inherit; cursor: pointer; }
+.tab[data-open-search][aria-expanded="true"] { background: var(--ink); color: var(--paper); }
+
+/* log ring: one celebratory whirl on top of the ambient spin (independent `rotate`, so they stack) */
+.logbtn.burst .ring { animation: spin 18s linear infinite, ringburst 1.2s cubic-bezier(.2, .8, .2, 1); }
+.logbtn.burst .logplus { animation: boing .5s var(--spring); }
+@keyframes ringburst { from { rotate: 0deg; } to { rotate: 360deg; } }
+
+/* rail */
+.rail-pals-note { margin: -4px 0 0; color: var(--fg, var(--ink)); }
+html[data-shell="film"] .rail-pals-note { display: block; }
+@media (min-width: 1000px) {
+  .rail-pals button::before { content: ""; position: absolute; inset: -2px; border-radius: 50%; }
+  .rail-search .rs-l { flex: 1; }
+}
+/* compact rail between laptop and desktop */
+@media (min-width: 1000px) and (max-width: 1279px) {
+  :root { --railw: 232px; }
+  .rail { padding: 22px 16px 18px; }
+  .rail-nav .rn { font-size: 38px; }
+  .rail-nav a { min-height: 50px; }
+  .rail-search .long { display: none; }
+  .rail-search .short { display: inline; }
+  .rail-search kbd, .rail-log kbd { display: none; }
+  /* 184px inner width: five 32px swatches + four 6px gaps = 184. hit areas stay 44px */
+  .rail-pals { flex-wrap: wrap; gap: 6px; }
+  .rail-pals button { width: 32px; height: 32px; }
+  .rail-pals button::before { inset: -6px; }
+}
+
+/* ---------------- toast ---------------- */
+.toast {
+  gap: 10px; padding: 6px 6px 9px 18px;
+  bottom: calc(var(--tabh) + 44px + var(--sab));
+  touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.toast:not(:has(.toast-acts > *)) { padding-right: 18px; }
+.toast.dragging { transition: none; cursor: grabbing; }
+.toast.nudge { animation: toast-nudge 260ms var(--spring); }
+@keyframes toast-nudge { from { transform: translate(-50%, 8px) rotate(-1deg); } to { transform: translate(-50%, 0); } }
+.toast-acts { flex: none; display: flex; align-items: center; gap: 6px; }
+.toast-acts:empty { display: none; }
+.toast-act, .toast-undo {
+  flex: none; min-height: 40px; padding: 0 14px; border: 0; border-radius: 999px;
+  display: inline-flex; align-items: center; white-space: nowrap; cursor: pointer;
+  font: 800 11.5px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase;
+}
+.toast-act { background: transparent; color: var(--paper); box-shadow: inset 0 0 0 2px var(--paper); }
+.toast-undo { background: var(--pop); color: var(--pop-on); }
+.toast-kbd { display: none; margin-left: 8px; background: var(--pop-on); color: var(--pop); }
+.toast :focus-visible { outline: 3px solid var(--paper); outline-offset: 2px; }
+.toast-bar { position: absolute; left: 18px; right: 18px; bottom: 3px; height: 3px; border-radius: 2px; background: var(--pop); transform-origin: left; transform: scaleX(0); pointer-events: none; }
+.toast.show .toast-bar { animation: toast-drain var(--toast-ms, 3200ms) linear both; }
+.toast.paused .toast-bar { animation-play-state: paused; }
+@keyframes toast-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+html.rm .toast-bar { display: none; }
+@media (min-width: 1000px) {
+  .toast { bottom: 28px; left: calc(50% + var(--railw) / 2); }
+  .toast-kbd { display: inline-block; }
+}
+
+/* ---------------- settings: make it yours ---------------- */
+.set-head { display: flex; flex-direction: column; min-height: calc(.93 * (100vw - 12px) + 150px); }
+.set-head .hero-art { position: absolute; top: 56px; right: 0; width: 62%; aspect-ratio: 2 / 3; }
+.set-head .topbar { z-index: 20; }
+.set-head .giant { margin-top: 18px; }
+.set-head > .cap { position: relative; z-index: 4; margin-top: auto; padding-top: 18px; }
+.hero-art.ha-stamp { animation: ha-stamp 220ms var(--spring); }
+@keyframes ha-stamp {
+  0% { transform: rotate(var(--tilt)) scale(1); }
+  35% { transform: rotate(var(--tilt)) scale(.97); }
+  70% { transform: rotate(var(--tilt)) scale(1.02); }
+  100% { transform: rotate(var(--tilt)) scale(1); }
+}
+.setrow.set-motion { flex-wrap: wrap; cursor: default; align-items: flex-start; }
+.set-motion .sr-txt { flex: 1 1 100%; }
+.set-motion .chips { flex: 1 1 100%; margin: 0; padding: 4px 0; flex-wrap: wrap; overflow: visible; }
+.set-motion .chip { min-height: 40px; font: 800 .75rem/1 var(--sans); letter-spacing: .12em; }
+.set-motion .mo-cap { flex: 1 1 100%; }
+@media (min-width: 1000px) {
+  .set-head { min-height: 0; }
+  .set-head .hero-art { top: 30px; width: min(34%, 380px); aspect-ratio: 3 / 4; }
+  .set-head { padding-bottom: 44px; }
+  .set-head .giant { margin-top: 70px; }
+  .set-head > .cap { margin-top: 26px; }
+}
+
+/* ---------------- forced colours (Windows High Contrast) ---------------- */
+@media (forced-colors: active) {
+  img.duo, .duo { filter: none !important; }
+  .blk, .tabbar, .rail, .tile, .toast, .pop-menu, .sticker { border: 2px solid CanvasText; forced-color-adjust: auto; }
+  .grain .blk::after, .grain .grainy::after, .squeegee, .ha-shadow, .tab-pill, .rail-pill { display: none !important; }
+  .badge { display: none; }
+  .logbtn { border: 2px solid ButtonText; }
+  .logplus { background: ButtonFace; color: ButtonText; border: 2px solid ButtonText; }
+  .tab[aria-current="page"], .tabbar.has-pill .tab[aria-current="page"], .rail-nav a[aria-current="page"], .tab[aria-expanded="true"] { background: Highlight; color: HighlightText; forced-color-adjust: none; }
+  .marks .lk path, .stub-lk path, .pop-glyph, .pop-glyph path { fill: CanvasText; stroke: CanvasText; }
+  .toast-bar { background: Highlight; }
+  :focus-visible { outline: 3px solid Highlight !important; }
+  .giant .ch, .disp, .knock, .fh-type .giant { text-shadow: none !important; }
+}

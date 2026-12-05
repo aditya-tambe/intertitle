@@ -1,131 +1,17 @@
-/*
- * Diary (spec §12.6, PLAN F4). Plain CSS, tokens only.
- * Month header: display month name bled off the left edge, DIARY / 2026 +
- * count right-aligned, one ink rule under it (the only ink rule in the list).
- * Sections use content-visibility so 5,000 rows stay smooth.
- */
-
-/* ---------- Toolbar: year strip, search, filters ---------- */
-.diary-tools { padding: 8px var(--gutter) 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-@media (min-width: 1120px) { .diary-tools { padding-inline: 32px; } }
-
-.diary-years { position: relative; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; margin-inline: calc(var(--gutter) * -1); padding-inline: var(--gutter); }
-.diary-years::-webkit-scrollbar { display: none; }
-.diary-years .seg { flex-wrap: nowrap; max-width: none; }
-.diary-years .seg button { min-height: 44px; display: grid; place-content: center; gap: 1px; padding: 4px 14px; scroll-snap-align: start; }
-.diary-years .seg button .dy-count { font-family: var(--type-caption-font); font-size: var(--type-caption-size); letter-spacing: 0; text-transform: none; font-weight: 400; font-variant-numeric: tabular-nums lining-nums; opacity: 0.8; }
-/* fade at the right edge on phones (the strip scrolls) */
-.diary-years-wrap { position: relative; }
-.diary-years-wrap::after { content: ""; position: absolute; top: 0; bottom: 0; right: calc(var(--gutter) * -1); width: 28px; pointer-events: none; background: linear-gradient(to right, transparent, var(--color-bg)); }
-@media (min-width: 768px) { .diary-years-wrap::after { display: none; } }
-
-.diary-searchrow { display: flex; align-items: flex-end; gap: 12px; }
-.diary-searchrow .search-field { flex: 1; min-width: 0; }
-.diary-filter-btn .dfb-count { font-variant-numeric: tabular-nums; }
-
-.diary-panel { display: grid; gap: 16px; padding: 4px 0 8px; }
-.diary-panel-row { display: grid; gap: 8px; }
-.diary-panel-row .seg { justify-self: start; }
-/* Rows of 30px chips 14px apart: each chip's 44px hit (::before) never overlaps the next row's. */
-.diary-tags { display: flex; flex-wrap: wrap; gap: 14px 8px; padding-block: 7px; }
-
-.diary-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 12px; min-height: 44px; }
-
-/* ---------- Body: list + desktop month index ---------- */
-.diary-body { padding-bottom: 32px; }
-@media (min-width: 1120px) {
-  .diary-body { display: grid; grid-template-columns: minmax(0, 1fr) 168px; column-gap: 32px; padding-right: 32px; }
+/* Diary extras the mockup never needed: the in-diary find field + filter sticker, and the filtered count.
+   Everything else comes from look/css (screens.css + library.css). */
+.diary-head .d-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px; margin-top: 16px; position: relative; z-index: 3; }
+.d-find { flex: 1 1 200px; max-width: 320px; display: block; }
+.d-find input {
+  width: 100%; min-height: 44px; padding: 0 18px; border: 2px solid var(--fg); border-radius: 999px;
+  background: transparent; color: var(--fg); font: 600 15px/1 var(--sans); -webkit-appearance: none; appearance: none;
 }
-
-.diary-month {
-  /* the bleed runs into this padding, so content-visibility's paint clip never cuts it */
-  padding-inline: var(--gutter);
-  overflow: clip;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 600px;
-  scroll-margin-top: calc(var(--header-h) + var(--safe-top));
-}
-@media (min-width: 1120px) { .diary-month { padding-inline: 32px 0; } }
-
-.diary-meta { display: grid; justify-items: end; gap: 2px; padding-top: 32px; text-align: right; }
-.diary-mname {
-  position: sticky;
-  top: calc(var(--header-h) + var(--safe-top));
-  z-index: 5;
-  --wash-y: calc(var(--header-h) + var(--safe-top));
-  margin: 0 0 8px calc(-0.06em - var(--gutter) * 0.5);
-  padding: 2px 0 8px;
-  border-bottom: 1px solid var(--color-ink);
-  white-space: nowrap;
-  overflow: clip;
-}
-.diary-mname:focus-visible { outline-offset: -2px; }
-/* measured and stepped down by BledWord (Diary.tsx) when it would overrun the right edge */
-.diary-mword { display: inline-block; }
-
-/* md+: name and meta share one line; both stick */
-@media (min-width: 768px) {
-  .diary-month { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
-  .diary-month > .diary-meta { grid-column: 2; grid-row: 1; position: sticky; top: calc(var(--header-h) + var(--safe-top)); z-index: 6; --wash-y: calc(var(--header-h) + var(--safe-top)); padding: 32px 0 12px 16px; margin-bottom: 8px; border-bottom: 1px solid var(--color-ink); align-self: stretch; align-content: end; }
-  .diary-month > .diary-mname { grid-column: 1; grid-row: 1; margin-top: 32px; padding-bottom: 8px; }
-  .diary-month > .diary-rows { grid-column: 1 / -1; }
-}
-
-.diary-rows { list-style: none; margin: 0; padding: 0; }
-
-.diary-more { display: grid; justify-items: center; padding: 24px var(--gutter); }
-
-/* ---------- Swipe row ---------- */
-.dsw { position: relative; touch-action: pan-y; } /* the month section clips the slide */
-.dsw-row { position: relative; z-index: 1; background: var(--color-bg); transition: transform var(--dur-base) var(--ease-out); will-change: auto; }
-.dsw.is-dragging .dsw-row { transition: none; will-change: transform; }
-.dsw .drow:focus-visible { outline-offset: -2px; box-shadow: none; }
-
-/* Edit / Delete: boxed 72-wide actions behind the row's right edge */
-.dsw-actions { position: absolute; z-index: 0; top: 0; bottom: 1px; right: 0; display: flex; gap: 0; align-items: stretch; background: var(--color-bg); }
-.dsw-act {
-  width: 72px; display: grid; place-items: center; gap: 2px; align-content: center;
-  border: 1px solid var(--color-rule-strong); margin-left: -1px;
-  font-family: var(--type-label-font); font-weight: 500; font-size: 0.6875rem; letter-spacing: 0.14em; text-transform: uppercase; font-feature-settings: "case" 1;
-  color: var(--color-ink); background: var(--color-bg);
-}
-.dsw-act:active { background: var(--color-sunken); }
-.dsw-act.is-danger { color: var(--color-danger); }
-.dsw-act:focus-visible { outline-offset: -4px; box-shadow: none; }
-/* Hidden until revealed, so the boxed actions' hairlines never bleed through the row's sub-pixel edges. */
-.dsw-actions { opacity: 0; }
-.dsw.is-open .dsw-actions, .dsw.is-dragging .dsw-actions, .dsw-actions:focus-within { opacity: 1; }
-
-/* swipe right: the quick re-rate hint, revealed under the row's left edge */
-.dsw-relog { position: absolute; z-index: 0; top: 0; bottom: 1px; left: 0; display: flex; align-items: center; gap: 8px; padding-left: 4px; color: var(--color-ink); opacity: 0; transition: opacity var(--dur-fast); }
-.dsw.is-relog .dsw-relog { opacity: 1; }
-
-/* Desktop (hover pointers): actions appear on hover, without a swipe */
-@media (hover: hover) and (pointer: fine) {
-  .dsw-actions { top: 50%; bottom: auto; height: 44px; transform: translateY(-50%); opacity: 0; transition: opacity var(--dur-fast); padding-left: 24px; background: linear-gradient(to right, transparent, var(--color-bg) 24px); }
-  .dsw-act { height: 44px; }
-  .dsw:hover .dsw-actions, .dsw-actions:focus-within, .dsw.is-open .dsw-actions { z-index: 2; opacity: 1; }
-}
-
-/* ---------- Desktop month index ---------- */
-.diary-index { display: none; }
-@media (min-width: 1120px) {
-  .diary-index { display: block; position: sticky; top: calc(var(--header-h) + var(--safe-top) + 32px); align-self: start; max-height: calc(100dvh - var(--header-h) - 64px); overflow-y: auto; scrollbar-width: thin; padding: 32px 0 24px; }
-}
-.diary-index ol { list-style: none; margin: 0; padding: 0; }
-.diary-index .di-year { padding: 16px 0 6px; border-bottom: 1px solid var(--color-rule); }
-.diary-index .di-year:first-child { padding-top: 0; }
-.diary-index button {
-  width: 100%; min-height: 36px; display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
-  padding: 0 8px 0 12px; border-left: 1px solid var(--color-rule); color: var(--color-ink-2); text-align: left; position: relative;
-}
-.diary-index button::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: var(--hit); transform: translateY(-50%); }
-.diary-index button:hover { color: var(--color-ink); }
-.diary-index button[aria-current="true"] { color: var(--color-ink); border-left: 3px solid var(--color-ink); padding-left: 10px; }
-.diary-index button[aria-current="true"] .type-label { font-weight: 600; }
-.diary-index button:focus-visible { outline-offset: -2px; }
-.diary-index .di-n { font-variant-numeric: tabular-nums lining-nums; }
-
-@media (prefers-reduced-motion: reduce) {
-  .dsw-row, .dsw-relog, .dsw-actions { transition: none; }
+.d-find input::placeholder { color: color-mix(in srgb, var(--fg) 60%, transparent); }
+.d-find input:focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
+.page .sticker.stk.d-filt { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.diary-head .d-count { margin: 12px 0 0; }
+.d-more { height: 1px; }
+.d-nomatch { padding-top: 22px; }
+@media (min-width: 1000px) {
+  .diary-head .d-tools { max-width: 58%; }
 }

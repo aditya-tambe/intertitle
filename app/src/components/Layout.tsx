@@ -1,115 +1,335 @@
 /**
- * The frame every screen (except /welcome) sits in: content + tab bar (rail on
- * desktop). Pushed routes (route handle { pushed: true }) hide the phone tab
- * bar; the desktop rail always stays.
- * Also: first-run onboarding gate, ?log=1 (manifest shortcut) opens the Log
- * sheet, scroll restoration, and the watchlist-after-log prompt (F6).
- * Keyboard and screen readers: a "Skip to content" link first in the tab
- * order, and on every route change focus moves to the new screen's h1 (so the
- * rail and the header aren't tabbed through again, and the screen is named).
+ * The app shell (mockup index.html): the desktop rail, the .main scroller with #view, the phone tab bar, #pull,
+ * the search and log overlays, and (calm) the minibar.
+ *
+ * Screens render under <Routes location={screen}>: the location itself, or, while an overlay URL is showing
+ * (/search, /log…, /entry/:id), the screen it was opened over (router state `bg`; Today on a cold deep link).
+ * Screen chunks load lazily (React.lazy) and render inside a transition, so the old page stays up until the new
+ * one is ready; page moves are view transitions (look/nav.ts).
+ *
+ * On every new page: giants fitted, scroll restored per route (film pages pushed fresh start at the top), the
+ * entrance (full once per route, quick on revisits), and focus moves to the page's giant h1 (keyboard users in
+ * the tab bar / rail keep their place and hear the title instead).
  */
-import { useEffect, useRef, useState } from 'react'
-import { Navigate, Outlet, ScrollRestoration, useLocation, useMatches, useSearchParams } from 'react-router'
+import { Fragment, Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type MouseEvent as ReactMouseEvent } from 'react'
+import { Navigate, Route, Routes, useLocation, useNavigate, useNavigationType, useSearchParams, type Location } from 'react-router'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, alive } from '../db/db'
 import { MetaKeys } from '../db/meta'
-import { paths, type RouteHandle } from '../lib/routes'
-import { WatchlistLogPrompt } from '../features/discover/WatchlistLogPrompt'
+import { paths } from '../lib/routes'
+import { useSettings } from '../settings/settings'
+import { Minibar } from '../look/Minibar'
+import { animOK, announce, haptic, quickRise, settleImages } from '../look/motion'
+import { fitGiants } from '../look/fit'
+import { noteDisplayed, screenName } from '../look/nav'
+import { OverlayContext, overlayPath, parseOverlay, type LogTarget, type OverlayApi, type OverlayState } from '../look/overlay'
+import { setOverlayCheck } from '../look/palette'
+import { installPosterMenu } from '../look/posterMenu'
+import { closeMenu } from '../look/menuStore'
+import { SearchOverlay } from '../features/search/SearchOverlay'
+import { LogSheet } from '../features/log/LogSheet'
 import { TabBar } from './TabBar'
-import { useLogSheet } from './logSheet'
+import { Rail } from './Rail'
+import { usePullToSearch, useShortcuts } from './shortcuts'
+import { disarmVisible, entranceFor, runEntrance } from './entrances'
+import { NotFound } from '../screens/NotFound'
+
+/* ---------------- screens (one chunk each) ---------------- */
+const Today = lazy(() => import('../screens/Today').then((m) => ({ default: m.Today })))
+const Diary = lazy(() => import('../screens/Diary').then((m) => ({ default: m.Diary })))
+const Shelf = lazy(() => import('../screens/Shelf').then((m) => ({ default: m.Shelf })))
+const Stats = lazy(() => import('../screens/Stats').then((m) => ({ default: m.Stats })))
+const YearCard = lazy(() => import('../screens/YearCard').then((m) => ({ default: m.YearCard })))
+const FilmDetail = lazy(() => import('../screens/FilmDetail').then((m) => ({ default: m.FilmDetail })))
+const ShowDetail = lazy(() => import('../screens/ShowDetail').then((m) => ({ default: m.ShowDetail })))
+const Settings = lazy(() => import('../screens/Settings').then((m) => ({ default: m.Settings })))
+// NotFound is tiny and main.tsx already imports its RouteError, so it ships in the entry chunk.
+
+/** Warm every screen chunk once the first page is up, so later moves never wait on the network. */
+function preloadScreens() {
+  const all = [
+    () => import('../screens/Today'),
+    () => import('../screens/Diary'),
+    () => import('../screens/Shelf'),
+    () => import('../screens/Stats'),
+    () => import('../screens/YearCard'),
+    () => import('../screens/FilmDetail'),
+    () => import('../screens/ShowDetail'),
+    () => import('../screens/Settings'),
+  ]
+  const idle = (window as Window & { requestIdleCallback?: (cb: () => void) => number }).requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 1200))
+  idle(() => all.forEach((f) => void f().catch(() => {})))
+}
+
+const TITLES: Record<string, string> = { today: 'today', diary: 'diary', shelf: 'shelf', stats: 'your year', settings: 'make it yours', film: 'film', other: 'not found' }
+const SECTION_TITLES: Record<string, string> = { '/settings/account': 'account', '/settings/data': 'your data', '/settings/about': 'about' }
 
 /** 'show' = redirect to onboarding; 'ok' = carry on; undefined = still checking. */
 function useOnboardingGate(): 'show' | 'ok' | undefined {
   return useLiveQuery(async () => {
     const done = await db.meta.get(MetaKeys.onboardingDone)
     if (done?.value) return 'ok' as const
-    // Existing archives (from before onboarding existed) never get sent back to it.
+    // existing archives (from before onboarding existed) never get sent back to it
     const any = await db.entries.filter(alive).first()
     return any ? ('ok' as const) : ('show' as const)
   }, [])
 }
 
-export function Layout() {
-  const matches = useMatches()
-  const pushed = matches.some((m) => (m.handle as RouteHandle | undefined)?.pushed)
-  const gate = useOnboardingGate()
-  const [params, setParams] = useSearchParams()
-  const log = useLogSheet()
-  const location = useLocation()
+type ScreenLoc = Pick<Location, 'pathname' | 'search' | 'hash'> & { key?: string; state?: unknown }
+const pickLoc = (l: ScreenLoc): NonNullable<OverlayState['bg']> => ({ pathname: l.pathname, search: l.search, hash: l.hash, key: l.key ?? 'bg', state: l.state ?? null })
 
-  // Sticky chrome (.bg-page) maps the Magic Hour wash from its own viewport x (see index.css).
-  useEffect(() => {
-    let raf = 0
-    const update = () => {
-      cancelAnimationFrame(raf)
-      raf = requestAnimationFrame(() => {
-        if (getComputedStyle(document.documentElement).getPropertyValue('--atmos-wash').trim() === 'none') return
-        document.querySelectorAll<HTMLElement>('.bg-page').forEach((el) => el.style.setProperty('--wash-x', `${Math.round(el.getBoundingClientRect().left)}px`))
-      })
-    }
-    update()
+/* ---------------- per page: fit, scroll, entrance, focus, title ---------------- */
+const scrolls = new Map<string, number>()
+let currentScrollKey = ''
+let firstPage = true
+
+function PageMounted({ loc, push }: { loc: ScreenLoc; push: boolean }) {
+  useLayoutEffect(() => {
     const main = document.getElementById('main')
-    const mo = new MutationObserver(update)
-    if (main) mo.observe(main, { childList: true, subtree: true })
-    const theme = new MutationObserver(update)
-    theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-mode'] })
-    window.addEventListener('resize', update)
-    return () => {
-      cancelAnimationFrame(raf)
-      mo.disconnect()
-      theme.disconnect()
-      window.removeEventListener('resize', update)
+    const view = document.getElementById('view')
+    if (!main || !view) return
+    const name = screenName(loc.pathname)
+    view.dataset.view = name
+    const key = loc.pathname + loc.search
+    currentScrollKey = key
+    fitGiants(view)
+    settleImages(view)
+    main.scrollTop = name === 'film' && push ? 0 : (scrolls.get(key) ?? 0)
+    runEntrance(main, view, entranceFor(name === 'film' ? loc.pathname : name))
+    document.title = `${SECTION_TITLES[loc.pathname] ?? TITLES[name] ?? name} · Intertitle`
+    if (firstPage) {
+      firstPage = false
+      preloadScreens()
+      return
     }
+    // no view transitions in this browser: the mockup's short fallback slide (no opacity)
+    if (!('startViewTransition' in document) && animOK()) {
+      view.classList.remove('slide-in', 'back')
+      void view.offsetWidth
+      view.classList.add('slide-in')
+      if (!push) view.classList.add('back')
+      setTimeout(() => view.classList.remove('slide-in', 'back'), 400)
+    }
+    // focus follows the route: keyboard/tab nav keeps its place and hears the title; everything else lands on the giant
+    const ae = document.activeElement
+    if (ae && ae.closest('.tabbar, .rail')) {
+      announce(`${TITLES[name] ?? name}.`)
+      return
+    }
+    const g = view.querySelector<HTMLElement>('.page .giant, .page h1, h1')
+    if (g) {
+      if (!g.hasAttribute('tabindex')) g.setAttribute('tabindex', '-1')
+      g.focus({ preventScroll: true })
+    } else main.focus({ preventScroll: true })
+  }, [loc.pathname]) // eslint-disable-line react-hooks/exhaustive-deps -- once per page
+  return null
+}
+
+export function Layout() {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const navType = useNavigationType()
+  const [params, setParams] = useSearchParams()
+  const [settings] = useSettings()
+  const gate = useOnboardingGate()
+
+  /* ---- which overlay, which screen underneath ---- */
+  const overlay = parseOverlay(location.pathname, location.search)
+  const lastScreen = useRef<ScreenLoc | null>(null)
+  const bg = (location.state as OverlayState | null)?.bg
+  const screenLoc: ScreenLoc = overlay ? (bg ?? lastScreen.current ?? { pathname: '/', search: '', hash: '', key: 'default' }) : location
+  if (!overlay) lastScreen.current = location
+  const screen = screenName(screenLoc.pathname)
+  const overlayKind = overlay?.kind ?? null
+
+  const overlayRef = useRef(overlayKind)
+  overlayRef.current = overlayKind
+  useLayoutEffect(() => {
+    noteDisplayed(screenLoc.pathname, !!overlay)
+  })
+  useEffect(() => setOverlayCheck(() => overlayRef.current !== null), [])
+
+  /* ---- the overlay API ---- */
+  const opener = useRef<Element | null>(null)
+  const loc = useRef(location)
+  loc.current = location
+  const screenRef = useRef(screenLoc)
+  screenRef.current = screenLoc
+  const openOverlay = useCallback(
+    (path: string) => {
+      const cur = loc.current
+      if (!parseOverlay(cur.pathname)) opener.current = document.activeElement
+      closeMenu(false, { instant: true })
+      if (cur.pathname + cur.search === path) return
+      if (parseOverlay(cur.pathname)) navigate(path, { replace: true, state: cur.state, viewTransition: false })
+      else navigate(path, { state: { bg: pickLoc(cur) } satisfies OverlayState, viewTransition: false })
+    },
+    [navigate],
+  )
+  const api = useMemo<OverlayApi>(
+    () => ({
+      current: overlayKind,
+      openSearch: (q = '') => openOverlay(overlayPath({ kind: 'search', q })),
+      openLog: (t: LogTarget = {}) => openOverlay(overlayPath({ kind: 'log', ...t })),
+      close: () => {
+        const cur = loc.current
+        if (!parseOverlay(cur.pathname)) return
+        const hasBg = !!(cur.state as OverlayState | null)?.bg
+        const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0
+        if (hasBg && idx > 0) navigate(-1)
+        else {
+          const s = screenRef.current
+          navigate(s.pathname + s.search + s.hash, { replace: true, viewTransition: false })
+        }
+      },
+      setSearchQuery: (q: string) => {
+        const cur = loc.current
+        if (parseOverlay(cur.pathname)?.kind !== 'search') return
+        navigate(overlayPath({ kind: 'search', q }), { replace: true, state: cur.state, viewTransition: false })
+      },
+    }),
+    [overlayKind, openOverlay, navigate],
+  )
+
+  // focus goes back to whatever opened the overlay once it closes
+  const prevOverlay = useRef(overlayKind)
+  useEffect(() => {
+    if (prevOverlay.current && !overlayKind) {
+      const o = opener.current as HTMLElement | null
+      opener.current = null
+      if (o && o.isConnected && typeof o.focus === 'function') o.focus({ preventScroll: true })
+    }
+    prevOverlay.current = overlayKind
+  }, [overlayKind])
+
+  /* ---- global [data-open-log] / [data-open-search] (mockup markup works without wiring) ---- */
+  const apiRef = useRef(api)
+  apiRef.current = api
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || !(e.target instanceof Element)) return
+      const l = e.target.closest<HTMLElement>('[data-open-log]')
+      if (l) {
+        e.preventDefault()
+        const k = l.dataset.openLog
+        apiRef.current.openLog(k ? { mediaKey: k } : {})
+        return
+      }
+      const s = e.target.closest<HTMLElement>('[data-open-search]')
+      if (s) {
+        e.preventDefault()
+        apiRef.current.openSearch(s.dataset.openSearch || '')
+      }
+    }
+    document.addEventListener('click', onClick)
+    const off = installPosterMenu(() => ({ navigate: (to) => navigate(to), openLog: (t) => apiRef.current.openLog(t) }))
+    return () => {
+      document.removeEventListener('click', onClick)
+      off()
+    }
+  }, [navigate])
+
+  useShortcuts(api, (to) => navigate(to))
+  usePullToSearch(() => apiRef.current.openSearch())
+
+  /* ---- scroll memory: the .main scroller, per page ---- */
+  useEffect(() => {
+    const main = document.getElementById('main')
+    if (!main) return
+    const on = () => {
+      if (currentScrollKey) scrolls.set(currentScrollKey, main.scrollTop)
+    }
+    main.addEventListener('scroll', on, { passive: true })
+    return () => main.removeEventListener('scroll', on)
   }, [])
 
-  // Route change → focus the new screen's heading (not on first load: the page starts at the top).
-  const firstPath = useRef(location.pathname)
-  useEffect(() => {
-    if (location.pathname === firstPath.current) return
-    firstPath.current = ''
-    const raf = requestAnimationFrame(() => {
-      const main = document.getElementById('main')
-      if (!main) return
-      // Don't steal focus from a sheet or dialog that opened with the route.
-      if (document.activeElement && document.activeElement !== document.body && !main.contains(document.activeElement) && document.activeElement.closest('[role="dialog"],[role="alertdialog"]')) return
-      const h = main.querySelector<HTMLElement>('h1')
-      const target = h ?? main
-      if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1')
-      target.classList.add('route-focus')
-      target.focus({ preventScroll: true })
-    })
-    return () => cancelAnimationFrame(raf)
-  }, [location.pathname])
+  /* ---- the tab you're on: back to the top, or (already there) the title rises again ---- */
+  const onActiveTab = useCallback((e: ReactMouseEvent) => {
+    e.preventDefault()
+    const main = document.getElementById('main')
+    if (!main) return
+    if (main.scrollTop > 4) main.scrollTo({ top: 0, behavior: animOK() ? 'smooth' : 'auto' })
+    else if (animOK()) quickRise(document.querySelector('#view .page .giant'), 600)
+    haptic(6)
+  }, [])
 
-  // ?log=1 (the manifest's "Log a film" shortcut) opens the Log sheet once, then the param is
-  // removed. It works on a first run too: that visit goes straight to logging, and onboarding
-  // waits for the next one (the redirect stays off for this whole visit, not just while the
-  // param is in the URL).
+  // the tab came back: refit and show anything armed that's already on screen
+  useEffect(() => {
+    const on = () => {
+      if (document.hidden) return
+      const main = document.getElementById('main')
+      const view = document.getElementById('view')
+      if (main && view) disarmVisible(main, view)
+    }
+    document.addEventListener('visibilitychange', on)
+    return () => document.removeEventListener('visibilitychange', on)
+  }, [])
+
+  /* ---- ?log=1 (the manifest's "Log a film" shortcut) opens the log sheet; first runs too ---- */
   const wantsLog = params.get('log') === '1'
-  const [shortcutVisit] = useState(wantsLog)
+  const shortcutVisit = useRef(wantsLog)
   useEffect(() => {
     if (!wantsLog || gate === undefined) return
-    log.open()
     const next = new URLSearchParams(params)
     next.delete('log')
     setParams(next, { replace: true })
-  }, [wantsLog, gate, log, params, setParams])
+    navigate('/log', { state: { bg: { pathname: '/', search: '', hash: '', key: 'shortcut', state: null } } satisfies OverlayState, viewTransition: false })
+  }, [wantsLog, gate, params, setParams, navigate])
 
-  if (gate === 'show' && !wantsLog && !shortcutVisit) return <Navigate to={paths.welcome} replace state={{ from: location.pathname }} />
+  if (gate === 'show' && !wantsLog && !shortcutVisit.current) return <Navigate to={paths.welcome} replace state={{ from: location.pathname }} />
 
+  const push = navType === 'PUSH'
   return (
-    <div className="lg:flex lg:min-h-dvh">
-      <a href="#main" className="skip-link type-label">
-        Skip to content
+    <OverlayContext.Provider value={api}>
+      <a className="skip" href="#main">
+        skip to content
       </a>
-      <TabBar hiddenOnPhone={pushed} />
-      <main id="main" tabIndex={-1} className={`mx-auto w-full min-w-0 max-w-[1120px] lg:pb-16 ${pushed ? 'pb-[calc(32px+var(--safe-bottom))]' : 'pb-[calc(var(--tabbar-h)+16px)]'}`}>
-        <div key={location.pathname} className="screen-in">
-          {gate === undefined ? null : <Outlet />}
-        </div>
-      </main>
-      <ScrollRestoration />
-      <WatchlistLogPrompt />
-    </div>
+      <div className="app" id="app" inert={overlayKind !== null}>
+        <Rail screen={screen} searchOpen={overlayKind === 'search'} onActiveTab={onActiveTab} />
+        <main className="main" id="main" tabIndex={-1}>
+          <div className="view" id="view">
+            {gate === undefined ? null : (
+              <Suspense fallback={null}>
+                <Fragment key={screenLoc.pathname}>
+                  <Routes location={screenLoc}>
+                    <Route index element={<Today />} />
+                    <Route path="diary" element={<Diary />} />
+                    <Route path="shelf" element={<Shelf />} />
+                    <Route path="stats" element={<Stats />} />
+                    <Route path="year/:year" element={<YearCard />} />
+                    <Route path="film/:tmdbId" element={<FilmDetail />} />
+                    <Route path="show/:tmdbId" element={<ShowDetail />} />
+                    <Route path="settings" element={<Settings />} />
+                    <Route path="settings/:section" element={<Settings />} />
+                    <Route path="*" element={<NotFound />} />
+                  </Routes>
+                  <PageMounted loc={screenLoc} push={push} />
+                </Fragment>
+              </Suspense>
+            )}
+          </div>
+        </main>
+        <TabBar screen={screen} searchOpen={overlayKind === 'search'} onActiveTab={onActiveTab} />
+      </div>
+      <div className="pull" id="pull" aria-hidden="true">
+        <span className="pull-in">
+          <svg viewBox="0 0 24 24">
+            <circle cx="10.5" cy="10.5" r="6.2" fill="none" stroke="currentColor" strokeWidth="2.6" />
+            <path d="M15.3 15.3 20 20" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
+          </svg>
+          <b>pull to search</b>
+        </span>
+      </div>
+      <SearchOverlay open={overlay?.kind === 'search'} query={overlay?.kind === 'search' ? overlay.q : ''} onQueryChange={api.setSearchQuery} onClose={api.close} />
+      <LogSheet
+        open={overlay?.kind === 'log'}
+        mediaKey={overlay?.kind === 'log' ? overlay.mediaKey : undefined}
+        entryId={overlay?.kind === 'log' ? overlay.entryId : undefined}
+        season={overlay?.kind === 'log' ? overlay.season : undefined}
+        episode={overlay?.kind === 'log' ? overlay.episode : undefined}
+        onClose={api.close}
+      />
+      {settings.tone === 'calm' ? <Minibar /> : null}
+    </OverlayContext.Provider>
   )
 }

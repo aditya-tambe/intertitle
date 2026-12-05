@@ -1,0 +1,217 @@
+/* Intertitle · motion system (page moves, entrances, morphs, pills, peel, quick menu).
+
+   TOKENS below. RULES every workstream follows:
+   1. Full-bleed two-colour surfaces (pages, .blk cards, palette changes) animate ONLY transform and clip-path.
+      Never opacity or filter: a blend of ink and paper is a colour from no palette.
+   2. Small floating chrome (menu, toast, pills, chips, fold) may fade, over <= 200ms.
+   3. Every JS-driven animation checks animOK(). Every CSS animation added here has an html.rm override.
+   4. Work inside a view-transition update callback is capped: build + fitGiants + an <= 80ms decode wait.
+      Tap-to-first-motion stays under 100ms.
+   5. A new view transition always skips the in-flight one (window.__intertitle.skipVT).
+   6. Stagger totals are capped: letters <= 440ms, list items <= 20 items x 22ms.
+   --soft travels. --spring lands (pills, badges, boing, letters). --overshoot is only the poster morph.
+   --pull is only print wipes. */
+:root {
+  --t-tap: 120ms;
+  --t-quick: 200ms;
+  --t-ui: 320ms;
+  --t-page: 460ms;
+  --t-morph: 520ms;
+  --t-hero: 1050ms;
+  --overshoot: cubic-bezier(.3, 1.25, .4, 1);
+  --pull: cubic-bezier(.6, 0, .2, 1);
+}
+
+/* ---------------- ground: the page snapshot is opaque --deep, so gutters read the same mid-move ---------------- */
+.main { background: var(--deep); }
+
+/* ================= M1 · page moves (view transitions) =================
+   Overrides base.css's opacity slides. Two opaque prints never blend: one slides or wipes over the other. */
+html[data-dir="push"]::view-transition-old(main), html[data-dir="push"]::view-transition-new(main),
+html[data-dir="pop"]::view-transition-old(main), html[data-dir="pop"]::view-transition-new(main),
+html[data-dir="right"]::view-transition-old(main), html[data-dir="right"]::view-transition-new(main),
+html[data-dir="left"]::view-transition-old(main), html[data-dir="left"]::view-transition-new(main),
+html[data-dir="print"]::view-transition-old(main), html[data-dir="print"]::view-transition-new(main),
+html[data-dir="fade"]::view-transition-old(main), html[data-dir="fade"]::view-transition-new(main) {
+  mix-blend-mode: normal;   /* the UA's plus-lighter would add two opaque prints into white */
+  opacity: 1;
+}
+html[data-dir="right"]::view-transition-old(main), html[data-dir="left"]::view-transition-old(main),
+html[data-dir="print"]::view-transition-old(main), html[data-dir="fade"]::view-transition-old(main) { animation: none; }
+
+@media (max-width: 999.98px) {
+  /* push: the new page is a card dealt in from the right over the old one, which sinks back */
+  html[data-dir="push"]::view-transition-new(main) { animation: card-in var(--t-page) var(--soft) both; box-shadow: -10px 0 0 var(--deep); }
+  html[data-dir="push"]::view-transition-old(main) { animation: card-under var(--t-page) var(--soft) both; transform-origin: 50% 40%; }
+  /* pop: the mirror, the top card leaves to the right and the one underneath rises */
+  html[data-dir="pop"]::view-transition-old(main) { z-index: 2; box-shadow: -10px 0 0 var(--deep); animation: card-out 420ms var(--soft) both; }
+  html[data-dir="pop"]::view-transition-new(main) { z-index: 1; animation: card-rise 420ms var(--soft) both; transform-origin: 50% 40%; }
+  /* tab to tab: a directional print-pull wipe, the old page holds still underneath */
+  html[data-dir="right"]::view-transition-new(main) { animation: wipe-from-r var(--t-ui) var(--soft) both; }
+  html[data-dir="left"]::view-transition-new(main) { animation: wipe-from-l var(--t-ui) var(--soft) both; }
+}
+@keyframes card-in { from { transform: translateX(100%); } }
+@keyframes card-under { to { transform: translateX(-18%) scale(.94); } }
+@keyframes card-out { to { transform: translateX(100%); } }
+@keyframes card-rise { from { transform: translateX(-18%) scale(.94); } }
+@keyframes wipe-from-r { from { clip-path: inset(0 0 0 100%); transform: translateX(8%); } to { clip-path: inset(0); transform: none; } }
+@keyframes wipe-from-l { from { clip-path: inset(0 100% 0 0); transform: translateX(-8%); } to { clip-path: inset(0); transform: none; } }
+
+@media (min-width: 1000px) {
+  html[data-dir="push"]::view-transition-old(main), html[data-dir="pop"]::view-transition-old(main) { animation: none; }
+  html[data-dir="push"]::view-transition-new(main), html[data-dir="right"]::view-transition-new(main) { animation: wipe-from-r-d 360ms var(--soft) both; }
+  html[data-dir="pop"]::view-transition-new(main), html[data-dir="left"]::view-transition-new(main) { animation: wipe-from-l-d 360ms var(--soft) both; }
+}
+@keyframes wipe-from-r-d { from { clip-path: inset(0 0 0 100%); transform: translateX(24px); } to { clip-path: inset(0); transform: none; } }
+@keyframes wipe-from-l-d { from { clip-path: inset(0 100% 0 0); transform: translateX(-24px); } to { clip-path: inset(0); transform: none; } }
+
+/* reprint (film palette cycle / auto-reprint): the new pair is pulled down over the old like a squeegee pass */
+html[data-dir="print"]::view-transition-new(main), html[data-dir="fade"]::view-transition-new(main) { animation: pull 520ms var(--pull) both; }
+@keyframes pull { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
+
+/* chrome holds still; its live snapshot shows the pill sliding */
+::view-transition-group(tabbar), ::view-transition-group(rail) { animation: none; }
+::view-transition-old(tabbar), ::view-transition-old(rail) { display: none; }
+::view-transition-new(tabbar), ::view-transition-new(rail) { animation: none; }
+
+/* no-VT fallback slide (no opacity) */
+.view.slide-in { animation: slide-fb 300ms var(--soft); }
+.view.slide-in.back { animation-name: slide-fb-back; }
+@keyframes slide-fb { from { transform: translateX(24px); } }
+@keyframes slide-fb-back { from { transform: translateX(-24px); } }
+
+/* ================= M2 · toast and pop menu stay on top of page moves ================= */
+#toast.show { view-transition-name: toast; }
+#popmenu:not([hidden]) { view-transition-name: menu; }
+::view-transition-group(toast), ::view-transition-group(menu) { animation: none; }
+::view-transition-old(toast), ::view-transition-old(menu) { display: none; }
+::view-transition-new(toast), ::view-transition-new(menu) { animation: none; }
+
+/* ================= M3 · pages arrive printed ================= */
+/* full rise: the last letter starts by ~440ms whatever the title length */
+.enter .giant .ch, .giant.enter .ch { animation: rise var(--t-hero) var(--spring) both; animation-delay: calc(60ms + min(var(--ci) * 48ms, var(--ci) * 380ms / var(--n, 8))); }
+.badge.enter { animation: badgein .9s var(--spring) both .12s; }
+/* quick rise on revisits and active-tab taps: no opacity, no rotate; the .gl clip hides letters below the line */
+.quick-rise .giant .ch, .giant.quick-rise .ch { animation: rise-quick 380ms var(--soft) both; animation-delay: min(calc(var(--ci) * 10ms), 120ms); }
+@keyframes rise-quick { from { transform: translate3d(0, 150%, 0); } }
+.quick-rise .rise { animation: none; }
+.quick-rise .badge, .badge.quick-rise { animation: badgein 420ms var(--spring) both; }
+img.no-fade { transition: none; }
+/* below-fold giants wait under the line until they scroll in */
+.armed .ch, .giant.armed .ch { transform: translate3d(0, 150%, 0); }
+.badge.armed { transform: scale(.2) rotate(-90deg); }
+.enter .giant.armed .ch, .enter .armed .ch, .enter .badge.armed { animation: none; }
+
+/* ================= M4 · poster to film morph ================= */
+::view-transition-group(poster) { animation-duration: var(--t-morph); animation-timing-function: var(--overshoot); z-index: 50; }
+::view-transition-old(poster), ::view-transition-new(poster) { object-fit: cover; height: 100%; width: 100%; animation-duration: 200ms; }
+/* no landing spot found on the way home: the hero leaves with its page instead of hanging in mid-air */
+@media (max-width: 999.98px) {
+  html[data-morph="none"]::view-transition-old(poster) { animation: card-out-vw 420ms var(--soft) both; }
+}
+@media (min-width: 1000px) {
+  html[data-morph="none"]::view-transition-old(poster) { display: none; }
+}
+@keyframes card-out-vw { to { transform: translateX(100vw); } }
+
+/* ================= pills: tab bar, rail, segmented controls ================= */
+.tabbar .tab-pill {
+  position: absolute; z-index: 0; left: 0; top: 50%; height: 54px; margin-top: -27px; width: var(--w, 0px);
+  border-radius: 999px; background: var(--ink); pointer-events: none;
+  transform: translateX(var(--x, 0px));
+  transition: transform 420ms var(--spring), width 420ms var(--spring);
+}
+.tabbar .tab-pill.off { transform: translateX(var(--x, 0px)) scale(0); transition: transform 260ms var(--soft), width 260ms var(--soft); }
+.tabbar .tab { position: relative; z-index: 1; transition: color 200ms 80ms, transform .35s var(--spring); }
+.tabbar .logbtn { z-index: 2; }
+.tabbar.has-pill .tab[aria-current="page"] { background: transparent; }
+.tabbar .tab svg { transition: transform .45s var(--spring) 60ms; }
+
+.rail-nav { position: relative; }
+.rail-nav .rail-pill {
+  position: absolute; z-index: 0; top: 0; left: 0; right: 0; height: var(--h, 0px);
+  border-radius: 20px; background: var(--ink); pointer-events: none; list-style: none;
+  transform: translateY(var(--y, 0px));
+  transition: transform 420ms var(--spring), height 420ms var(--spring);
+}
+.rail-nav .rail-pill.off { transform: translateY(var(--y, 0px)) scale(0); transition: transform 260ms var(--soft), height 260ms var(--soft); }
+.rail-nav a { z-index: 1; }
+@media (min-width: 1000px) {
+  .rail-nav.has-pill a[aria-current="page"] { background: transparent; }
+  .rail-nav a { transition: color 200ms 80ms, transform .4s var(--spring); }
+}
+
+/* only segs ui.segPill() injected into (.has-pill); a screen that ships its own .seg-pill keeps it */
+.seg.has-pill { position: relative; }
+.seg.has-pill .seg-pill {
+  position: absolute; z-index: 0; top: 3px; bottom: 3px; left: 0; width: var(--w, 0px);
+  border-radius: 999px; background: var(--fg); pointer-events: none;
+  transform: translateX(var(--x, 0px));
+  transition: transform 420ms var(--spring), width 420ms var(--spring);
+}
+.seg.has-pill .seg-pill.off { transform: translateX(var(--x, 0px)) scale(0); transition: transform 260ms var(--soft), width 260ms var(--soft); }
+.seg.has-pill button { position: relative; z-index: 1; }
+.seg.has-pill button { transition: color 200ms 80ms; }
+.seg.has-pill button[aria-pressed="true"] { background: transparent; }
+
+/* ================= M5 · patch helpers need no CSS (WAAPI) ================= */
+
+/* ================= M6 · posters: print-peel colour reveal ================= */
+.peel { position: relative; }
+.peel .base { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.peel:not(.peel-ready) .base { visibility: hidden; }
+.peel .top { position: relative; clip-path: inset(0 0 0 0); transition: clip-path var(--t-ui) var(--soft), opacity .6s ease; }
+.peel .top.no-fade { transition: clip-path var(--t-ui) var(--soft); }
+/* the top print keeps its duotone on hover/press (base.css used to hard-cut the filter off); the peel reveals colour */
+.film[data-pal="0"], .yearcard[data-pal="0"] { --duo-f: url(#duo-0); }
+.film[data-pal="1"], .yearcard[data-pal="1"] { --duo-f: url(#duo-1); }
+.film[data-pal="2"], .yearcard[data-pal="2"] { --duo-f: url(#duo-2); }
+.film[data-pal="3"], .yearcard[data-pal="3"] { --duo-f: url(#duo-3); }
+.film[data-pal="4"], .yearcard[data-pal="4"] { --duo-f: url(#duo-4); }
+.pcw .pc:hover .peel img.duo.top, .pcw .pc:focus-visible .peel img.duo.top, .pcw .pc:active .peel img.duo.top { filter: var(--duo-f, url(#duo)); }
+@media (hover: hover) {
+  .pcw:hover .peel-ready .top, .pc:focus-visible .peel-ready .top,
+  .peel-host:hover .peel-ready .top, .peel.peel-ready:hover .top { clip-path: inset(0 0 100% 0); }
+}
+.peel-ready.peeking .top { clip-path: inset(0 0 100% 0); }
+
+/* corner fold: the quick-menu trigger on hover devices; touch uses long-press */
+@media (hover: none) { .pcw .pmore { display: none; } }
+[data-own-menu] .pcw .pmore[data-fold] { display: none; }   /* screens with their own menu skip the global fold */
+@media (hover: hover) {
+  .pcw .pmore {
+    position: absolute; z-index: 3; top: 0; right: 0; width: 32px; height: 32px; padding: 0;
+    background: none; border: 0; border-radius: 0; box-shadow: none; opacity: 1; cursor: pointer;
+    display: block; transform: scale(0); transform-origin: 100% 0;
+    transition: transform 180ms var(--spring);
+  }
+  .pcw .pmore::before {
+    content: ""; position: absolute; top: 0; right: 0; width: 22px; height: 22px;
+    background: var(--fg); clip-path: polygon(0 0, 100% 0, 100% 100%); border-top-right-radius: 10px;
+  }
+  .pcw .pmore svg {
+    position: absolute; top: 3px; right: 2px; width: 9px; height: 9px; padding: 0;
+    background: none; box-shadow: none; border-radius: 0; color: var(--bg);
+  }
+  .pcw:hover .pmore, .pcw:focus-within .pmore { transform: scale(1); }
+  .pcw .pmore:active { transform: scale(.85); }
+}
+
+/* menu items step in under the grow */
+#popmenu button { animation: menu-item 260ms var(--soft) both; animation-delay: calc(var(--i, 0) * 25ms); }
+@keyframes menu-item { from { transform: translateY(6px); } }
+
+/* ================= M7 · film hero art drifts against the title ================= */
+@supports (animation-timeline: view()) {
+  html:not(.rm) .fh-art { animation: art-drift linear both; animation-timeline: view(); animation-range: exit 0% exit 100%; }
+  @keyframes art-drift { to { translate: 0 -40px; } }
+}
+
+/* ================= reduced motion: everything above lands instantly ================= */
+html.rm .view.slide-in,
+html.rm .enter .giant .ch, html.rm .giant.enter .ch, html.rm .badge.enter,
+html.rm .quick-rise .giant .ch, html.rm .giant.quick-rise .ch, html.rm .quick-rise .badge, html.rm .badge.quick-rise,
+html.rm #popmenu button, html.rm .fh-art { animation: none !important; }
+html.rm .armed .ch, html.rm .badge.armed { transform: none; }
+html.rm .tab-pill, html.rm .rail-pill, html.rm .seg.has-pill .seg-pill, html.rm .peel .top, html.rm .pcw .pmore,
+html.rm .tabbar .tab, html.rm .rail-nav a, html.rm .seg.has-pill button { transition: none !important; }

@@ -1,75 +1,120 @@
 /**
- * "Make it yours" settings. They live in localStorage (not IndexedDB) because
- * they must be readable synchronously before the first paint; index.html has a
- * tiny inline script that applies them early so there's no flash of the wrong theme.
+ * "Make it yours" settings. They live in localStorage (not IndexedDB) because they must be readable
+ * synchronously before the first paint; index.html has a tiny inline script that applies the look early
+ * (palette vars, tone, grain, reduced motion, theme-color) so there's no flash.
  *
- * Every setting becomes a data-* attribute on <html>; tokens.css does the rest.
- * Stored versioned ({ v: 1, … }); every value is validated on load and anything
- * unknown falls back to its default (spec §11.2).
+ * Stored versioned ({ v: 2, … }); every value is validated on load and anything unknown falls back to its
+ * default. v1 "editions" fields (theme, mode, accent, type, corners, density, texture, display, customAccent)
+ * are still read and kept in the type so old saves migrate, but they no longer affect the look.
+ *
+ * On <html>: data-tone="calm|loud", .grain, .rm (motion), data-rating, data-originals, data-text-scale,
+ * data-posters, and the palette's CSS vars (written by look/palette.ts once it has loaded; before that, here).
  */
 import { useSyncExternalStore } from 'react'
-import { customAccentVars, isHex } from '../lib/color'
-import { EDITIONS, type Corners, type Display, type RatingMode, type StampStyle, type Theme, type TypePairing } from '../lib/editions'
+import { type Corners, type Display, type RatingMode, type Theme, type TypePairing } from '../lib/editions'
+import { PALETTES, PALETTE_KEYS, cssVar, isPaletteIndex, type PaletteIndex } from '../look/palettes'
+
+export type Tone = 'calm' | 'loud'
+export type MotionPref = 'system' | 'full' | 'reduce'
 
 export interface Settings {
-  theme: Theme
-  mode: 'light' | 'dark' | 'system'
-  /** '1' = the edition default; 'custom' uses customAccent through fitAccent. */
-  accent: '1' | '2' | '3' | '4' | 'custom'
-  type: TypePairing
-  corners: Corners
-  density: 'comfortable' | 'compact'
-  texture: 'on' | 'off'
+  /* ---- the look (v2) ---- */
+  /** The app's two-ink pair, 0..4 (look/palettes.ts). 0 = matinee. */
+  palette: PaletteIndex
+  /** Volume: calm (f-calm, default) or loud (e-app). */
+  tone: Tone
+  /** 'system' follows prefers-reduced-motion. */
+  motion: MotionPref
+  /** Paper grain on blocks and chrome. */
+  grain: boolean
+  /** Film pages print in the pair nearest their poster's hue. */
+  autoColour: boolean
+  /** Vibration on taps (only after the first user gesture). */
+  haptics: boolean
+
+  /* ---- kept from v1 ---- */
   rating: RatingMode
   originals: 'show' | 'hide' | 'different'
-  /** Default collection display (Shelf, Watchlist, Search). Also data-display. */
-  display: Display
   /** ISO-3166 alpha-2 for watch providers, or 'auto' (from the browser language). */
   region: string
-  /** The raw custom pick (#RRGGBB); fitted per edition and mode at apply time. */
-  customAccent?: string
   textScale: '100' | '115' | '130'
   weekStart: 'mon' | 'sun'
-  /** 'hide' = always draw placeholder covers instead of TMDB posters. */
+  /** 'hide' = always draw placeholder posters instead of TMDB art. */
   posters: 'show' | 'hide'
+
+  /* ---- v1 editions: read for migration only, never applied ---- */
+  /** @deprecated v1 edition; ignored by the look. */
+  theme: Theme
+  /** @deprecated v1 light/dark; ignored. */
+  mode: 'light' | 'dark' | 'system'
+  /** @deprecated v1 accent; ignored. */
+  accent: '1' | '2' | '3' | '4' | 'custom'
+  /** @deprecated v1 type pairing; ignored. */
+  type: TypePairing
+  /** @deprecated v1 corners; ignored. */
+  corners: Corners
+  /** @deprecated v1 density; ignored. */
+  density: 'comfortable' | 'compact'
+  /** @deprecated v1 texture; migrated into `grain`. */
+  texture: 'on' | 'off'
+  /** @deprecated v1 collection display; ignored. */
+  display: Display
+  /** @deprecated v1 custom accent; ignored. */
+  customAccent?: string
 }
 
 const hasDOM = typeof window !== 'undefined' && typeof document !== 'undefined'
 
-/** Texture defaults off under reduced transparency, Save-Data or ≤ 2GB memory (spec §4.5). */
-function defaultTexture(): 'on' | 'off' {
-  if (!hasDOM) return 'on'
+/** Grain defaults off under reduced transparency or Save-Data. */
+export function defaultGrain(): boolean {
+  if (!hasDOM) return true
   try {
-    const nav = navigator as Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number }
-    if (window.matchMedia?.('(prefers-reduced-transparency: reduce)').matches) return 'off'
-    if (nav.connection?.saveData) return 'off'
-    if (nav.deviceMemory != null && nav.deviceMemory <= 2) return 'off'
+    const nav = navigator as Navigator & { connection?: { saveData?: boolean } }
+    if (window.matchMedia?.('(prefers-reduced-transparency: reduce)').matches) return false
+    if (nav.connection?.saveData) return false
   } catch {
     /* ignore */
   }
-  return 'on'
+  return true
 }
 
 export const DEFAULTS: Settings = {
+  palette: 0,
+  tone: 'calm',
+  motion: 'system',
+  grain: defaultGrain(),
+  autoColour: true,
+  haptics: true,
+  rating: 'stars',
+  originals: 'different',
+  region: 'auto',
+  textScale: '100',
+  weekStart: 'mon',
+  posters: 'show',
   theme: 'cyanotype',
   mode: 'system',
   accent: '1',
   type: 'bookish',
   corners: 'arch',
   density: 'comfortable',
-  texture: defaultTexture(),
-  rating: 'stars',
-  originals: 'different',
+  texture: 'on',
   display: 'shelf',
-  region: 'auto',
   customAccent: undefined,
-  textScale: '100',
-  weekStart: 'mon',
-  posters: 'show',
 }
 
-/** Allowed values per key (validation on load). */
+/** Allowed values per enumerated key (validation on load). */
 export const ALLOWED: { [K in keyof Settings]?: readonly Settings[K][] } = {
+  palette: [0, 1, 2, 3, 4],
+  tone: ['calm', 'loud'],
+  motion: ['system', 'full', 'reduce'],
+  grain: [true, false],
+  autoColour: [true, false],
+  haptics: [true, false],
+  rating: ['stars', 'ten', 'like'],
+  originals: ['show', 'hide', 'different'],
+  textScale: ['100', '115', '130'],
+  weekStart: ['mon', 'sun'],
+  posters: ['show', 'hide'],
   theme: ['cyanotype', 'matinee', 'magichour', 'screening'],
   mode: ['light', 'dark', 'system'],
   accent: ['1', '2', '3', '4', 'custom'],
@@ -77,17 +122,11 @@ export const ALLOWED: { [K in keyof Settings]?: readonly Settings[K][] } = {
   corners: ['square', 'ticket', 'arch'],
   density: ['comfortable', 'compact'],
   texture: ['on', 'off'],
-  rating: ['stars', 'ten', 'like'],
-  originals: ['show', 'hide', 'different'],
   display: ['grid', 'shelf', 'list'],
-  textScale: ['100', '115', '130'],
-  weekStart: ['mon', 'sun'],
-  posters: ['show', 'hide'],
 }
 
 export const STORAGE_KEY = 'intertitle-settings'
-/** Pre-computed custom accent vars for the pre-paint script in index.html. */
-export const UA_STORAGE_KEY = 'intertitle-ua'
+export const STORAGE_VERSION = 2
 
 /** Validate anything (parsed JSON) into Settings. */
 export function validateSettings(raw: unknown): Settings {
@@ -98,9 +137,11 @@ export function validateSettings(raw: unknown): Settings {
     const allowed = ALLOWED[k] as readonly unknown[] | undefined
     if (allowed && allowed.includes(r[k])) (out as unknown as Record<string, unknown>)[k] = r[k]
   }
+  if (!isPaletteIndex(out.palette)) out.palette = 0
   if (typeof r.region === 'string' && (r.region === 'auto' || /^[A-Z]{2}$/.test(r.region))) out.region = r.region
-  if (typeof r.customAccent === 'string' && isHex(r.customAccent)) out.customAccent = r.customAccent.toUpperCase()
-  if (out.accent === 'custom' && !out.customAccent) out.accent = '1'
+  if (typeof r.customAccent === 'string' && /^#[0-9a-f]{6}$/i.test(r.customAccent)) out.customAccent = r.customAccent.toUpperCase()
+  // v1 → v2: a reader who switched the paper texture off keeps the grain off
+  if (typeof r.grain !== 'boolean' && r.texture === 'off') out.grain = false
   return out
 }
 
@@ -121,77 +162,57 @@ function load(): Settings {
   }
 }
 
-const darkQuery = hasDOM ? window.matchMedia('(prefers-color-scheme: dark)') : null
+/* ---------------- motion ---------------- */
+const reducedQuery = hasDOM && window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null
 
-/** The mode actually showing (resolves 'system'). */
-export function resolvedMode(s: Settings = current): 'light' | 'dark' {
-  return s.mode === 'system' ? (darkQuery?.matches ? 'dark' : 'light') : s.mode
+/** True when motion should be off: the setting says so, or 'system' and the OS asks for less. */
+export function prefersReducedMotion(s: Settings = current): boolean {
+  return s.motion === 'reduce' || (s.motion === 'system' && !!reducedQuery?.matches)
 }
 
-/** Hairline or seal stamp, from the edition (spec §11.1). */
-export const stampStyle = (s: Settings = current): StampStyle => EDITIONS[s.theme].stamp
-
-/** Only the active type pairing's extra fonts are downloaded (bookish ships in index.html). */
-const PAIRING_FONTS: Partial<Record<Settings['type'], string>> = {
-  arthouse: 'Bodoni+Moda:ital,opsz,wght@0,6..96,400..900;1,6..96,400..900',
-  mincho: 'Shippori+Mincho+B1:wght@400;500;600&family=Zen+Kaku+Gothic+New:wght@400;500',
-}
-export function loadPairingFonts(type: Settings['type']) {
-  if (!hasDOM) return
-  const family = PAIRING_FONTS[type]
-  if (!family || document.getElementById(`font-${type}`)) return
-  const link = Object.assign(document.createElement('link'), {
-    id: `font-${type}`,
-    rel: 'stylesheet',
-    href: `https://fonts.googleapis.com/css2?family=${family}&display=swap`,
-  })
-  document.head.appendChild(link)
+/* ---------------- palette hand-off ---------------- */
+/**
+ * look/palette.ts registers itself here so a palette change made anywhere (settings screen, another tab)
+ * is reprinted by the palette engine (squeegee wipe, shell state). Until it registers, the vars are written
+ * straight onto <html>.
+ */
+type PaletteApplier = (n: PaletteIndex, prev: PaletteIndex | null) => void
+let paletteApplier: PaletteApplier | null = null
+let appliedPalette: PaletteIndex | null = null
+export function registerPaletteApplier(fn: PaletteApplier) {
+  paletteApplier = fn
 }
 
-const UA_VARS = ['--ua-light', '--ua-light-on', '--ua-dark', '--ua-dark-on'] as const
+function writePaletteVars(n: PaletteIndex) {
+  const root = document.documentElement
+  const p = PALETTES[n]
+  for (const k of PALETTE_KEYS) root.style.setProperty(cssVar(k), p[k])
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', p.deep)
+}
 
 export function applySettings(s: Settings) {
   if (!hasDOM) return
-  loadPairingFonts(s.type)
   const root = document.documentElement
-  root.dataset.theme = s.theme
-  root.dataset.mode = resolvedMode(s)
-  root.dataset.accent = s.accent
-  root.dataset.type = s.type
-  root.dataset.corners = s.corners
-  root.dataset.density = s.density
-  root.dataset.texture = s.texture
+  root.dataset.tone = s.tone
+  root.classList.toggle('grain', s.grain)
+  root.classList.toggle('rm', prefersReducedMotion(s))
   root.dataset.rating = s.rating
   root.dataset.originals = s.originals
-  root.dataset.display = s.display
   root.dataset.textScale = s.textScale
   root.dataset.posters = s.posters
-  if (s.accent === 'custom' && s.customAccent) {
-    const vars = customAccentVars(s.customAccent, s.theme)
-    for (const k of UA_VARS) root.style.setProperty(k, vars[k])
-    try {
-      localStorage.setItem(UA_STORAGE_KEY, JSON.stringify(vars))
-    } catch {
-      /* ignore */
-    }
-  } else {
-    for (const k of UA_VARS) root.style.removeProperty(k)
-    try {
-      localStorage.removeItem(UA_STORAGE_KEY)
-    } catch {
-      /* ignore */
-    }
+  if (s.palette !== appliedPalette) {
+    const prev = appliedPalette
+    appliedPalette = s.palette
+    if (paletteApplier) paletteApplier(s.palette, prev)
+    else writePaletteVars(s.palette)
   }
-  // Keep the phone's status bar colour in step with the paper.
-  const bg = getComputedStyle(root).getPropertyValue('--color-bg').trim()
-  if (bg) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg)
 }
 
 function commit(next: Settings) {
   current = next
   if (hasDOM) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ v: 1, ...current }))
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ v: STORAGE_VERSION, ...current }))
     } catch {
       /* private mode / storage full: still apply for this session */
     }
@@ -207,38 +228,7 @@ export function setSettings(patch: Partial<Settings>) {
 /** Synchronous read (outside React). */
 export const getSettings = (): Settings => current
 
-/** The refinements an edition sets (spec §11.1). */
-export function editionDefaults(theme: Theme): Pick<Settings, 'theme' | 'mode' | 'accent' | 'type' | 'corners' | 'density' | 'display' | 'rating' | 'texture' | 'originals'> {
-  const d = EDITIONS[theme].defaults
-  return { theme, mode: d.mode, accent: '1', type: d.type, corners: d.corners, density: 'comfortable', display: d.display, rating: d.rating, texture: defaultTexture(), originals: 'different' }
-}
-
-/**
- * The mode an edition arrives in: its own default, except that a Light or Dark
- * you chose yourself (one that differs from the current edition's own default,
- * so Screening Room's built-in dark doesn't count) is kept by the editions that
- * follow the system anyway. Screening Room is a dark stage by default and keeps it.
- */
-export function arrivalMode(theme: Theme, chosen: Settings['mode'], from: Theme): Settings['mode'] {
-  const d = EDITIONS[theme].defaults.mode
-  const explicit = chosen !== 'system' && chosen !== EDITIONS[from].defaults.mode
-  return d === 'system' && explicit ? chosen : d
-}
-
-/** Pick an edition (onboarding step 2, top of Settings): applies its tuned defaults. */
-export function chooseEdition(theme: Theme) {
-  setSettings({ ...editionDefaults(theme), mode: arrivalMode(theme, current.mode, current.theme), customAccent: current.customAccent })
-}
-
-/** "Reset to edition": every refinement back to the edition's defaults. Text size, region, week start are kept. */
-export function resetToEdition() {
-  setSettings(editionDefaults(current.theme))
-}
-
-if (darkQuery) darkQuery.addEventListener('change', () => current.mode === 'system' && applySettings(current))
-applySettings(current)
-
-const subscribe = (cb: () => void) => {
+export const subscribeSettings = (cb: () => void) => {
   listeners.add(cb)
   return () => {
     listeners.delete(cb)
@@ -247,20 +237,18 @@ const subscribe = (cb: () => void) => {
 
 /** React hook: const [settings, set] = useSettings() */
 export function useSettings() {
-  const s = useSyncExternalStore(subscribe, () => current, () => current)
+  const s = useSyncExternalStore(subscribeSettings, () => current, () => current)
   return [s, setSettings] as const
 }
 
-/** React hook for the resolved light/dark mode (follows the OS in 'system'). */
-export function useResolvedMode(): 'light' | 'dark' {
-  const [s] = useSettings()
-  const sysDark = useSyncExternalStore(
-    (cb) => {
-      darkQuery?.addEventListener('change', cb)
-      return () => darkQuery?.removeEventListener('change', cb)
-    },
-    () => !!darkQuery?.matches,
-    () => false,
-  )
-  return s.mode === 'system' ? (sysDark ? 'dark' : 'light') : s.mode
+if (reducedQuery) reducedQuery.addEventListener('change', () => applySettings(current))
+if (hasDOM) {
+  // another tab changed the settings: follow it
+  window.addEventListener('storage', (e) => {
+    if (e.key !== STORAGE_KEY) return
+    current = load()
+    applySettings(current)
+    listeners.forEach((l) => l())
+  })
 }
+applySettings(current)

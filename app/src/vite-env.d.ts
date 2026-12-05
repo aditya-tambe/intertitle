@@ -4,6 +4,8 @@
 interface ImportMetaEnv {
   /** Production TMDB Worker base, e.g. https://intertitle-api.example.workers.dev (dev: '/api' proxy). */
   readonly VITE_API_URL?: string
+  /** "1": load TMDB images straight from image.tmdb.org instead of through the proxy. */
+  readonly VITE_IMG_DIRECT?: string
   readonly VITE_SUPABASE_URL?: string
   readonly VITE_SUPABASE_ANON_KEY?: string
   /** '1' shows "Sign in with Apple". */

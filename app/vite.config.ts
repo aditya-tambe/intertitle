@@ -1,8 +1,8 @@
 import react from '@vitejs/plugin-react'
-import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vite'
 import { readFileSync } from 'node:fs'
+import { tmdbProxy } from './dev/tmdbProxy.ts'
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }
 
@@ -10,13 +10,14 @@ export default defineConfig({
   // App version for Settings → About (declared in src/vite-env.d.ts).
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   plugins: [
+    // /api/tmdb and /api/img on the dev server, resolved over DNS-over-HTTPS (works where ISPs block TMDB).
+    tmdbProxy(),
     react(),
-    tailwindcss(),
     // Makes the app installable + work offline. The service worker caches the
     // app shell; your data is already offline because it lives in IndexedDB.
     // ---- PWA (owned by F9; PLAN §5 F9) ---------------------------------------
     // 'prompt': a new service worker waits until the reader says so. The toast
-    // "A new edition is ready · Reload" lives in src/features/onboarding/UpdatePrompt.tsx
+    // "a new print just came in. · reload" lives in src/components/UpdatePrompt.tsx
     // (useRegisterSW), which also registers the worker (no injected script).
     // Icons: `npm run icons` (pwa-assets.config.ts) renders public/logo.svg to PNGs.
     VitePWA({
@@ -30,9 +31,10 @@ export default defineConfig({
         description: 'A film journal, printed for one.',
         lang: 'en',
         dir: 'ltr',
-        // Cyanotype light paper (spec §3.3); the page updates <meta name="theme-color"> per edition.
-        theme_color: '#F2ECDF',
-        background_color: '#F2ECDF',
+        // Matinee (palette 0): deep for the bar, paper for the splash. The page updates
+        // <meta name="theme-color"> per palette (look/palette.ts, index.html pre-paint).
+        theme_color: '#141F5C',
+        background_color: '#FBE38E',
         display: 'standalone',
         display_override: ['standalone', 'minimal-ui'],
         start_url: '/',
@@ -65,6 +67,8 @@ export default defineConfig({
       workbox: {
         // The app shell: every built asset, so a reload works with no network.
         globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,woff2}'],
+        // The design mockups ship in public/ for reference only; never precache them.
+        globIgnores: ['mockups/**'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         cleanupOutdatedCaches: true,
         // Deep links (/film/603, /diary…) open offline: navigations fall back to the shell.
@@ -96,6 +100,18 @@ export default defineConfig({
           // each to several MB of quota, which would push the journal in IndexedDB toward
           // eviction. Any no-CORS request for an image goes straight to the network. A CORS load
           // that hits a stale header-less HTTP-cache copy is healed by a cache:'reload' CORS fetch.
+          // TMDB images through our proxy: '/api/img/…' (same origin) or '<VITE_API_URL>/img/…'.
+          // Image paths never change, so CacheFirst.
+          {
+            urlPattern: ({ url, request, sameOrigin }) =>
+              request.method === 'GET' && (sameOrigin ? url.pathname.startsWith('/api/img/') : url.pathname.startsWith('/img/')),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'tmdb-img-proxy',
+              expiration: { maxEntries: 800, maxAgeSeconds: 60 * 60 * 24 * 30, purgeOnQuotaError: true },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
           {
             urlPattern: ({ url, request }) => url.hostname === 'image.tmdb.org' && request.mode === 'cors',
             handler: 'CacheFirst',
@@ -130,9 +146,13 @@ export default defineConfig({
   },
   server: {
     port: 5174,
-    // tokens.css is imported from ../design-system (single source of truth).
     fs: { allow: ['..'] },
-    // In development, /api/* goes to the local Worker (npm run dev in /worker).
-    proxy: { '/api': { target: 'http://localhost:8787', rewrite: (p) => p.replace(/^\/api/, '') } },
+    // /api/* is served by the tmdbProxy plugin above (dev/tmdbProxy.ts). To test against the
+    // local Worker instead (npm run dev in /worker), start with DEV_USE_WORKER=1. changeOrigin:
+    // the Worker then sees Host localhost:8787 even from another device on the network.
+    proxy:
+      process.env.DEV_USE_WORKER === '1'
+        ? { '/api': { target: 'http://localhost:8787', changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, '') } }
+        : undefined,
   },
 })

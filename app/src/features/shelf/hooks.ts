@@ -110,3 +110,46 @@ export function useWidth<T extends HTMLElement>(): [(el: T | null) => void, numb
   const ref = useCallback((el: T | null) => setNode(el), [])
   return [ref, size[0], size[1]]
 }
+
+/* ---------- v2 shelf view (meta `shelf.view`, local only) ---------- */
+
+/** Extra "show" filters on the watched tab (on top of type and decade). */
+export type ShelfShow = 'all' | 'liked' | 'rewatched' | 'top'
+export type WantSort = 'longest' | 'newest' | 'shortest' | 'az'
+export interface ShelfView {
+  sort: ShelfSort
+  type: ShelfType
+  show: ShelfShow
+  decade: number | 'all'
+  mode: 'posters' | 'spines'
+  wsort: WantSort
+  wtype: ShelfType
+  wdecade: number | 'all'
+}
+export const DEFAULT_VIEW: ShelfView = { sort: 'watched', type: 'all', show: 'all', decade: 'all', mode: 'posters', wsort: 'longest', wtype: 'all', wdecade: 'all' }
+const SHOWS: ShelfShow[] = ['all', 'liked', 'rewatched', 'top']
+const WSORTS: WantSort[] = ['longest', 'newest', 'shortest', 'az']
+const decadeOr = (v: unknown): number | 'all' => (typeof v === 'number' && Number.isInteger(v) && v > 1800 && v % 10 === 0 ? v : 'all')
+
+/** Validate a stored view (anything unknown falls back to the default). */
+export function parseView(raw: unknown): ShelfView {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  return {
+    sort: pick(r.sort, SHELF_SORTS, DEFAULT_VIEW.sort),
+    type: pick(r.type, SHELF_TYPES, DEFAULT_VIEW.type),
+    show: pick(r.show, SHOWS, DEFAULT_VIEW.show),
+    decade: decadeOr(r.decade),
+    mode: r.mode === 'spines' ? 'spines' : 'posters',
+    wsort: pick(r.wsort, WSORTS, DEFAULT_VIEW.wsort),
+    wtype: pick(r.wtype, SHELF_TYPES, DEFAULT_VIEW.wtype),
+    wdecade: decadeOr(r.wdecade),
+  }
+}
+
+/** The saved shelf view; `ready` is false until it has been read. */
+export function useShelfView(): { view: ShelfView; ready: boolean; setView: (patch: Partial<ShelfView>) => void } {
+  const raw = useMeta<unknown>('shelf.view', null)
+  const view = useMemo(() => parseView(raw), [raw])
+  const setView = useCallback((patch: Partial<ShelfView>) => void setMeta('shelf.view', { ...view, ...patch }), [view])
+  return { view, ready: raw !== undefined, setView }
+}
