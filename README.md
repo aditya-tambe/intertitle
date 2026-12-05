@@ -9,7 +9,7 @@ So this is opinionated on purpose:
 - **Logging is two taps.** Search, tap a star. It's saved before you've thought about it. Undo is right there for five seconds. Everything else (date, rewatch, tags, review) is optional and can wait.
 - **Local-first, for real.** Your archive lives in your browser's IndexedDB. It works on a plane, in a basement cinema or with sync switched off forever. A server is a convenience, never a requirement.
 - **Films and TV.** Shows, seasons and single episodes, with "Continue watching" picking up where you left off.
-- **It looks like a printed thing**, not an app template. Four "editions" (Cyanotype, Matinée, Magic Hour, Screening Room) in light and dark, each with its own paper, type and placeholder covers. You can change the accent (a guardrail keeps it readable), the type pairing, the corners, density and texture. The design spec in `design-system/` is the law the code follows.
+- **It looks like a printed thing**, not an app template. Five two-ink pairs (matinee, night bus, technicolor, last reel, drive-in), two volumes (calm, the default, and loud), and film pages that can print in their poster's own pair. The mockups in `app/public/mockups` (`e-app` loud, `f-calm` calm) are the law the code follows.
 - **Your data is yours.** Import your whole Letterboxd history, export back to Letterboxd CSV whenever you like, or download a full JSON backup.
 - **No social features. No ads. No tracking.** The only outside calls are TMDB (film data, via a tiny proxy you own), Google Fonts, and Supabase if you switch sync on.
 
@@ -127,8 +127,6 @@ npx wrangler deploy                    # note the URL: https://intertitle-api.<y
    - optional: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_AUTH_APPLE=1`
 5. **Save and Deploy.** You get `https://<project>.pages.dev`. Deep links such as `/film/603` work because Pages serves `index.html` for routes it doesn't know.
 
-The build reads `../design-system/tokens.css`, which is fine: Pages checks out the whole repo even with `app` as the root directory.
-
 **c. Let the app talk to the Worker**
 
 Edit `worker/wrangler.toml`:
@@ -148,41 +146,45 @@ Open the site on your phone and **Add to Home Screen**. It installs like an app 
 ## Project structure
 
 ```
-app/                       the PWA (React 19, TypeScript, Vite, Tailwind v4)
+app/                       the PWA (React 19, TypeScript, Vite)
   src/
     main.tsx               providers, router (one lazy chunk per screen), sync bootstrap
-    index.css              Tailwind + design tokens + component CSS
+    index.css              imports look/look.css, nothing else
+    look/                  the v2 look: mockup CSS, palette engine, Giant, PosterCard, Stars,
+                           toast, menus, motion (see app/src/look/README.md)
     db/                    Dexie (IndexedDB) schema and repos, the source of truth;
                            every synced write also adds an outbox row
-    lib/                   TMDB client, covers, colour, rating, dates, routes, text
-    ui/                    the design-system kit: Cover, Spine, Stars, Stamp, Sheet, Toast…
-    components/            app chrome: Header, TabBar/left rail, Layout, LogSheetHost
+    lib/                   TMDB client (through the proxy), dates, rating, routes, text, storage
+    components/            app chrome: Layout, TabBar, Rail, Topbar, shortcuts, update prompt
     features/
-      log/                 the Log sheet: search, then rate, then stamp; TV episode picker
-      shelf/               grid, library shelf, archive wall, list
-      detail/              film and show pages, seasons, the entry editor
-      diary/               month-grouped diary, filters, swipe actions
-      stats/               pure stats functions, the Year card, the PNG Programme
-      discover/            Today, Watchlist, the watchlist-after-log prompt
+      today/               Today: hero pick, tonight deck, this week, because you loved
+      search/              the search overlay: ranking, chips, recent searches
+      log/                 the log sheet overlay: pick, rate, TV units, edit mode
+      detail/              film and show pages, seasons and episodes
+      diary/               the diary calendar, swipe rows, filters
+      shelf/               watched and want, posters and spines
+      stats/               pure stats functions, the year card, the 9:16 share image
+      discover/            Today's data hooks and watchlist actions
       data/                Letterboxd import/export, JSON backup, erase
-      settings/            "Make it yours" (editions, accent guardrail, refinements)
+      settings/            make it yours (pairs, volume, motion), about
       sync/                Supabase auth + the push/pull sync engine
-      onboarding/          /welcome, the update prompt, the app icon
+      onboarding/          /welcome, the app icon
     screens/               thin route components
     settings/              the Settings type, applySettings, useSettings
-  public/                  icons, favicon
+  dev/tmdbProxy.ts         dev-server TMDB proxy (DNS-over-HTTPS, image cache)
+  public/                  icons, favicon, the design mockups (not precached)
   CONTRACTS.md             the shared API every feature builds on
-worker/                    Cloudflare Worker: the TMDB proxy (holds the key)
+worker/                    Cloudflare Worker: the TMDB + image proxy (holds the key)
 supabase/                  SQL migration + the setup guide
-design-system/             DESIGN-LANGUAGE.md (the spec), tokens.css, the prototype
-PLAN.md                    the build plan this was made from
+design-system/             DESIGN-LANGUAGE.md (the v1 spec) and the prototype
+PLAN.md, PLAN-v2.md        the build plans this was made from
 ```
 
 The rules the code keeps:
 
 - **Dexie is the truth.** Screens read through `useLiveQuery` (local data) or TanStack Query (TMDB). Writes go through `src/db/*` repos, which add the outbox row in the same transaction. Nothing is ever hard-deleted; rows get `deletedAt`.
 - **TMDB only through `src/lib/tmdb.ts`**, which only talks to the Worker.
-- **No hard-coded colours, fonts, radii or durations.** Everything is a token from `design-system/tokens.css`, which is why four editions × two modes × a custom accent all just work.
+- **Colours come from the palette engine.** Every surface uses `--paper --ink --pop --deep` (or a block's `--bg --fg`), which is why five pairs × calm and loud all just work.
 
 ---
 

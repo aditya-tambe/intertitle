@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en" data-theme="cyanotype" data-mode="light" data-type="bookish" data-corners="arch" data-density="comfortable" data-texture="on">
+<html lang="en" data-tone="calm" class="grain">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#F2ECDF" />
+    <meta name="theme-color" content="#141F5C" />
     <meta name="description" content="A film journal, printed for one." />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" sizes="any" />
@@ -11,16 +11,30 @@
     <title>Intertitle</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,200..800;1,6..72,200..800&family=Jost:ital,wght@0,100..900;1,100..900&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,100..900,0..100,0..1;1,9..144,100..900,0..100,0..1&family=Inter+Tight:wght@500;600;700;800&display=swap" />
     <script>
-      // Apply saved "Make it yours" settings before first paint (no theme flash).
-      // Mirrors applySettings() in src/settings/settings.ts.
+      // Paint the saved look before first paint (no flash): tone, palette inks, grain, motion, text size, theme-color.
+      // Mirrors applySettings() in src/settings/settings.ts; the hexes are a copy of src/look/palettes.ts (change both).
       try {
-        var s = JSON.parse(localStorage.getItem('intertitle-settings') || '{}'), r = document.documentElement;
-        var m = s.mode && s.mode !== 'system' ? s.mode : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-        r.dataset.mode = m;
-        ['theme', 'accent', 'type', 'corners', 'density', 'texture', 'rating', 'originals', 'display', 'textScale', 'posters'].forEach(function (k) { if (typeof s[k] === 'string') r.dataset[k] = s[k]; });
-        if (s.accent === 'custom') { var ua = JSON.parse(localStorage.getItem('intertitle-ua') || '{}'); for (var v in ua) r.style.setProperty(v, ua[v]); }
+        var r = document.documentElement, s = {};
+        try { s = JSON.parse(localStorage.getItem('intertitle-settings') || '{}') || {}; } catch (e) {}
+        var P = [
+          ['#FBE38E', '#2F4FC8', '#F0642F', '#141F5C', '#141F5C', '#F0642F'],
+          ['#E4EE78', '#241E58', '#FF6FA3', '#0B0926', '#0B0926', '#FF6FA3'],
+          ['#FBEBD3', '#BA1B2B', '#28A36C', '#45070F', '#45070F', '#28A36C'],
+          ['#ECE7DC', '#1D1C21', '#E3A52B', '#000000', '#000000', '#000000'],
+          ['#FFCBB0', '#0F5849', '#F7D046', '#03261E', '#03261E', '#03261E']
+        ];
+        var n = typeof s.palette === 'number' && P[s.palette] ? s.palette : 0, p = P[n];
+        ['--paper', '--ink', '--pop', '--deep', '--pop-on', '--pop-edge'].forEach(function (v, i) { r.style.setProperty(v, p[i]); });
+        r.dataset.tone = s.tone === 'loud' ? 'loud' : 'calm';
+        var g = typeof s.grain === 'boolean' ? s.grain : s.texture === 'off' ? false
+          : !((navigator.connection && navigator.connection.saveData) || matchMedia('(prefers-reduced-transparency: reduce)').matches);
+        r.classList.toggle('grain', g);
+        var m = s.motion === 'full' || s.motion === 'reduce' ? s.motion : 'system';
+        r.classList.toggle('rm', m === 'reduce' || (m === 'system' && matchMedia('(prefers-reduced-motion: reduce)').matches));
+        if (s.textScale === '115' || s.textScale === '130') r.dataset.textScale = s.textScale;
+        document.querySelector('meta[name="theme-color"]').setAttribute('content', p[3]);
       } catch (e) {}
     </script>
   </head>

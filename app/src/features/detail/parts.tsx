@@ -1,442 +1,427 @@
 /**
- * Building blocks of the detail pages (spec §12.7): backdrop, hero (title,
- * original title, caption, primary action), ledger, synopsis, top cast,
- * where to watch, your history and recommendations.
+ * Film / show page blocks (v2, mockup e-app/js/film.js): the hero printed in the film's pair, "you." (your
+ * verdict), about (synopsis + where to watch), cast, more like this. Markup and class names follow the mockup.
  */
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from 'react'
 import { Link } from 'react-router'
 import type { Entry, Media } from '../../db/db'
-import { toggleWatchlist, useOnWatchlist } from '../../db/watchlist'
-import { useLogSheet } from '../../components/logSheet'
-import { coverSpec } from '../../lib/covers'
-import { dayOf, formatFullDate, MONTHS, monthOf, today, weekdayShort, yearOf } from '../../lib/dates'
-import { region } from '../../lib/region'
-import { ratingLabel, ratingText } from '../../lib/rating'
+import { updateEntry } from '../../db/entries'
+import { removeFromWatchlist, restoreWatchlistItem, toggleWatchlist } from '../../db/watchlist'
+import { Topbar } from '../../components/Topbar'
+import { dayOf, monthOf, MONTHS, yearOf } from '../../lib/dates'
 import { paths } from '../../lib/routes'
-import { pad4, plural, unitLabel } from '../../lib/text'
-import { backdropUrl, logoUrl, useImageCors, useRecommendations, useWatchProviders } from '../../lib/tmdb'
-import { useOnline } from '../../lib/useOnline'
-import { useSettings } from '../../settings/settings'
-import { Button } from '../../ui/Button'
-import { FilmCard } from '../../ui/FilmCard'
-import { HScroller } from '../../ui/HScroller'
-import { Icon } from '../../ui/Icon'
-import { OriginalTitle, shouldShowOriginal } from '../../ui/OriginalTitle'
-import { Rating } from '../../ui/Rating'
-import { Stamp } from '../../ui/Stamp'
-import { useToast } from '../../ui/Toast'
-import { ChapterMark, Ledger, LedgerRow, LeaderRing, SectionHeader, Skeleton } from '../../ui/bits'
-import { averageFor, detailCaption, isShortTitle, latestEntry, pickMarkerWord, providerSections, ratedCount, reviewExcerpt, splitAround } from './logic'
-import { macronSafe } from '../../ui/Names'
-import { Heart } from '../../ui/Heart'
+import { pad4 } from '../../lib/text'
+import { posterUrl, imageUrl, useRecommendations, useWatchProviders, type WatchProviders } from '../../lib/tmdb'
+import { Icon } from '../../look/Icon'
+import { animOK, announce, boing, haptic } from '../../look/motion'
+import { useOverlay } from '../../look/overlay'
+import { PALETTES, type PaletteIndex } from '../../look/palettes'
+import { PosterCard } from '../../look/PosterCard'
+import { Stars } from '../../look/Stars'
+import { starText } from '../../look/starText'
+import { toast } from '../../look/toastStore'
+import { Badge, Giant, Img } from '../../look/type'
+import { useClamp, type CastCard } from './hooks'
+import { metaLine, providerSections, splitSynopsis, unitLabel, wrapTitle } from './logic'
 
-/* ---------- Backdrop ------------------------------------------------------------ */
+const rise = (i: number) => ({ ['--i' as string]: i })
 
-/** 16:10 TMDB still with grain and the poster treatment; a Still-archetype field when there is none. */
-export function Backdrop({ media }: { media: Media }) {
-  const [settings] = useSettings()
-  const [loaded, setLoaded] = useState(false)
-  const [failed, setFailed] = useState(false)
-  const img = useImageCors()
-  const src = settings.posters === 'show' && !failed ? backdropUrl(media.backdropPath, 'w1280') : null
-  const spec = { ...coverSpec(media, settings.theme), arch: 'still' as const }
+/* ---------------- carousel buttons (mockup ui.js carButtons) ---------------- */
+function CarButtons({ label, track }: { label: string; track: RefObject<HTMLDivElement | null> }) {
+  const go = (dir: number) => {
+    const tr = track.current
+    if (tr) tr.scrollBy({ left: dir * tr.clientWidth * 0.8, behavior: animOK() ? 'smooth' : 'auto' })
+  }
   return (
-    <div className="dt-backdrop" aria-hidden="true">
-      {(!src || !loaded) && <StillField spec={spec} />}
-      {src && (
-        <img
-          key={img.attempt}
-          src={src}
-          alt=""
-          decoding="async"
-          crossOrigin={img.crossOrigin}
-          className={loaded ? 'is-loaded' : ''}
-          onLoad={() => setLoaded(true)}
-          onError={() => img.retry(src, () => setFailed(true))}
-        />
-      )}
-      <div className="dt-grain" />
+    <div className="car-btns">
+      <button className="ibtn" type="button" aria-label={`Scroll ${label} back`} onClick={() => go(-1)}>
+        <Icon name="back" />
+      </button>
+      <button className="ibtn" type="button" aria-label={`Scroll ${label} forward`} onClick={() => go(1)}>
+        <Icon name="forward" />
+      </button>
     </div>
   )
 }
 
-function StillField({ spec }: { spec: ReturnType<typeof coverSpec> }) {
-  // A still with no title band: the page title sits right below it.
-  return (
-    <div className="cover still" style={{ ['--cl' as string]: `var(--color-cloth-${spec.cloth})`, ['--fl' as string]: `var(--color-foil-${spec.cloth})` }}>
-      <div className="cv-still" style={{ ['--hz' as string]: `${spec.hz}%`, ['--sx' as string]: `${spec.sx}%`, ['--cl2' as string]: `var(--color-cloth-${spec.ground})`, bottom: 0 }}>
-        {spec.sun && <i className="cv-sun" />}
-        <i className="cv-ground" />
-      </div>
-      <div className="cv-grain22" />
-      <div className="cv-vig" />
-    </div>
-  )
+/* ---------------- hero ---------------- */
+export interface HeroProps {
+  media: Media
+  mediaKey: string
+  last: Entry | undefined
+  onList: boolean
+  trailer: string | null
+  /** The pair shown now (the film's, else yours), for the ↻ sticker. */
+  shownPair: PaletteIndex
+  onCycle: (el: HTMLButtonElement) => void
+  morph: { src: string | null } | null
+  artRef: RefObject<HTMLDivElement | null>
 }
 
-/* ---------- Hero ------------------------------------------------------------------ */
+export function Hero({ media, mediaKey, last, onList, trailer, shownPair, onCycle, morph, artRef }: HeroProps) {
+  const big = posterUrl(media.posterPath, 'w780') ?? posterUrl(media.backdropPath, 'w780')
+  // arrived by a poster morph: start with the poster's own pixels, swap to the big print once it has decoded
+  const [src, setSrc] = useState<string | null>(morph?.src ?? null)
+  useEffect(() => {
+    if (!big || !src || src === big) return
+    let live = true
+    const i = new Image()
+    i.crossOrigin = 'anonymous'
+    i.src = big
+    i.decode().then(
+      () => live && setSrc(big),
+      () => undefined,
+    )
+    return () => {
+      live = false
+    }
+  }, [big, src])
+  const shown = src ?? big
+  const tv = media.type === 'tv'
+  const genres = (media.genres ?? []).slice(0, 2).map((g) => g.toLowerCase())
+  const rating = last?.rating ? last.rating / 2 : 0
+  const next = ((shownPair + 1) % PALETTES.length) as PaletteIndex
 
-function Tagline({ text }: { text: string }) {
-  const parts = splitAround(text, pickMarkerWord(text))
-  return (
-    <p className="type-title italic text-ink">
-      {parts ? (
-        <>
-          {parts[0]}
-          <span className="marker">{parts[1]}</span>
-          {parts[2]}
-        </>
-      ) : (
-        text
-      )}
-    </p>
-  )
-}
-
-/** Title, original-title line (the screen's accent), caption, chapter mark, primary + secondary actions. */
-export function DetailHero({ media, entries, extra }: { media: Media; entries: Entry[]; extra?: ReactNode }) {
-  const log = useLogSheet()
-  const toast = useToast()
-  const onList = useOnWatchlist(media.key)
-  const last = latestEntry(entries)
-  const short = isShortTitle(media.title)
-  const caption = detailCaption(media)
-  const avg = averageFor(entries)
-  const rated = ratedCount(entries)
-  const [settings] = useSettings()
-
-  const flip = async () => {
-    const now = await toggleWatchlist(media.key)
-    toast.show({
-      text: now ? 'Added to watchlist' : 'Removed from watchlist',
-      action: { label: 'Undo', onClick: () => void toggleWatchlist(media.key) },
+  const love = async (e: ReactMouseEvent<HTMLButtonElement>) => {
+    const btn = e.currentTarget
+    boing(btn)
+    if (!last) {
+      toast('log it first, then you can love it.')
+      return
+    }
+    const on = !last.liked
+    haptic(on ? [8, 30, 8] : 6)
+    await updateEntry(last.id, { liked: on })
+    announce(on ? `loved ${media.title}` : `unloved ${media.title}`)
+  }
+  const watch = async (e: ReactMouseEvent<HTMLButtonElement>) => {
+    boing(e.currentTarget)
+    haptic(8)
+    const on = await toggleWatchlist(mediaKey)
+    toast(on ? 'on your watchlist.' : 'off your watchlist.', {
+      undo: () => void (on ? removeFromWatchlist(mediaKey) : restoreWatchlistItem(mediaKey)),
+      action: on ? { label: 'see it →', href: paths.watchlist } : undefined,
     })
   }
 
   return (
-    <div className="dt-hero">
-      <div className="dt-title-wrap">
-        {short ? (
-          <h1 className="text-ink">
-            <span className="vh">{media.title}</span>
-            <span aria-hidden="true" className="dt-title is-display type-display">
-              {media.title}
-            </span>
-          </h1>
+    <section className="blk dark film-hero" aria-labelledby="ft">
+      <Topbar back palette={false} />
+      {shown ? (
+        <div className="fh-art" ref={artRef}>
+          <span className="fh-shadow" aria-hidden="true" />
+          <span className="shape fh-shape">
+            <Img
+              className={`duo film-hero-img ${morph?.src ? 'ok no-fade' : 'fade'}`}
+              src={shown}
+              alt={`Screen-printed poster for ${media.title}`}
+              style={morph ? { viewTransitionName: 'poster' } : undefined}
+            />
+          </span>
+        </div>
+      ) : null}
+      <span className="fh-badge-slot">
+        {last && rating ? (
+          <Badge text={`your no. ${pad4(last.accession)} ✶ rated ${starText(rating)} ✶ `} className="alt fh-badge" />
         ) : (
-          <h1 className="dt-title type-headline text-ink">{media.title}</h1>
+          <span className="sticker stk fh-unseen" aria-hidden="true">
+            {last ? 'unrated.' : 'unseen.'}
+          </span>
         )}
+      </span>
+      <div className="fh-type">
+        <Giant text={wrapTitle(media.title)} id="ft" fit={0.98} max={190} maxD={250} key={media.title} label={media.title} />
+        <p className="meta fh-meta rise" style={rise(1)}>
+          {metaLine(media)}
+        </p>
+        <p className="kick fh-kick rise" style={rise(2)}>
+          {tv ? 'a series' : 'a film'}
+          {genres.length ? ` · ${genres.join(' / ')}` : ''}
+        </p>
+        {last ? <p className="sr-only">{`Your number ${pad4(last.accession)}${rating ? `, rated ${rating} of 5` : ''}.`}</p> : null}
       </div>
-      <OriginalTitle media={media} accent className="mt-2" />
-      {caption && <p className="type-caption mt-1 text-muted">{typeof caption === 'string' ? macronSafe(caption) : caption}</p>}
-      <ChapterMark />
-
-      {last ? (
-        <>
-          <div className="dt-actions">
-            <Stamp accession={last.accession} date={last.watchedOn} animate={false} withYear />
-            <span className="inline-flex flex-col gap-1">
-              <Rating entry={last} size={20} />
-              {rated > 1 && avg != null && settings.rating !== 'like' && (
-                <span className="type-caption text-muted">
-                  Your average {settings.rating === 'ten' ? Math.round(avg) : ratingText(Math.round(avg))}
-                  <span className="vh"> ({ratingLabel(Math.round(avg), settings.rating)})</span>
-                </span>
-              )}
-            </span>
-          </div>
-          <div className="mt-3.5">
-            <Button variant="cta" onClick={() => log.open({ mediaKey: media.key })}>
-              Log again
-            </Button>
-          </div>
-        </>
-      ) : (
-        <div className="mt-[22px]">
-          <Button variant="cta" onClick={() => log.open({ mediaKey: media.key })}>
-            Log it
-          </Button>
-        </div>
-      )}
-
-      <div className="dt-secondary">
-        <Button variant="secondary" selected={onList} icon={<Icon name="watchlist" size={16} />} onClick={flip}>
-          {onList ? 'On watchlist' : 'Watchlist'}
-        </Button>
-        {extra}
+      <div className="fh-act rise" style={rise(2)}>
+        <button className="ibtn heart fh-love" type="button" aria-pressed={!!last?.liked} aria-label="Love" onClick={love}>
+          <Icon name="heart" />
+        </button>
+        <button className="ibtn" type="button" aria-pressed={onList} aria-label="Watchlist" onClick={watch}>
+          <Icon name="bookmark" />
+        </button>
+        {trailer ? (
+          <a className="ibtn" href={`https://www.youtube.com/watch?v=${encodeURIComponent(trailer)}`} target="_blank" rel="noopener noreferrer" aria-label="Watch the trailer on YouTube (new tab)">
+            <Icon name="play" />
+          </a>
+        ) : null}
       </div>
-    </div>
-  )
-}
-
-/** Tagline (the screen's one marker word) and the synopsis in body-serif. */
-export function Synopsis({ media }: { media: Media }) {
-  if (!media.tagline && !media.overview && media.detailed) return null
-  return (
-    <div className="pt-6 lg:pt-8">
-      {media.tagline && <Tagline text={media.tagline} />}
-      {media.overview ? (
-        <p className={`type-body-serif max-w-[62ch] text-ink-2 ${media.tagline ? 'mt-3' : ''}`}>{media.overview}</p>
-      ) : media.detailed ? null : (
-        <div className="grid max-w-[62ch] gap-2">
-          <Skeleton shape="text" count={3} />
-        </div>
-      )}
-    </div>
-  )
-}
-
-/* ---------- Ledger ---------------------------------------------------------------- */
-
-const dash = '—'
-const list = (xs?: string[], n = 3): ReactNode => (xs && xs.length ? macronSafe(xs.slice(0, n).join(', ')) : dash)
-
-export function DetailLedger({ media, entries }: { media: Media; entries: Entry[] }) {
-  const first = entries.length ? entries.reduce((a, b) => (a.accession < b.accession ? a : b)) : undefined
-  const tv = media.type === 'tv'
-  const [settings] = useSettings()
-  const rows: [string, ReactNode][] = tv
-    ? [
-        ['Created by', list(media.directors)],
-        ['First aired', media.releaseDate ? formatFullDate(media.releaseDate) : media.year ? String(media.year) : dash],
-        ['Seasons', media.numberOfSeasons ? String(media.numberOfSeasons) : dash],
-        ['Episodes', media.numberOfEpisodes ? String(media.numberOfEpisodes) : dash],
-        ['Runtime', media.runtime ? `${media.runtime} min / episode` : dash],
-        ['Genre', list(media.genres)],
-        ['Country', list(media.countries)],
-        ['Language', list(media.languages)],
-        ['Status', media.status || dash],
-      ]
-    : [
-        ['Director', list(media.directors)],
-        ['Year', media.year ? String(media.year) : dash],
-        ['Runtime', media.runtime ? `${media.runtime} min` : dash],
-        ['Genre', list(media.genres)],
-        ['Country', list(media.countries)],
-        ['Language', list(media.languages)],
-      ]
-  // Only when it says something: a row repeating the title (or a bare dash) is noise. "Show always"
-  // applies to the line under the title; the ledger still skips an identical one.
-  if (shouldShowOriginal(media, settings.originals === 'hide' ? 'hide' : 'different'))
-    rows.push(['Original title', <span key="original" lang={media.originalLanguage}>{media.originalTitle}</span>])
-  rows.push(['Accession', first ? `No. ${pad4(first.accession)}` : 'Not yet'])
-  return (
-    <Ledger label={tv ? 'About this show' : 'About this film'}>
-      {rows.map(([k, v]) => (
-        <LedgerRow key={k} label={k}>
-          {v}
-        </LedgerRow>
-      ))}
-    </Ledger>
-  )
-}
-
-/* ---------- Top cast (as end credits) --------------------------------------------- */
-
-export function TopCast({ media }: { media: Media }) {
-  if (!media.cast?.length) return null
-  return (
-    <section className="dt-sec" aria-labelledby="dt-cast">
-      <SectionHeader id="dt-cast" label="Top cast" />
-      <ul className="dt-credits">
-        {media.cast.slice(0, 8).map((c) => (
-          <li key={`${c.name}-${c.character}`}>
-            <span className="nm">{c.name}</span>
-            {c.character && <span className="ch type-caption text-muted">{c.character}</span>}
-          </li>
-        ))}
-      </ul>
+      <button
+        className="sticker stk reprint"
+        type="button"
+        data-cycle=""
+        aria-label={`reprint. now ${PALETTES[shownPair].name}, next ${PALETTES[next].name}`}
+        onClick={(e) => onCycle(e.currentTarget)}
+      >
+        reprint ↻ <b>{PALETTES[shownPair].name}</b>
+      </button>
     </section>
   )
 }
 
-/* ---------- Where to watch ---------------------------------------------------------- */
+/* ---------------- you. ---------------- */
+function watchedLine(e: Entry): string {
+  const yr = yearOf(e.watchedOn) !== new Date().getFullYear() ? ` ${yearOf(e.watchedOn)}` : ''
+  const unit = unitLabel(e)
+  return `watched ${dayOf(e.watchedOn)} ${MONTHS[monthOf(e.watchedOn)].slice(0, 3).toLowerCase()}${yr}${unit ? ` · ${unit}` : ''}${e.liked ? ' · loved' : ''}`
+}
 
-const regionName = (code: string) => {
+function Review({ entry }: { entry: Entry }) {
+  const [shown, setShown] = useState(!entry.spoilers)
+  const c = useClamp<HTMLQuoteElement>(entry.review)
+  const veiled = !shown
+  return (
+    <div className="you-r">
+      <blockquote ref={c.ref} className={`you-rev${c.open ? ' open' : ''}${veiled ? ' is-spoiler' : ''}`} id="you-rev" aria-hidden={veiled || undefined}>
+        “{entry.review}”
+      </blockquote>
+      {veiled ? (
+        <button className="more" type="button" onClick={() => setShown(true)}>
+          spoilers. show the review
+        </button>
+      ) : c.over || c.open ? (
+        <button className="more" type="button" aria-expanded={c.open} aria-controls="you-rev" onClick={c.toggle}>
+          {c.open ? 'less ↑' : 'more ↓'}
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
+export function You({ mediaKey, entries }: { mediaKey: string; entries: Entry[] }) {
+  const o = useOverlay()
+  const last = entries[0]
+  if (!last) {
+    return (
+      <section className="blk dark you unlogged" id="you" aria-labelledby="you-h">
+        <div className="you-l">
+          <Giant text="you." as="h2" fit={0.96} max={170} maxD={150} id="you-h" />
+        </div>
+        <div className="you-r you-none">
+          <Giant text="not yet." as="p" fit={0.7} max={120} maxD={140} />
+          <p className="cap">seen it? log it.</p>
+          <button className="btn popb" type="button" data-open-log={mediaKey}>
+            log it{' '}
+            <span className="plus" aria-hidden="true">
+              <Icon name="plus" />
+            </span>
+          </button>
+        </div>
+      </section>
+    )
+  }
+  const n = entries.length
+  return (
+    <section className="blk dark you logged" id="you" aria-labelledby="you-h">
+      <div className="you-l">
+        <Giant text="you." as="h2" fit={0.96} max={170} maxD={150} id="you-h" />
+        <p className="kick you-d">{watchedLine(last)}</p>
+        {last.rating ? (
+          <p className="you-s">
+            <Stars rating={last.rating / 2} size="40" />
+          </p>
+        ) : (
+          <p className="cap">no stars given.</p>
+        )}
+        <p className="you-row">
+          <Link
+            className="sticker stk"
+            to={paths.entry(last.id)}
+            onClick={(e) => {
+              e.preventDefault()
+              o.openLog({ entryId: last.id })
+            }}
+          >
+            edit
+          </Link>
+          {n > 1 ? (
+            <Link className="sticker stk" to={`${paths.diary}?uid=${encodeURIComponent(last.id)}`} aria-label={`${n} logs in your diary`}>
+              ×{n} logs
+            </Link>
+          ) : null}
+          <button className="btn popb sm" type="button" data-open-log={mediaKey}>
+            log again{' '}
+            <span className="plus" aria-hidden="true">
+              <Icon name="plus" />
+            </span>
+          </button>
+        </p>
+      </div>
+      {last.review ? <Review entry={last} key={last.id} /> : null}
+    </section>
+  )
+}
+
+/* ---------------- about: synopsis + where to watch ---------------- */
+function regionName(iso: string): string {
   try {
-    return new Intl.DisplayNames(undefined, { type: 'region' }).of(code) ?? code
+    return (new Intl.DisplayNames(['en'], { type: 'region' }).of(iso) ?? iso).toLowerCase()
   } catch {
-    return code
+    return iso.toLowerCase()
   }
 }
 
-function ProviderLogo({ name, logoPath, href }: { name: string; logoPath: string | null; href: string | null }) {
-  const [failed, setFailed] = useState(false)
-  const img = useImageCors()
-  const src = !failed ? logoUrl(logoPath, 'w92') : null
-  const inner = src ? (
-    <img key={img.attempt} src={src} alt="" loading="lazy" decoding="async" crossOrigin={img.crossOrigin} onError={() => img.retry(src, () => setFailed(true))} />
-  ) : (
-    <span className="fallback">{name.slice(0, 2)}</span>
-  )
-  return href ? (
-    <a className="dt-logo" href={href} target="_blank" rel="noopener noreferrer" title={name} aria-label={`${name} (opens JustWatch)`}>
-      {inner}
-    </a>
-  ) : (
-    <span className="dt-logo" role="img" aria-label={name} title={name}>
-      {inner}
-    </span>
+const hasAny = (pv: WatchProviders | undefined) => providerSections(pv).length > 0
+
+function ProviderGroups({ pv }: { pv: WatchProviders }) {
+  return (
+    <>
+      {providerSections(pv).map((s) => {
+        const shown = s.providers.slice(0, 6)
+        const more = s.providers.length - shown.length
+        return (
+          <div className="pv-g" key={s.kind}>
+            <p className="kick">{s.label.toLowerCase()}</p>
+            <ul className="pvc-row" role="list">
+              {shown.map((p) => (
+                <li className="pvc" key={p.id}>
+                  {p.name.toLowerCase()}.
+                </li>
+              ))}
+              {more > 0 ? <li className="pvc">+{more}</li> : null}
+            </ul>
+          </div>
+        )
+      })}
+    </>
   )
 }
 
-export function WhereToWatch({ media }: { media: Media }) {
-  const online = useOnline()
-  const reg = region()
-  const q = useWatchProviders(online ? media.type : undefined, media.tmdbId, reg)
-  const sections = providerSections(q.data)
-  const place = regionName(reg)
+function Providers({ media, region }: { media: Media; region: string }) {
+  const here = useWatchProviders(media.type, media.tmdbId, region)
+  const needUs = region !== 'US' && here.isSuccess && !hasAny(here.data)
+  const us = useWatchProviders(media.type, needUs ? media.tmdbId : undefined, 'US')
+  const name = regionName(region)
+  let body
+  if (here.isPending) body = <p className="body pv-none">checking {name}…</p>
+  else if (here.isError) body = <p className="body pv-none">couldn't reach the listings just now.</p>
+  else if (hasAny(here.data)) {
+    body = (
+      <>
+        <p className="kick pv-where">in {name}</p>
+        <ProviderGroups pv={here.data} />
+        {here.data.link ? <AllOptions href={here.data.link} /> : null}
+      </>
+    )
+  } else if (needUs && us.data && hasAny(us.data)) {
+    body = (
+      <>
+        <p className="kick pv-where">not streaming in {name}. here's the us.</p>
+        <ProviderGroups pv={us.data} />
+        {us.data.link ? <AllOptions href={us.data.link} /> : null}
+      </>
+    )
+  } else body = <p className="body pv-none">not streaming in {name}. yet.</p>
   return (
-    <section className="dt-sec" aria-labelledby="dt-watch">
-      <SectionHeader id="dt-watch" label="Where to watch" aside={`${reg} · ${place}`} />
-      {!online && !q.data ? (
-        <p className="type-body mt-3 text-ink-2">Where to watch needs a connection. Everything else here works offline.</p>
-      ) : q.isPending ? (
-        <div className="py-4">
-          <LeaderRing label="Loading where to watch" />
+    <>
+      <h2 className="disp h3">where to watch.</h2>
+      {body}
+    </>
+  )
+}
+
+function AllOptions({ href }: { href: string }) {
+  return (
+    <a className="btn ghost sm" href={href} target="_blank" rel="noopener noreferrer">
+      all options{' '}
+      <span className="arr" aria-hidden="true">
+        ↗
+      </span>
+    </a>
+  )
+}
+
+export function About({ media, region }: { media: Media; region: string }) {
+  const { quote, body } = splitSynopsis(media.overview, media.tagline)
+  const c = useClamp<HTMLParagraphElement>(body)
+  return (
+    <section className="blk light film-about" aria-label={`About ${media.title}`}>
+      <div className="fa-grid">
+        <div className="fa-syn">
+          {quote ? <p className="disp fa-quote">{quote}</p> : null}
+          {body ? (
+            <>
+              <p ref={c.ref} className={`body fa-body${c.open ? ' open' : ''}`} id="fa-body">
+                {body}
+              </p>
+              {c.over || c.open ? (
+                <button className="more" type="button" aria-expanded={c.open} aria-controls="fa-body" onClick={c.toggle}>
+                  {c.open ? 'less ↑' : 'more ↓'}
+                </button>
+              ) : null}
+            </>
+          ) : null}
+          {!quote && !body ? <p className="body">{media.detailed ? 'no synopsis on file. go in blind.' : 'loading the synopsis…'}</p> : null}
         </div>
-      ) : q.isError ? (
-        <p className="type-body mt-3 text-ink-2">Couldn't load providers right now.</p>
-      ) : sections.length === 0 ? (
-        <p className="type-body mt-3 text-ink-2">Not streaming, for rent or for sale in {place} right now.</p>
-      ) : (
-        <div className="dt-providers">
-          {sections.map((s) => (
-            <div key={s.kind} className="dt-prow">
-              <span className="type-label text-ink-2">{s.label}</span>
-              <ul className="dt-logos" aria-label={`${s.label} on`}>
-                {s.providers.map((p) => (
-                  <li key={p.id}>
-                    <ProviderLogo name={p.name} logoPath={p.logoPath} href={q.data?.link ?? null} />
-                  </li>
-                ))}
-              </ul>
+        <div className="fa-side">
+          <Providers media={media} region={region} />
+        </div>
+      </div>
+    </section>
+  )
+}
+
+/* ---------------- cast ---------------- */
+export function Cast({ cast }: { cast: CastCard[] }) {
+  const track = useRef<HTMLDivElement>(null)
+  if (!cast.length) return null
+  return (
+    <section className="blk dark film-cast car-host" aria-labelledby="fc-h">
+      <div className="sec-head">
+        <h2 className="disp" id="fc-h">
+          cast.
+        </h2>
+        <CarButtons label="cast" track={track} />
+      </div>
+      <div className="car">
+        <div className="car-track cast-row" role="list" ref={track}>
+          {cast.map((c) => {
+            const src = imageUrl(c.profilePath, 'w185')
+            return (
+              <div className="cast" role="listitem" key={`${c.id}-${c.name}`}>
+                <span className="shape circ cast-img">
+                  {src ? <Img className="duo fade" src={src} alt="" loading="lazy" /> : <span className="cast-i">{c.name[0]}</span>}
+                </span>
+                <b className="cast-n">{c.name}</b>
+                <span className="meta cast-c">{c.character}</span>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+/* ---------------- more like this ---------------- */
+export function MoreLike({ media }: { media: Media }) {
+  const recs = useRecommendations(media.type, media.tmdbId)
+  const track = useRef<HTMLDivElement>(null)
+  const list = (recs.data ?? []).filter((r) => r.posterPath).slice(0, 14)
+  if (!list.length) return null
+  return (
+    <section className="blk light film-more car-host" aria-labelledby="fm-h">
+      <div className="sec-head">
+        <h2 className="disp" id="fm-h">
+          more like this.
+        </h2>
+        <CarButtons label="more like this" track={track} />
+      </div>
+      <div className="car">
+        <div className="car-track" role="list" ref={track}>
+          {list.map((r) => (
+            <div role="listitem" key={r.key}>
+              <PosterCard mediaKey={r.key} title={r.title} year={r.year} posterPath={r.posterPath} sub={r.year ? String(r.year) : ''} />
             </div>
           ))}
         </div>
-      )}
-      <p className="type-caption mt-3 text-muted">
-        Availability from{' '}
-        {q.data?.link ? (
-          <a href={q.data.link} target="_blank" rel="noopener noreferrer" className="underline decoration-rule-strong underline-offset-4 hover:decoration-ink">
-            JustWatch
-          </a>
-        ) : (
-          'JustWatch'
-        )}
-        , via TMDB.
-      </p>
-    </section>
-  )
-}
-
-/* ---------- Your history ------------------------------------------------------------ */
-
-function HistoryRow({ entry }: { entry: Entry }) {
-  const [settings] = useSettings()
-  const unit = unitLabel(entry)
-  const isToday = entry.watchedOn === today()
-  const excerpt = entry.review ? reviewExcerpt(entry.review, 140) : ''
-  // The same filled heart as the Diary (§12.10); Rating draws it in like mode or without a rating.
-  const likeGlyph = entry.liked && settings.rating !== 'like' && entry.rating != null
-  const name = [
-    unit || null,
-    `watched ${isToday ? 'today, ' : ''}${formatFullDate(entry.watchedOn)}`,
-    settings.rating === 'like' ? '' : entry.rating != null ? `rated ${ratingLabel(entry.rating, settings.rating)}` : entry.liked ? '' : 'not rated',
-    entry.liked ? 'liked' : '',
-    entry.rewatch ? 'rewatch' : '',
-    entry.review ? (entry.spoilers ? 'has review with spoilers' : 'has review') : '',
-    `accession number ${entry.accession}`,
-    'edit',
-  ]
-    .filter(Boolean)
-    .join(', ')
-  return (
-    <li>
-      <Link to={paths.entry(entry.id)} className="hist-row" aria-label={name}>
-        <span className="dd" aria-hidden="true">
-          <span className="type-day text-ink">{dayOf(entry.watchedOn)}</span>
-          <span className="type-label mt-0.5 text-ink-2">{weekdayShort(entry.watchedOn)}</span>
-        </span>
-        <span className="tx" aria-hidden="true">
-          <span className="hist-date type-title text-ink">
-            {MONTHS[monthOf(entry.watchedOn)]} {yearOf(entry.watchedOn)}
-            {unit && <span className="type-label ml-2 text-ink-2">{unit}</span>}
-          </span>
-          {excerpt ? (
-            entry.spoilers ? (
-              <span className="type-caption text-muted">Review hidden · contains spoilers</span>
-            ) : (
-              <span className="excerpt type-body-serif clamp-2 text-ink-2">{excerpt}</span>
-            )
-          ) : entry.tags.length ? (
-            <span className="type-caption text-muted">{entry.tags.join(' · ')}</span>
-          ) : null}
-        </span>
-        <span className="rc" aria-hidden="true">
-          <Rating entry={entry} size={14} />
-          {(entry.rewatch || entry.review || likeGlyph) && (
-            <span className="gl">
-              {likeGlyph && <Heart size={14} />}
-              {entry.rewatch && <Icon name="rewatch" size={16} />}
-              {entry.review && <Icon name="review" size={16} />}
-            </span>
-          )}
-          <span className="type-caption text-muted">No. {pad4(entry.accession)}</span>
-        </span>
-      </Link>
-    </li>
-  )
-}
-
-/** Your entries for this title (newest first); each opens the entry editor. */
-export function YourHistory({ entries, limit }: { entries: Entry[]; limit?: number }) {
-  const [all, setAll] = useState(false)
-  if (!entries.length) return null
-  const shown = limit && !all ? entries.slice(0, limit) : entries
-  return (
-    <section className="dt-sec" aria-labelledby="dt-history">
-      <SectionHeader id="dt-history" label="Your history" aside={plural(entries.length, 'entry', 'entries')} />
-      <ul>
-        {shown.map((e) => (
-          <HistoryRow key={e.id} entry={e} />
-        ))}
-      </ul>
-      {shown.length < entries.length && (
-        <Button variant="quiet" className="mt-2" onClick={() => setAll(true)}>
-          Show all {entries.length}
-        </Button>
-      )}
-    </section>
-  )
-}
-
-/* ---------- Recommendations ---------------------------------------------------------- */
-
-export function Recommendations({ media }: { media: Media }) {
-  const online = useOnline()
-  const q = useRecommendations(online ? media.type : undefined, media.tmdbId)
-  const recs = (q.data ?? []).slice(0, 12)
-  if (!online || q.isError || (q.isSuccess && recs.length === 0)) return null
-  return (
-    <section className="dt-sec pb-4" aria-labelledby="dt-recs">
-      <SectionHeader id="dt-recs" label="If you liked this" />
-      <div className="mt-4">
-        {q.isPending ? (
-          <div className="flex gap-3">
-            {Array.from({ length: 4 }, (_, i) => (
-              <div key={i} className="w-[104px] flex-none">
-                <Skeleton shape="cover" />
-              </div>
-            ))}
-          </div>
-        ) : (
-          <HScroller label="Recommendations" className="dt-recs">
-            {recs.map((r) => (
-              <FilmCard key={r.key} media={r} width={110} />
-            ))}
-          </HScroller>
-        )}
       </div>
     </section>
   )

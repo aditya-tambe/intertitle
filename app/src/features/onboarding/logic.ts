@@ -1,7 +1,9 @@
 /**
  * Onboarding logic (spec §13, PLAN §5 F9), kept pure so it can be unit-tested.
  */
+import { cacheSummaries } from '../../db/media'
 import { MetaKeys, setMeta } from '../../db/meta'
+import type { MediaSummary } from '../../lib/tmdb'
 import type { Mode, Theme } from '../../lib/editions'
 import { paths } from '../../lib/routes'
 
@@ -71,4 +73,29 @@ export function edgeStep<T>(list: readonly T[], current: T, key: string): T | nu
     default:
       return null
   }
+}
+
+/* ---------- v2 onboarding ("three." step) ---------- */
+
+/**
+ * string[] of media keys: the three films picked in onboarding ("three films you'd defend"). They are loved
+ * seeds, not diary entries or watchlist rows: Today's "because you loved" can start from them before the diary
+ * has anything in it. The `onboarding.` prefix keeps them through an erase (db/backup.ts PREFERENCE_META).
+ */
+export const LOVED_SEEDS_KEY = 'onboarding.loved'
+export const MAX_SEEDS = 3
+
+/** Save the picks (newest list wins) and cache their summaries so they render offline. */
+export async function saveLovedSeeds(picks: MediaSummary[]): Promise<void> {
+  const list = picks.slice(0, MAX_SEEDS)
+  if (list.length) await cacheSummaries(list)
+  await setMeta(LOVED_SEEDS_KEY, list.map((p) => p.key))
+}
+
+/** Toggle `item` in `picks` (max three). Returns the new list, or null when it's full and `item` isn't in it. */
+export function togglePick<T extends { key: string }>(picks: readonly T[], item: T, max = MAX_SEEDS): T[] | null {
+  const at = picks.findIndex((p) => p.key === item.key)
+  if (at >= 0) return picks.filter((_, i) => i !== at)
+  if (picks.length >= max) return null
+  return [...picks, item]
 }

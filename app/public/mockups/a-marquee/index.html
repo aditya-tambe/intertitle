@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en" data-dir="marquee">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0a09">
+<title>Intertitle · Marquee</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://image.tmdb.org" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders:opsz,wght@10..72,600..900&family=Instrument+Serif:ital@0;1&family=Schibsted+Grotesk:wght@400..700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./styles.css?v=5">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15.5 15.5 20 20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-today" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 20.5h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="m10 8.5 5 2.5-5 2.5z" fill="currentColor"/></symbol>
+    <symbol id="i-diary" viewBox="0 0 24 24"><path d="M5 4.5h11.5A2.5 2.5 0 0 1 19 7v12.5H7.5A2.5 2.5 0 0 1 5 17z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M5 17a2.5 2.5 0 0 1 2.5-2.5H19M9 8.5h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z" fill="currentColor"/></symbol>
+    <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M4.5 11V9.5A3 3 0 0 1 7.5 6.5h11m-3-3 3 3-3 3M19.5 13v1.5a3 3 0 0 1-3 3h-11m3 3-3-3 3-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8v4.5l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2.8l2.75 5.95 6.5.72-4.85 4.4 1.35 6.4L12 17.05 6.25 20.27l1.35-6.4-4.85-4.4 6.5-.72z"/></symbol>
+  </defs>
+</svg>
+
+<div class="ambient" aria-hidden="true">
+  <div class="amb-img" id="ambA"></div>
+  <div class="amb-img" id="ambB"></div>
+  <div class="amb-wash"></div>
+  <div class="amb-grain"></div>
+</div>
+
+<div class="pull" id="pull" aria-hidden="true"><svg><use href="#i-search"/></svg><span>Pull to search</span></div>
+
+<aside class="rail" aria-label="Primary">
+  <a class="wordmark" href="#/today" aria-label="Intertitle, Today"><span>Inter</span><em>title</em></a>
+  <button class="rail-search tap" type="button" data-open-search>
+    <svg aria-hidden="true"><use href="#i-search"/></svg><span>Search</span><kbd id="kbdHint">Ctrl K</kbd>
+  </button>
+  <nav class="rail-nav">
+    <a href="#/today" data-tab="today" class="tap"><svg aria-hidden="true"><use href="#i-today"/></svg>Today</a>
+    <a href="#/search" data-tab="search" class="tap"><svg aria-hidden="true"><use href="#i-search"/></svg>Search</a>
+    <a href="#/diary" data-tab="diary" class="tap"><svg aria-hidden="true"><use href="#i-diary"/></svg>Diary</a>
+  </nav>
+  <div class="rail-foot">
+    <div class="tint-chip" aria-hidden="true"><i></i><span id="tintHex">#--</span></div>
+    <p class="rail-note">Colour follows whatever you're looking at.</p>
+  </div>
+</aside>
+
+<main id="view" tabindex="-1"></main>
+
+<nav class="dock" aria-label="Tabs">
+  <div class="tabs">
+    <span class="tab-blob" aria-hidden="true"></span>
+    <a href="#/today" data-tab="today" class="tap"><svg aria-hidden="true"><use href="#i-today"/></svg><span>Today</span></a>
+    <a href="#/search" data-tab="search" class="tap"><svg aria-hidden="true"><use href="#i-search"/></svg><span>Search</span></a>
+    <a href="#/diary" data-tab="diary" class="tap"><svg aria-hidden="true"><use href="#i-diary"/></svg><span>Diary</span></a>
+  </div>
+</nav>
+<button class="fab" id="fab" type="button" aria-label="Log a film">
+  <span class="fab-thumb" aria-hidden="true"><img alt="" id="fabThumb"></span>
+  <svg class="fab-plus" aria-hidden="true"><use href="#i-plus"/></svg>
+  <span class="fab-label" id="fabLabel">Log</span>
+</button>
+
+<div class="overlay" id="overlay" hidden role="dialog" aria-modal="true" aria-label="Search">
+  <div class="overlay-scrim" data-close-overlay></div>
+  <div class="overlay-panel" id="overlayPanel"></div>
+</div>
+
+<div class="sheet-wrap" id="sheet" hidden>
+  <div class="sheet-scrim" data-close-sheet></div>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="grabber" id="grabber" aria-hidden="true"><i></i></div>
+    <div class="sheet-film">
+      <img id="sheetPoster" alt="" width="72" height="108">
+      <div>
+        <p class="eyebrow">I watched…</p>
+        <h2 id="sheetTitle" class="sheet-title">—</h2>
+        <p class="sheet-meta" id="sheetMeta"></p>
+      </div>
+      <button class="icon-btn tap" type="button" data-close-sheet aria-label="Close"><svg><use href="#i-close"/></svg></button>
+    </div>
+    <div class="rate-block">
+      <div class="rate" id="rate" role="slider" tabindex="0" aria-label="Rating" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0" aria-valuetext="No rating"></div>
+      <p class="rate-word" id="rateWord" aria-hidden="true"><span>Drag across the stars</span></p>
+    </div>
+    <div class="sheet-row" role="group" aria-label="Options">
+      <div class="seg" role="radiogroup" aria-label="Date watched" id="dateSeg">
+        <button type="button" role="radio" aria-checked="true" data-day="0" class="tap">Today</button>
+        <button type="button" role="radio" aria-checked="false" data-day="1" class="tap">Yesterday</button>
+        <label class="seg-date tap"><span>Pick</span><input type="date" id="dateInput" aria-label="Pick a date"></label>
+      </div>
+      <button type="button" class="toggle tap" id="likeBtn" aria-pressed="false"><svg aria-hidden="true"><use href="#i-heart"/></svg><span>Like</span></button>
+      <button type="button" class="toggle tap" id="rewatchBtn" aria-pressed="false"><svg aria-hidden="true"><use href="#i-repeat"/></svg><span>Rewatch</span></button>
+    </div>
+    <label class="review"><span class="sr">Review</span><textarea id="reviewInput" rows="2" placeholder="A line or two, for future you…"></textarea></label>
+    <button type="button" class="save tap" id="saveBtn">Stamp it in the diary</button>
+    <div class="stub-stage" aria-hidden="true">
+      <div class="stub" id="stub">
+        <div class="stub-l"><b>ADMIT ONE</b><span id="stubNo">No. 0000</span></div>
+        <div class="stub-r"><strong id="stubTitle">—</strong><span id="stubLine">—</span></div>
+        <div class="stamp" id="stamp">LOGGED<small id="stampDate">30 NOV 26</small></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script type="module" src="./app.js?v=7"></script>
+</body>
+</html>

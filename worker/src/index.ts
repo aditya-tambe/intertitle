@@ -6,7 +6,9 @@
  *
  * The key lives only here (in .dev.vars locally, and as a Cloudflare secret
  * in production), so it never ships inside the app where anyone could copy it.
- * Poster images don't need a key: the app loads them straight from image.tmdb.org.
+ * Images go through here too (GET /img/<size>/<file> → image.tmdb.org), because several
+ * Indian ISPs block TMDB's domains outright. This Worker runs on Cloudflare's edge, so the
+ * block never applies: the browser only ever talks to this origin.
  */
 
 export interface Env {
@@ -33,6 +35,12 @@ export interface Env {
 const ALLOWED_PATHS = /^\/(search|movie|tv|person|trending|discover|genre|configuration|collection|watch|find)\b/
 
 const DAY = 60 * 60 * 24
+
+// TMDB serves the same API on two hostnames; if the first is unreachable or failing, try the other.
+const API_HOSTS = ['api.themoviedb.org', 'api.tmdb.org']
+// Poster/backdrop/profile/logo sizes TMDB publishes, plus original. Anything else is refused.
+const IMG_SIZES = /^(w45|w92|w154|w185|w300|w342|w500|w780|w1280|h632|original)$/
+const IMG_FILE = /^\/[A-Za-z0-9_-]+\.(jpe?g|png|webp|svg)$/
 
 /*
  * A best-effort rate limit: per Worker isolate, per client IP, counting only
@@ -72,8 +80,10 @@ export default {
     if (request.method !== 'GET') return json({ error: 'Only GET is allowed' }, 405, cors)
 
     if (url.pathname === '/health') {
-      return json({ ok: true, tmdbKeySet: Boolean(env.TMDB_TOKEN) }, 200, cors)
+      return json({ ok: true, tmdbKeySet: Boolean(env.TMDB_TOKEN), routes: ['/tmdb/*', '/img/<size>/<file>'] }, 200, cors)
     }
+
+    if (url.pathname.startsWith('/img/')) return image(url, ctx)
 
     if (!url.pathname.startsWith('/tmdb/')) return json({ error: 'Not found' }, 404, cors)
     // CORS only stops browsers; this stops scripts that call without an allowed Origin.
@@ -94,14 +104,7 @@ export default {
     const wait = overLimit(request.headers.get('CF-Connecting-IP') ?? 'local', limit)
     if (wait) return json({ error: 'Too many requests' }, 429, { ...cors, 'Retry-After': String(wait) })
 
-    const upstream = new URL(`https://api.themoviedb.org/3${tmdbPath}`)
-    url.searchParams.forEach((v, k) => upstream.searchParams.set(k, v))
-    const headers: Record<string, string> = { Accept: 'application/json' }
-    // The Read Access Token is a long JWT (starts "eyJ"); the short API key goes in the URL instead.
-    if (env.TMDB_TOKEN.startsWith('eyJ')) headers.Authorization = `Bearer ${env.TMDB_TOKEN}`
-    else upstream.searchParams.set('api_key', env.TMDB_TOKEN)
-
-    const res = await fetch(upstream, { headers })
+    const res = await upstreamApi(tmdbPath, url.searchParams, env.TMDB_TOKEN)
     const body = await res.text()
     const out = new Response(body, {
       status: res.status,
@@ -114,6 +117,62 @@ export default {
     if (res.ok) ctx.waitUntil(cache.put(cacheKey, out.clone()))
     return withHeaders(out, cors)
   },
+}
+
+/** GET the TMDB API, trying each hostname in turn on a network error or a 5xx. */
+async function upstreamApi(path: string, params: URLSearchParams, token: string): Promise<Response> {
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  // The Read Access Token is a long JWT (starts "eyJ"); the short API key goes in the URL instead.
+  if (token.startsWith('eyJ')) headers.Authorization = `Bearer ${token}`
+  let last: Response | null = null
+  for (const host of API_HOSTS) {
+    const upstream = new URL(`https://${host}/3${path}`)
+    params.forEach((v, k) => upstream.searchParams.set(k, v))
+    if (!token.startsWith('eyJ')) upstream.searchParams.set('api_key', token)
+    try {
+      const res = await fetch(upstream, { headers })
+      if (res.status < 500) return res
+      last = res
+    } catch {
+      // unreachable host: try the next one
+    }
+  }
+  return last ?? new Response(JSON.stringify({ error: 'TMDB is unreachable' }), { status: 502 })
+}
+
+/**
+ * GET /img/<size>/<file>: a poster, backdrop or profile picture from image.tmdb.org, cached at the
+ * edge for 30 days. Images need no key and carry no personal data, so there is no Origin check; any
+ * page may draw them on a canvas (the year card's share image does), hence Allow-Origin: *.
+ */
+async function image(url: URL, ctx: ExecutionContext): Promise<Response> {
+  const rest = url.pathname.slice('/img/'.length)
+  const slash = rest.indexOf('/')
+  const size = slash > 0 ? rest.slice(0, slash) : ''
+  const file = slash > 0 ? rest.slice(slash) : ''
+  const open = { 'Access-Control-Allow-Origin': '*' }
+  if (!IMG_SIZES.test(size) || !IMG_FILE.test(file)) return json({ error: 'Bad image path' }, 400, open)
+  const cache = caches.default
+  const cacheKey = new Request(`https://img.cache${url.pathname}`, { method: 'GET' })
+  const hit = await cache.match(cacheKey)
+  if (hit) return hit
+  let res: Response
+  try {
+    res = await fetch(`https://image.tmdb.org/t/p/${size}${file}`, { cf: { cacheEverything: true, cacheTtl: 30 * DAY } } as RequestInit)
+  } catch {
+    return json({ error: 'Image host unreachable' }, 502, open)
+  }
+  if (!res.ok) return new Response(null, { status: res.status, headers: open })
+  const out = new Response(res.body, {
+    status: 200,
+    headers: {
+      'Content-Type': res.headers.get('Content-Type') ?? 'image/jpeg',
+      'Cache-Control': `public, max-age=${365 * DAY}, immutable`,
+      ...open,
+    },
+  })
+  ctx.waitUntil(cache.put(cacheKey, out.clone()))
+  return out
 }
 
 /** Exact match, or a "scheme://*.domain" entry matching any subdomain of domain. */

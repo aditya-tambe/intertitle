@@ -3,8 +3,8 @@ import { getMeta, MetaKeys } from '../../db/meta'
 import { resetDb } from '../../test/db'
 import { THEMES } from '../../lib/editions'
 import { appIconSVG, FAVICON_SVG_OPTIONS, ICON_GEOMETRY, iconPaths, LOGO_SVG_OPTIONS } from './appIcon'
-import { archPath } from './DrawnArch'
-import { completeOnboarding, edgeStep, finishTarget, parseStep, previewMode, safeReturnPath } from './logic'
+import { completeOnboarding, edgeStep, finishTarget, LOVED_SEEDS_KEY, parseStep, previewMode, safeReturnPath, saveLovedSeeds, togglePick } from './logic'
+import { db } from '../../db/db'
 import logoSvg from '../../../public/logo.svg?raw'
 import faviconSvg from '../../../public/icon.svg?raw'
 
@@ -74,12 +74,6 @@ describe('edgeStep (radio-group keys)', () => {
   })
 })
 
-describe('drawn arch', () => {
-  it('is a portal: semicircle head of the full width, straight legs', () => {
-    expect(archPath(300, 500)).toBe('M0.5 500V150A149.5 149.5 0 0 1 299.5 150V500')
-  })
-})
-
 describe('app icon (spec §4.2)', () => {
   it('is a 2:3 portal, 40% wide, 60% tall, based at 82%, baseline overhanging 10%', () => {
     const G = ICON_GEOMETRY
@@ -104,5 +98,23 @@ describe('app icon (spec §4.2)', () => {
     expect(faviconSvg).toContain('prefers-color-scheme:dark')
     expect(faviconSvg).toContain('#1F1E1C')
     expect(faviconSvg).toContain('#C29243')
+  })
+})
+
+describe('three films (v2 onboarding)', () => {
+  beforeEach(resetDb)
+  const film = (id: number) => ({ key: `movie:${id}`, type: 'movie' as const, tmdbId: id, title: `Film ${id}`, originalTitle: `Film ${id}`, posterPath: `/p${id}.jpg` })
+  it('togglePick adds up to three and removes on a second tap', () => {
+    let picks = togglePick([], film(1))!
+    picks = togglePick(picks, film(2))!
+    picks = togglePick(picks, film(3))!
+    expect(picks.map((p) => p.tmdbId)).toEqual([1, 2, 3])
+    expect(togglePick(picks, film(4))).toBeNull()
+    expect(togglePick(picks, film(2))!.map((p) => p.tmdbId)).toEqual([1, 3])
+  })
+  it('saveLovedSeeds stores the keys and caches the films', async () => {
+    await saveLovedSeeds([film(603), film(129)])
+    expect(await getMeta(LOVED_SEEDS_KEY)).toEqual(['movie:603', 'movie:129'])
+    expect((await db.media.get('movie:603'))?.title).toBe('Film 603')
   })
 })

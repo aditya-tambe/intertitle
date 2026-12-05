@@ -1,0 +1,15 @@
+/* Intertitle · React-only extras on top of the mockup CSS. Keep this short: anything visual belongs in the
+   ported mockup files above; this is only what the React shell adds that the static mockup never needed. */
+
+/* React mounts into #root; the mockup's .app / .sx / .lg sit straight under <body>. */
+#root { display: contents; }
+
+/* Text size (settings.textScale). The mockup sizes type in px, so this scales the rem-based bits (kbd, a few
+   controls) and anything screens choose to set in rem. */
+html[data-text-scale="115"] { font-size: 115%; }
+html[data-text-scale="130"] { font-size: 130%; }
+
+/* Screen stubs (Phase B): the placeholder line under a page head until the screen is built. */
+.stub-note { margin-top: 18px; max-width: 34ch; }
+.stub-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+

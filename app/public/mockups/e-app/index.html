@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en" class="grain">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#141F5C">
+<title>Intertitle</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://image.tmdb.org" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,100..900,0..100,0..1;1,9..144,100..900,0..100,0..1&family=Inter+Tight:wght@500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./css/base.css">
+<link rel="stylesheet" href="./css/screens.css">
+<link rel="stylesheet" href="./css/motion.css">
+<link rel="stylesheet" href="./css/home.css">
+<link rel="stylesheet" href="./css/library.css">
+<link rel="stylesheet" href="./css/system.css">
+</head>
+<body>
+
+<!-- Screen-print filters. #duo is the live (tweened) pair; #duo-0…4 are fixed pairs for film pages that pick their own colours. -->
+<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
+  <defs id="filter-defs">
+    <filter id="duo" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feColorMatrix type="matrix" values=".30 .55 .15 0 0  .30 .55 .15 0 0  .30 .55 .15 0 0  0 0 0 1 0"/>
+      <feComponentTransfer>
+        <feFuncR type="linear" slope="1.45" intercept="-.2"/>
+        <feFuncG type="linear" slope="1.45" intercept="-.2"/>
+        <feFuncB type="linear" slope="1.45" intercept="-.2"/>
+      </feComponentTransfer>
+      <feComponentTransfer class="duo-map" data-pal="live">
+        <feFuncR type="discrete" tableValues="0 0 0 0 0"/>
+        <feFuncG type="discrete" tableValues="0 0 0 0 0"/>
+        <feFuncB type="discrete" tableValues="0 0 0 0 0"/>
+      </feComponentTransfer>
+    </filter>
+    <filter id="flat-paper" color-interpolation-filters="sRGB">
+      <feFlood class="flood" data-k="paper" flood-color="#FBE38E"/>
+      <feComposite in2="SourceAlpha" operator="in"/>
+    </filter>
+    <filter id="flat-ink" color-interpolation-filters="sRGB">
+      <feFlood class="flood" data-k="ink" flood-color="#2F4FC8"/>
+      <feComposite in2="SourceAlpha" operator="in"/>
+    </filter>
+  </defs>
+</svg>
+
+<a class="skip" href="#main">skip to content</a>
+
+<div class="app" id="app">
+  <!-- desktop rail -->
+  <nav class="rail grainy" id="rail" aria-label="Main">
+    <a class="rail-mark" href="#/today" aria-label="Intertitle, today">Intertitle</a>
+    <ul class="rail-nav" role="list">
+      <li><a href="#/today" data-tab="today" aria-label="today" aria-keyshortcuts="G T"><span class="rn">today.</span><kbd aria-hidden="true">G T</kbd></a></li>
+      <li><a href="#/diary" data-tab="diary" aria-label="diary" aria-keyshortcuts="G D"><span class="rn">diary.</span><kbd aria-hidden="true">G D</kbd></a></li>
+      <li><a href="#/shelf" data-tab="shelf" aria-label="shelf" aria-keyshortcuts="G S"><span class="rn">shelf.</span><kbd aria-hidden="true">G S</kbd></a></li>
+      <li><a href="#/stats" data-tab="stats" aria-label="year" aria-keyshortcuts="G Y"><span class="rn">year.</span><kbd aria-hidden="true">G Y</kbd></a></li>
+    </ul>
+    <button class="rail-search" type="button" data-open-search aria-label="search" aria-keyshortcuts="Control+K Meta+K">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.2" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.3 15.3 20 20" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
+      <span class="rs-l"><span class="long">search anything</span><span class="short">search</span></span><kbd class="mod-k" aria-hidden="true">⌘K</kbd>
+    </button>
+    <button class="btn primary wide rail-log" type="button" data-open-log="" aria-label="log a film or show" aria-keyshortcuts="L">log it <span class="plus" aria-hidden="true">+</span><kbd aria-hidden="true">L</kbd></button>
+    <div class="rail-foot">
+      <div class="rail-pals" role="group" aria-label="Colour pairing"></div>
+      <p class="rail-pals-note meta" hidden>film only · app stays matinee</p>
+      <a class="rail-you" href="#/settings" data-tab="settings">make it yours <span aria-hidden="true">→</span></a>
+    </div>
+  </nav>
+
+  <main class="main" id="main" tabindex="-1">
+    <div class="view" id="view"></div>
+  </main>
+
+  <!-- phone tab bar: today / diary / [log] / search / shelf -->
+  <nav class="tabbar grainy" id="tabbar" aria-label="Main">
+    <a class="tab" href="#/today" data-tab="today"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.6" fill="currentColor"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span>today</span></a>
+    <a class="tab" href="#/diary" data-tab="diary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3.5h11.5A2.5 2.5 0 0 1 19 6v14.5H7.5A2.5 2.5 0 0 1 5 18z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M5 18a2.5 2.5 0 0 1 2.5-2.5H19M9 8h6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span>diary</span></a>
+    <button class="logbtn grainy" type="button" data-open-log="" aria-label="Log a film or show">
+      <svg class="ring" viewBox="0 0 120 120" aria-hidden="true"><defs><path id="logring" d="M60 60 m-47 0 a47 47 0 1 1 94 0 a47 47 0 1 1 -94 0"/></defs><text><textPath href="#logring" textLength="290">log it ✶ log it ✶ log it ✶ log it ✶ </textPath></text></svg>
+      <span class="logplus" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg></span>
+    </button>
+    <button class="tab" type="button" data-open-search aria-expanded="false" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.4" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15.4 15.4 20.5 20.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span>search</span></button>
+    <a class="tab" href="#/shelf" data-tab="shelf"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="4" height="15.5" rx="1" fill="none" stroke="currentColor" stroke-width="2.1"/><rect x="10" y="4" width="4" height="15.5" rx="1" fill="currentColor"/><path d="m16.6 5.2 3.6-.9 3.2 14.4-3.6.9z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" transform="translate(-2.4 .4)"/></svg><span>shelf</span></a>
+  </nav>
+</div>
+<div class="pull" id="pull" aria-hidden="true"><span class="pull-in"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.2" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M15.3 15.3 20 20" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg><b>pull to search</b></span></div>
+
+<!-- search overlay -->
+<div class="sx" id="search" role="dialog" aria-modal="true" aria-label="Search" hidden>
+  <div class="sx-scrim" data-close-search></div>
+  <div class="sx-panel" id="sx-panel"></div>
+</div>
+
+<!-- log sheet -->
+<div class="lg" id="log" role="dialog" aria-modal="true" aria-label="Log" hidden>
+  <div class="lg-scrim" data-close-log></div>
+  <div class="lg-sheet" id="lg-sheet"></div>
+</div>
+
+<div class="pop-menu" id="popmenu" role="menu" hidden></div>
+<div class="toast" id="toast" inert><span class="toast-msg" aria-hidden="true"></span><span class="toast-acts"></span><i class="toast-bar" aria-hidden="true"></i></div>
+<p class="sr-only" id="live" aria-live="polite"></p>
+
+<script type="module" src="./js/app.js"></script>
+<a class="vswitch" id="vswitch" href="../f-calm/index.html" aria-label="Switch to the calm version">loud <b>⇄</b> calm</a>
+<style>.vswitch{position:fixed;z-index:9999;left:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 104px);display:inline-flex;gap:6px;align-items:center;padding:6px 12px;border-radius:999px;background:#111;color:#fff;font:700 12px/1 'Inter Tight',system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 10px rgba(0,0,0,.25);opacity:.9}.vswitch b{font-weight:800;opacity:.7}@media (min-width:1000px){.vswitch{left:auto;right:16px;bottom:16px}}</style>
+<script>(()=>{const a=document.getElementById('vswitch');const s=()=>{a.href='../f-calm/index.html'+location.hash};s();addEventListener('hashchange',s)})()</script>
+</body>
+</html>

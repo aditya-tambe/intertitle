@@ -1,0 +1,152 @@
+/** <PopMenuHost/>: renders #popmenu for openMenu() (look/menuStore.ts). Port of ui.js openMenu / closeMenu. */
+import { isValidElement, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import { Icon, type IconName } from './Icon'
+import { animOK, clamp, haptic } from './motion'
+import { closeMenu, isMenuAction, menuSnapshot, registerMenuClose, subscribeMenu } from './menuStore'
+
+export function PopMenuHost() {
+  const st = useSyncExternalStore(subscribeMenu, menuSnapshot, menuSnapshot)
+  const ref = useRef<HTMLDivElement>(null)
+  const anim = useRef<Animation | null>(null)
+
+  useEffect(() => {
+    const m = ref.current
+    if (!m) return
+    const finish = () => {
+      anim.current = null
+      delete m.dataset.closing
+      m.hidden = true
+    }
+    const close = (refocus: boolean, instant: boolean) => {
+      if (m.hidden) return false
+      if (m.dataset.closing && !instant) return true
+      if (anim.current) {
+        anim.current.cancel()
+        anim.current = null
+      }
+      if (!instant && animOK() && m.animate) {
+        m.dataset.closing = '1'
+        const a = m.animate([{ transform: 'none', opacity: 1 }, { transform: 'scale(.92)', opacity: 0 }], { duration: 120, easing: 'ease-in', fill: 'forwards' })
+        anim.current = a
+        const end = () => {
+          if (anim.current !== a) return
+          finish()
+          a.cancel()
+        }
+        a.finished.then(end, () => {})
+        setTimeout(end, 260) // hidden tabs never finish animations
+      } else finish()
+      const opener = menuSnapshot()?.opener as HTMLElement | null | undefined
+      if (refocus && opener && opener.focus && opener.isConnected) opener.focus({ preventScroll: true })
+      return true
+    }
+    registerMenuClose(close)
+    const onDown = (e: PointerEvent) => {
+      if (!(e.target instanceof Element) || !e.target.closest('#popmenu')) close(false, false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (m.hidden || m.dataset.closing) return
+      const bs = [...m.querySelectorAll<HTMLButtonElement>('button')]
+      if (!bs.length) return
+      const i = bs.indexOf(document.activeElement as HTMLButtonElement)
+      if (e.key === 'ArrowDown') {
+        e.preventDefault()
+        bs[(i + 1) % bs.length].focus()
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault()
+        bs[(i - 1 + bs.length) % bs.length].focus()
+      }
+      if (e.key === 'Tab') close(false, false)
+    }
+    document.addEventListener('pointerdown', onDown, true)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      registerMenuClose(null)
+      document.removeEventListener('pointerdown', onDown, true)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [])
+
+  // open: place it by the anchor, grow from the press point, focus the first item
+  useLayoutEffect(() => {
+    const m = ref.current
+    if (!m || !st) return
+    if (anim.current) {
+      anim.current.cancel()
+      anim.current = null
+    }
+    delete m.dataset.closing
+    m.hidden = true
+    void m.offsetWidth // restart the grow when re-opened mid-exit
+    m.style.transformOrigin = ''
+    m.hidden = false
+    // lib.js sectionMenu: headings make it taller; clamp after
+    const W = innerWidth
+    const H = innerHeight
+    const r = m.getBoundingClientRect()
+    const at = st.opts.at
+    let x: number, y: number, ax: number, ay: number
+    if (at instanceof Element) {
+      const a = at.getBoundingClientRect()
+      x = a.left + a.width / 2 - r.width / 2
+      y = a.bottom + 8
+      if (y + r.height > H - 12) y = a.top - r.height - 8
+      ax = a.left + a.width / 2
+      ay = y >= a.bottom ? a.bottom : a.top
+    } else {
+      const p = at || { x: W / 2, y: H / 2 }
+      x = p.x - r.width / 2
+      y = p.y + 12
+      if (y + r.height > H - 12) y = p.y - r.height - 12
+      ax = p.x
+      ay = p.y
+    }
+    x = clamp(x, 10, W - r.width - 10)
+    y = clamp(y, 10, H - r.height - 10)
+    m.style.left = `${x}px`
+    m.style.top = `${y}px`
+    m.style.transformOrigin = `${clamp(ax - x, 12, Math.max(12, r.width - 12)).toFixed(1)}px ${y >= ay ? 0 : r.height.toFixed(1)}px`
+    m.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true })
+    haptic(12)
+  }, [st])
+
+  let bi = 0
+  return (
+    <div className="pop-menu" id="popmenu" role="menu" ref={ref} hidden>
+      {st?.opts.title ? (
+        <div className="pm-h" aria-hidden="true">
+          {st.opts.title}
+        </div>
+      ) : null}
+      {st?.items.map((it, i) => {
+        if (!isMenuAction(it))
+          return (
+            <div className="pm-sec" aria-hidden="true" key={`s${i}`}>
+              {it.section}
+            </div>
+          )
+        const idx = bi++
+        const icon = it.icon == null ? null : typeof it.icon === 'string' ? <Icon name={it.icon as IconName} /> : isValidElement(it.icon) ? it.icon : null
+        return (
+          <button
+            type="button"
+            role="menuitem"
+            key={`${st.n}-${i}`}
+            style={{ ['--i' as string]: Math.min(idx, 8) }}
+            onClick={() => {
+              const m = ref.current
+              if (!m || m.dataset.closing) return
+              closeMenu(false)
+              it.run()
+            }}
+          >
+            {icon}
+            <span>{it.label}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+

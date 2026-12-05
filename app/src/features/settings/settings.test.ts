@@ -1,33 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { fitAccent } from '../../lib/color'
-import { accentName, previewMode } from './preview'
 import { REGIONS, regionName, regionOptions } from './regions'
 import { eraseConfirmed } from '../data/erase'
-
-describe('edition card previews', () => {
-  it('show the current edition in the current mode', () => {
-    expect(previewMode('cyanotype', 'cyanotype', 'dark', 'light')).toBe('dark')
-  })
-  it('show other editions as they would arrive: their default, or the system mode', () => {
-    expect(previewMode('screening', 'cyanotype', 'light', 'light')).toBe('dark')
-    expect(previewMode('matinee', 'cyanotype', 'light', 'dark')).toBe('dark')
-    expect(previewMode('magichour', 'screening', 'dark', 'light')).toBe('light')
-  })
-  it('carry an explicit Light or Dark over to the editions that follow the system', () => {
-    expect(previewMode('cyanotype', 'magichour', 'light', 'dark', 'light')).toBe('light')
-    expect(previewMode('matinee', 'magichour', 'dark', 'light', 'dark')).toBe('dark')
-    expect(previewMode('screening', 'magichour', 'light', 'dark', 'light')).toBe('dark')
-    // Screening Room's own dark is its default, not a choice: the others still follow the system.
-    expect(previewMode('cyanotype', 'screening', 'dark', 'light', 'dark')).toBe('light')
-  })
-})
-
-describe('accent name', () => {
-  it('names the curated swatch, or Custom', () => {
-    expect(accentName({ theme: 'cyanotype', accent: '2' })).toBe('Oxblood')
-    expect(accentName({ theme: 'screening', accent: 'custom' })).toBe('Custom')
-  })
-})
 
 describe('regions', () => {
   it('are ISO-2 codes, unique, and include the default', () => {

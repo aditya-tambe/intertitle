@@ -1,55 +1,89 @@
 /**
- * App entry: providers, the router (every route in PLAN §3.2), sync bootstrap.
- * Route `handle` flags (RouteHandle in lib/routes.ts): pushed = no phone tab bar.
- * The service worker is registered by vite-plugin-pwa; F9's UpdatePrompt
- * (mounted in Root) handles update toasts.
+ * App entry: providers, the router, sync bootstrap.
+ *
+ * Top-level routes are only the frame: /welcome (bare, no chrome), two v1 redirects, and everything else → the
+ * app shell (components/Layout.tsx), which matches the screens itself so search and the log sheet can sit over
+ * whatever screen they were opened from (see look/overlay.ts). Page moves are view transitions (look/nav.ts).
+ * The service worker is registered by vite-plugin-pwa; UpdatePrompt says when a new build is waiting.
  */
-import { StrictMode, type ComponentType } from 'react'
+import { StrictMode, useEffect, type ComponentType } from 'react'
 import { createRoot } from 'react-dom/client'
-import { createBrowserRouter, Outlet, RouterProvider, type RouteObject } from 'react-router'
+import { createBrowserRouter, Navigate, Outlet, RouterProvider, type RouteObject } from 'react-router'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import './index.css'
-import './settings/settings' // applies saved theme settings immediately
-import { ToastProvider } from './ui/Toast'
-import { ConfirmProvider } from './ui/Confirm'
-import { LogSheetHost } from './components/LogSheetHost'
+import './settings/settings' // applies saved settings immediately (tone, grain, motion, palette)
 import { Layout } from './components/Layout'
+import { UpdatePrompt } from './components/UpdatePrompt'
+import { useStorageNotice } from './components/storageNotice'
 import { startSync } from './features/sync'
 import { db } from './db/db'
 import { subscribeEntryLogged } from './db/entries'
-import { initStorage, requestPersistence, useStorageGuard } from './lib/storage'
-import { UpdatePrompt } from './features/onboarding/UpdatePrompt'
-import type { RouteHandle } from './lib/routes'
-import { Today } from './screens/Today'
-import { NotFound, RouteError } from './screens/NotFound'
+import { initStorage, requestPersistence } from './lib/storage'
+import { DuoFilters } from './look/DuoFilters'
+import { PopMenuHost } from './look/PopMenu'
+import { ToastHost } from './look/Toast'
+import { fitGiants } from './look/fit'
+import { syncPills } from './look/pills'
+import { installNavTransitions } from './look/nav'
+import { RouteError } from './screens/NotFound'
 
 // TanStack Query caches TMDB responses (server data). Our own data lives in Dexie.
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 1000 * 60 * 60, retry: 1, refetchOnWindowFocus: false } },
 })
 
-/** Providers that need the router (the Log sheet links to detail pages). */
+/** Giants are fitted to their box: refit when the box or the fonts change. */
+function useRefit() {
+  useEffect(() => {
+    let raf = 0
+    const refit = () => {
+      cancelAnimationFrame(raf)
+      raf = requestAnimationFrame(() => {
+        fitGiants(document)
+        syncPills()
+      })
+    }
+    let lastW = innerWidth
+    const onResize = () => {
+      // phones fire resize when the URL bar hides; only a width change moves type
+      if (innerWidth === lastW) return
+      lastW = innerWidth
+      refit()
+    }
+    const onVisible = () => {
+      if (!document.hidden) refit()
+    }
+    window.addEventListener('resize', onResize)
+    document.addEventListener('visibilitychange', onVisible)
+    document.fonts?.addEventListener?.('loadingdone', refit)
+    void document.fonts?.ready.then(refit)
+    return () => {
+      cancelAnimationFrame(raf)
+      window.removeEventListener('resize', onResize)
+      document.removeEventListener('visibilitychange', onVisible)
+      document.fonts?.removeEventListener?.('loadingdone', refit)
+    }
+  }, [])
+}
+
+/** Everything that lives once, above every route: filters, the menu, the toast, the live region. */
 // oxlint-disable-next-line react/only-export-components -- the entry module exports nothing
 function Root() {
-  useStorageGuard()
+  useStorageNotice()
+  useRefit()
   return (
-    <LogSheetHost>
+    <>
+      <DuoFilters />
       <Outlet />
+      <PopMenuHost />
+      <ToastHost />
+      <p className="sr-only" id="live" aria-live="polite" />
       <UpdatePrompt />
-    </LogSheetHost>
+    </>
   )
 }
 
-const pushed: RouteHandle = { pushed: true }
-const bare: RouteHandle = { bare: true }
-
-/**
- * Route modules load on demand (one chunk per screen), so the first paint only
- * pays for the chrome and Today. The service worker precaches every chunk, so
- * offline navigation still works. A route's `lazy` resolves before it renders,
- * so there is no loading flash between screens.
- */
-const screen = <T extends Record<string, unknown>>(load: () => Promise<T>, name: keyof T) => async () => ({ Component: (await load())[name] as ComponentType })
+const lazyScreen = <T extends Record<string, unknown>>(load: () => Promise<T>, name: keyof T) => async () => ({ Component: (await load())[name] as ComponentType })
 
 const routes: RouteObject[] = [
   {
@@ -57,33 +91,16 @@ const routes: RouteObject[] = [
     errorElement: <RouteError />,
     HydrateFallback: () => null,
     children: [
-      { path: 'welcome', lazy: screen(() => import('./screens/Welcome'), 'Welcome'), handle: bare },
-      {
-        element: <Layout />,
-        children: [
-          { index: true, element: <Today /> },
-          { path: 'shelf', lazy: screen(() => import('./screens/Shelf'), 'Shelf') },
-          { path: 'diary', lazy: screen(() => import('./screens/Diary'), 'Diary') },
-          { path: 'stats', lazy: screen(() => import('./screens/Stats'), 'Stats') },
-          { path: 'search', lazy: screen(() => import('./screens/Search'), 'Search') },
-          { path: 'watchlist', lazy: screen(() => import('./screens/Watchlist'), 'Watchlist') },
-          { path: 'film/:tmdbId', lazy: screen(() => import('./screens/FilmDetail'), 'FilmDetail'), handle: pushed },
-          { path: 'show/:tmdbId', lazy: screen(() => import('./screens/ShowDetail'), 'ShowDetail'), handle: pushed },
-          { path: 'entry/:id', lazy: screen(() => import('./screens/EntryEditor'), 'EntryEditor'), handle: pushed },
-          { path: 'year/:year', lazy: screen(() => import('./screens/YearCard'), 'YearCard'), handle: pushed },
-          { path: 'settings', lazy: screen(() => import('./screens/settings/Index'), 'SettingsIndex') },
-          { path: 'settings/appearance', lazy: screen(() => import('./screens/settings/Appearance'), 'Appearance') },
-          { path: 'settings/account', lazy: screen(() => import('./screens/settings/Account'), 'Account') },
-          { path: 'settings/data', lazy: screen(() => import('./screens/settings/Data'), 'DataSettings') },
-          { path: 'settings/about', lazy: screen(() => import('./screens/settings/About'), 'About') },
-          { path: '*', element: <NotFound />, handle: pushed },
-        ],
-      },
+      { path: 'welcome', lazy: lazyScreen(() => import('./screens/Welcome'), 'Welcome'), handle: { bare: true } },
+      { path: 'watchlist', element: <Navigate to="/shelf?want" replace /> },
+      { path: 'settings/appearance', element: <Navigate to="/settings" replace /> },
+      { path: '*', element: <Layout /> },
     ],
   },
 ]
 
 const router = createBrowserRouter(routes)
+installNavTransitions(router)
 
 startSync()
 // The journal lives only in IndexedDB until sync is set up: ask the browser not to evict it.
@@ -93,11 +110,7 @@ subscribeEntryLogged(() => void requestPersistence())
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <ToastProvider>
-        <ConfirmProvider>
-          <RouterProvider router={router} />
-        </ConfirmProvider>
-      </ToastProvider>
+      <RouterProvider router={router} />
     </QueryClientProvider>
   </StrictMode>,
 )

@@ -1,7 +1,8 @@
 /**
- * TMDB client. The app never talks to TMDB directly; it calls our Worker
- * (/api/tmdb/...), which adds the secret key. Poster images load straight
- * from TMDB's image CDN, which needs no key.
+ * TMDB client. The app never talks to TMDB directly; it calls our proxy
+ * (/api/tmdb/... and /api/img/...): the Worker in production, the Vite plugin
+ * in dev (dev/tmdbProxy.ts). The proxy adds the secret key and gets round
+ * ISP blocks on TMDB's domains.
  *
  * Every function returns NORMALISED types (camelCase, our own shapes), never
  * raw TMDB JSON. Films and shows come back as `Media` (the Dexie type), so
@@ -73,7 +74,13 @@ export type PosterSize = 'w92' | 'w154' | 'w185' | 'w342' | 'w500' | 'w780' | 'o
 export type BackdropSize = 'w300' | 'w780' | 'w1280' | 'original'
 export type LogoSize = 'w45' | 'w92' | 'w154' | 'w185' | 'original'
 
-const IMG = 'https://image.tmdb.org/t/p/'
+/*
+ * Images go through our proxy too (/api/img/<size>/<file> in dev, <VITE_API_URL>/img/… in
+ * production), because several Indian ISPs block TMDB's domains, image CDN included. The proxy
+ * sends Access-Control-Allow-Origin: *, so canvas drawing (the share card) keeps working.
+ * VITE_IMG_DIRECT=1 loads straight from image.tmdb.org instead.
+ */
+const IMG = import.meta.env.VITE_IMG_DIRECT === '1' ? 'https://image.tmdb.org/t/p/' : `${API}/img/`
 /** Any TMDB image path at a given size. */
 export const imageUrl = (path: string | null | undefined, size: string) => (path ? `${IMG}${size}${path}` : null)
 /** Poster URL at a given width. */

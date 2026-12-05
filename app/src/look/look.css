@@ -1,0 +1,12 @@
+/* Intertitle · the look. The mockup stylesheets (public/mockups/e-app/css, loud) ported nearly verbatim as plain
+   global CSS, in the mockup's load order, then calm.css (public/mockups/f-calm/css/calm.css) scoped under
+   html[data-tone="calm"]. Components emit the mockup's own markup and class names, so these rules just apply.
+   Edit the copies in ./css, never the mockups. */
+@import "./css/base.css";
+@import "./css/screens.css";
+@import "./css/motion.css";
+@import "./css/home.css";
+@import "./css/library.css";
+@import "./css/system.css";
+@import "./css/calm.css";
+@import "./css/app.css";

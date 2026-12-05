@@ -1,27 +1,46 @@
-/** Unknown routes and route errors (Foundation). */
-import { isRouteErrorResponse, useRouteError } from 'react-router'
-import { Header } from '../components/Header'
-import { EmptyState } from '../ui/EmptyState'
-import { paths } from '../lib/routes'
+/** Unknown routes (inside the shell) and route errors (outside it). */
+import { Link, isRouteErrorResponse, useRouteError } from 'react-router'
+import { Topbar } from '../components/Topbar'
+import { Giant } from '../look/type'
 
 export function NotFound() {
   return (
-    <>
-      <Header label="Lost" back />
-      <div className="px-gutter pt-12">
-        <EmptyState plate={3} title="Not in the archive." marker="archive" body="This page doesn't exist." action={{ label: 'Back to Today', to: paths.today }} />
-      </div>
-    </>
+    <div className="page">
+      <section className="blk light">
+        <Topbar back />
+        <Giant text="lost|reel." fit={0.96} max={260} />
+        <p className="cap rise" style={{ ['--i' as string]: 1 }}>
+          this page isn't in the archive. maybe it never was.
+        </p>
+        <div className="stub-row">
+          <Link className="btn primary" to="/">
+            back to today
+          </Link>
+        </div>
+      </section>
+    </div>
   )
 }
 
-/** errorElement for the router: a calm page instead of a white screen. */
+/** errorElement for the router: a printed page instead of a white screen. Renders without the app shell. */
 export function RouteError() {
   const err = useRouteError()
-  const msg = isRouteErrorResponse(err) ? `${err.status} ${err.statusText}` : err instanceof Error ? err.message : 'Something went wrong.'
+  const msg = isRouteErrorResponse(err) ? `${err.status} ${err.statusText}` : err instanceof Error ? err.message : 'something went wrong.'
   return (
-    <main className="mx-auto grid min-h-dvh max-w-[560px] content-center px-gutter">
-      <EmptyState plate={6} title="The projector jammed." marker="jammed" body={msg} action={{ label: 'Reload', onClick: () => location.reload() }} />
+    <main style={{ height: '100dvh', overflow: 'auto', display: 'grid', alignContent: 'center' }}>
+      <section className="blk dark" style={{ maxWidth: 640, margin: '0 auto', width: '100%' }}>
+        <h1 className="disp" style={{ fontSize: 'clamp(48px, 14vw, 120px)', lineHeight: 0.9, margin: 0 }}>
+          the projector jammed.
+        </h1>
+        <p className="cap" style={{ marginTop: 18 }}>
+          {msg}
+        </p>
+        <div className="stub-row">
+          <button className="btn popb" type="button" onClick={() => location.reload()}>
+            reload
+          </button>
+        </div>
+      </section>
     </main>
   )
 }

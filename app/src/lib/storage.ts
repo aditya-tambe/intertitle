@@ -7,12 +7,9 @@
  * every log (a no-op once granted).
  *
  * Quota errors (QuotaExceededError, possibly wrapped by Dexie) are reported
- * with a `storage-full` event: StorageGuard (mounted under the toast provider)
+ * with a `storage-full` event: components/storageNotice.ts (useStorageNotice)
  * frees the re-fetchable runtime caches and tells the person.
  */
-import { useEffect } from 'react'
-import { useToast } from '../ui/Toast'
-
 let asked: Promise<boolean> | null = null
 
 /** Ask for persistent storage once per session. Resolves true when it is (now) persistent. */
@@ -69,26 +66,4 @@ export async function initStorage(hasData: () => Promise<boolean>): Promise<void
   }
 }
 
-let lastNotice = 0
-/** Listens for quota errors (reported or unhandled) and shows one toast at most every 30s. */
-export function useStorageGuard(): void {
-  const toast = useToast()
-  useEffect(() => {
-    const onFull = () => {
-      void freeRuntimeCaches()
-      const t = Date.now()
-      if (t - lastNotice < 30_000) return
-      lastNotice = t
-      toast.show({ text: 'This device is out of storage. Cached posters were cleared; try again.', duration: 8000 })
-    }
-    const onRejection = (e: PromiseRejectionEvent) => {
-      if (isQuotaError(e.reason)) onFull()
-    }
-    window.addEventListener(FULL_EVENT, onFull)
-    window.addEventListener('unhandledrejection', onRejection)
-    return () => {
-      window.removeEventListener(FULL_EVENT, onFull)
-      window.removeEventListener('unhandledrejection', onRejection)
-    }
-  }, [toast])
-}
+/* The quota toast lives in components/storageNotice.ts (useStorageNotice, the v2 toast). */

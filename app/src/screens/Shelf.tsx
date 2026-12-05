@@ -1,173 +1,196 @@
 /**
- * Shelf (PLAN F2; spec §9, §12.3, §12.4, Plates V–VI): every film and show
- * you've logged, one item per title, as
- *   grid  — posters (FilmCard-style cards with rating + rewatch count)
- *   shelf — the library shelf inside the arch, or the archive wall of tape
- *           spines (Screening Room's default; switchable in the sort menu)
- *   list  — dense ledger rows with a "More" menu
- * The display is the `display` setting (also set from Settings → Appearance).
- * Filters: All / Films / Shows (only when both exist) and a decade strip with
- * counts. Sort (header menu): last watched, rating, title, release year.
- * Long-press / right-click anything to open the Log sheet; tap for detail.
+ * Shelf (mockup e-app/js/shelf.js): "watched." and "want." as in-place tabs under the giant, a fan of your three
+ * best-rated posters, and "your year →". Watched is posters or spines with one sort/filter sticker; want is the
+ * watchlist (tonight's pick first). ?want opens the want tab; switching tabs keeps the URL in step (replace).
+ * Long-press / right-click / ⋯ / '.' on a card opens the shelf's own menu (the bodies carry data-own-menu).
  */
-import { useMemo, useState, type ReactNode } from 'react'
-import '../features/shelf/shelf.css'
-import { Header } from '../components/Header'
-import { useLogSheet } from '../components/logSheet'
-import { ArchiveWall } from '../features/shelf/ArchiveWall'
-import { DecadeStrip } from '../features/shelf/DecadeStrip'
-import { useShelfData, useShelfPrefs } from '../features/shelf/hooks'
-import { LibraryShelf } from '../features/shelf/LibraryShelf'
-import { Menu, type MenuGroup } from '../features/shelf/Menu'
-import {
-  countNoun,
-  decadeCounts,
-  decadeName,
-  filterShelf,
-  resolveStyle,
-  SORT_LABELS,
-  SHELF_SORTS,
-  sortPhrase,
-  sortShelf,
-  type Decade,
-  type ShelfType,
-} from '../features/shelf/model'
-import { ShelfGrid } from '../features/shelf/ShelfGrid'
-import { ShelfList } from '../features/shelf/ShelfList'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Topbar } from '../components/Topbar'
+import { setMeta } from '../db/meta'
+import { useMediaMap } from '../db/media'
+import { useWatchlist } from '../db/watchlist'
 import { paths } from '../lib/routes'
-import type { Display } from '../lib/editions'
-import { useSettings } from '../settings/settings'
-import { Button } from '../ui/Button'
-import { EmptyState } from '../ui/EmptyState'
-import { Icon } from '../ui/Icon'
-import { Segmented } from '../ui/Segmented'
-import { Skeleton } from '../ui/Skeleton'
+import { plural } from '../features/stats/year'
+import { posterUrl } from '../lib/tmdb'
+import { Giant, HeroArt } from '../look/type'
+import { animOK, haptic } from '../look/motion'
+import { fitGiants } from '../look/fit'
+import { useTonight } from '../look/filmDay'
+import { useShelfData, useShelfView, type ShelfView } from '../features/shelf/hooks'
+import { placeShPill } from '../features/shelf/pill'
+import { Watched } from '../features/shelf/Watched'
+import { Want } from '../features/shelf/Want'
 
-const TYPE_OPTIONS: { value: ShelfType; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'movie', label: 'Films' },
-  { value: 'tv', label: 'Shows' },
-]
-
-const DISPLAY_OPTIONS: { value: Display; label: ReactNode; ariaLabel: string }[] = [
-  { value: 'grid', label: <Icon name="grid" size={20} />, ariaLabel: 'Grid' },
-  { value: 'shelf', label: <Icon name="shelf" size={20} />, ariaLabel: 'Shelf' },
-  { value: 'list', label: <Icon name="list" size={20} />, ariaLabel: 'List' },
+type Tab = 'watched' | 'want'
+const TABS: [Tab, string][] = [
+  ['watched', 'watched.'],
+  ['want', 'want.'],
 ]
 
 export function Shelf() {
-  const [settings, setSettings] = useSettings()
-  const log = useLogSheet()
-  const { items, watchlist } = useShelfData()
-  const prefs = useShelfPrefs()
-  const [decade, setDecade] = useState<Decade>('all')
+  const [params] = useSearchParams()
+  const navigate = useNavigate()
+  const urlTab: Tab = params.has('want') || params.get('tab') === 'want' ? 'want' : 'watched'
+  const [tab, setTab] = useState<Tab>(urlTab)
+  const [panel, setPanel] = useState<Tab>(urlTab)
+  const tabsRef = useRef<HTMLDivElement>(null)
+  const panels = useRef<Record<Tab, HTMLElement | null>>({ watched: null, want: null })
+  const dirRef = useRef(1)
 
-  const hasFilms = !!items?.some((i) => i.type === 'movie')
-  const hasShows = !!items?.some((i) => i.type === 'tv')
-  const both = hasFilms && hasShows
-  // the type filter only exists while both kinds are on the shelf
-  const type: ShelfType = both ? prefs.type : 'all'
-  const typed = useMemo(() => (items ? filterShelf(items, { type }) : []), [items, type])
-  const decades = useMemo(() => decadeCounts(typed), [typed])
-  const dec: Decade = decade !== 'all' && decades.some((d) => d.decade === decade) ? decade : 'all'
-  const visible = useMemo(() => sortShelf(filterShelf(typed, { decade: dec }), prefs.sort), [typed, dec, prefs.sort])
+  /* data */
+  const { items } = useShelfData()
+  const wl = useWatchlist()
+  const wlKeys = useMemo(() => (wl ?? []).map((w) => w.mediaKey), [wl])
+  const wlMedia = useMediaMap(wlKeys, { fetchMissing: true })
+  const tonight = useTonight()
+  const seen = useMemo(() => new Set((items ?? []).map((s) => s.key)), [items])
 
-  const display = settings.display
-  const style = resolveStyle(prefs.style, settings.theme)
-  const noun = countNoun(visible.length, type, visible)
-  const spokenNoun = countNoun(2, type, typed).replace(/^2 /, '')
-  const caption = `${noun} · ${sortPhrase(prefs.sort)}`
-  const resetKey = `${type}|${dec}|${prefs.sort}|${display}|${style}`
-  const loading = !items || !prefs.ready
-  const empty = !!items && items.length === 0
+  /* the saved view, mirrored locally so a tap lands at once */
+  const saved = useShelfView()
+  const [local, setLocal] = useState<ShelfView | null>(null)
+  const view = local ?? saved.view
+  const setView = useCallback(
+    (p: Partial<ShelfView>) => {
+      const v = { ...view, ...p }
+      setLocal(v)
+      void setMeta('shelf.view', v)
+    },
+    [view],
+  )
 
-  const groups: MenuGroup[] = [
-    { label: 'Sort by', items: SHELF_SORTS.map((s) => ({ id: s, label: SORT_LABELS[s], checked: prefs.sort === s, onSelect: () => prefs.setSort(s) })) },
-  ]
-  if (display === 'shelf')
-    groups.push({
-      label: 'Shelf style',
-      items: (['library', 'archive'] as const).map((s) => ({
-        id: s,
-        label: s === 'library' ? 'Library shelf' : 'Archive wall',
-        checked: style === s,
-        // choosing the edition's own default stores "auto", so a later edition change follows its default
-        onSelect: () => prefs.setStyle(resolveStyle('auto', settings.theme) === s ? 'auto' : s),
-      })),
-    })
+  /* tabs: pill slides now, panels swap after the old one slides out */
+  const go = useCallback(
+    (to: Tab, opts: { focus?: boolean; url?: boolean } = {}) => {
+      if (to === tab) return
+      dirRef.current = to === 'want' ? 1 : -1
+      setTab(to)
+      haptic(5)
+      if (opts.url !== false) navigate({ search: to === 'want' ? '?want' : '' }, { replace: true, preventScrollReset: true, viewTransition: false })
+      if (opts.focus) requestAnimationFrame(() => tabsRef.current?.querySelector<HTMLElement>(`[data-shtab="${to}"]`)?.focus())
+      const out = panels.current[panel]
+      if (!animOK() || !out?.animate) {
+        setPanel(to)
+        return
+      }
+      const d = dirRef.current
+      out.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateX(${-12 * d}px)` }], { duration: 160, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' })
+      setTimeout(() => {
+        out.getAnimations().forEach((a) => a.cancel())
+        setPanel(to)
+      }, 160)
+    },
+    [tab, panel, navigate],
+  )
+  useEffect(() => {
+    if (urlTab !== tab) go(urlTab, { url: false })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urlTab])
+  const firstPanel = useRef(true)
+  useLayoutEffect(() => {
+    if (firstPanel.current) {
+      firstPanel.current = false
+      return
+    }
+    const inn = panels.current[panel]
+    if (!inn) return
+    fitGiants(inn)
+    if (animOK() && inn.animate) inn.animate([{ opacity: 0, transform: `translateX(${12 * dirRef.current}px)` }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2,.7,.2,1)' })
+  }, [panel])
+  const first = useRef(true)
+  useLayoutEffect(() => {
+    placeShPill(tabsRef.current, !first.current)
+    first.current = false
+  }, [tab])
+  useEffect(() => {
+    const on = () => placeShPill(tabsRef.current)
+    addEventListener('resize', on)
+    document.fonts?.ready.then(on).catch(() => {})
+    return () => removeEventListener('resize', on)
+  }, [])
 
-  const label = loading || empty ? 'Shelf' : `Shelf / ${visible.length}`
+  /* hero */
+  const top3 = useMemo(() => {
+    const list = (items ?? []).filter((s) => s.rating != null && s.media.posterPath)
+    list.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || (a.lastWatched < b.lastWatched ? 1 : -1))
+    return list.slice(0, 3).map((s) => posterUrl(s.media.posterPath, 'w342'))
+  }, [items])
+  const hasArt = top3.length > 0
+  const watchedN = items?.length ?? 0
+  const wantN = wl?.length ?? 0
 
   return (
-    <>
-      <Header label={label} actions={!loading && !empty ? <Menu label="Sort and arrange" icon="sort" groups={groups} /> : undefined} />
-
-      {loading && (
-        <div className="px-gutter pt-4 lg:px-8" aria-busy="true">
-          <span className="vh">Loading your shelf</span>
-          <div className="cgrid">
-            <Skeleton shape="cover" count={9} />
-          </div>
+    <div className="page">
+      <section className={`blk light shelf-head${hasArt ? ' has-art' : ''}`}>
+        <Topbar />
+        <Link className="kick sh-year" to={paths.stats}>
+          your year <span aria-hidden="true">→</span>
+        </Link>
+        <Giant text="shelf." fit={hasArt ? 0.74 : 0.97} max={300} className={`over knock${hasArt ? ' has-art' : ''}`}>
+          {hasArt ? <HeroArt src={top3} shape="fan" bleed="right" w="52%" wD="34%" /> : null}
+        </Giant>
+        <div
+          className="sh-tabs rise"
+          style={{ ['--i' as string]: 1 }}
+          role="tablist"
+          aria-label="Shelf"
+          ref={tabsRef}
+          onKeyDown={(e) => {
+            if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return
+            e.preventDefault()
+            const to: Tab = e.key === 'Home' ? 'watched' : e.key === 'End' ? 'want' : tab === 'watched' ? 'want' : 'watched'
+            if (to !== tab) go(to, { focus: true })
+          }}
+        >
+          <span className="sh-pill" aria-hidden="true" />
+          {TABS.map(([id, word]) => (
+            <button
+              type="button"
+              role="tab"
+              id={`tab-${id}`}
+              data-shtab={id}
+              key={id}
+              aria-selected={tab === id}
+              aria-controls={`panel-${id}`}
+              tabIndex={tab === id ? 0 : -1}
+              onClick={() => go(id)}
+            >
+              {word}
+            </button>
+          ))}
         </div>
-      )}
-
-      {!loading && empty && (
-        <div className="px-gutter pt-10 lg:px-8">
-          <EmptyState
-            plate={1}
-            title="Every shelf starts with one film."
-            marker="film"
-            body="Log what you watch and it lands here: a cover, a spine, a line in the ledger."
-            action={{ label: 'Log a film', onClick: () => log.open() }}
-            secondary={{ label: 'Import from Letterboxd', to: paths.data }}
-          />
-        </div>
-      )}
-
-      {!loading && !empty && (
-        <>
-          <div className="grid gap-4 px-gutter pt-2 lg:px-8">
-            <div className="shelf-controls">
-              {both ? (
-                <Segmented label="Show" value={type} options={TYPE_OPTIONS} onChange={prefs.setType} />
-              ) : (
-                <p className="type-label text-ink-2">{hasShows ? 'Shows' : 'Films'}</p>
-              )}
-              <Segmented label="Display" className="seg-icons" value={display} options={DISPLAY_OPTIONS} onChange={(d) => setSettings({ display: d })} />
-            </div>
-            {decades.length > 1 && (
-              <DecadeStrip value={dec} decades={decades} total={typed.length} noun={spokenNoun} onChange={setDecade} centered={display === 'shelf' && style === 'archive'} />
-            )}
-          </div>
-
-          {visible.length === 0 ? (
-            <div className="grid justify-items-start gap-2 px-gutter pt-8 lg:px-8">
-              <p className="type-body-serif text-ink-2">Nothing from the {dec === 'all' ? 'archive' : decadeName(dec)} here yet.</p>
-              <Button variant="quiet" onClick={() => setDecade('all')}>
-                Show every decade
-              </Button>
-            </div>
-          ) : display === 'shelf' && style === 'archive' ? (
-            <div className="pt-2">
-              <p className="vh">{caption}</p>
-              <ArchiveWall items={visible} />
-            </div>
-          ) : display === 'shelf' ? (
-            <div className="px-gutter pt-6 lg:px-8">
-              <LibraryShelf items={visible} caption={caption} resetKey={resetKey} />
-            </div>
-          ) : (
-            <div className="px-gutter pt-5 lg:px-8">
-              <p className="type-caption mb-4 text-ink-2">{caption}</p>
-              {display === 'grid' ? (
-                <ShelfGrid items={visible} watchlist={watchlist} resetKey={resetKey} />
-              ) : (
-                <ShelfList items={visible} watchlist={watchlist} resetKey={resetKey} />
-              )}
-            </div>
-          )}
-        </>
-      )}
-    </>
+        {items && wl ? (
+          <p className="cap rise sh-cap" style={{ ['--i' as string]: 2 }}>
+            {plural(watchedN, 'title')} watched, one copy each. {plural(wantN, 'title')} waiting.
+          </p>
+        ) : null}
+      </section>
+      <div data-own-menu="" style={{ display: 'contents' }}>
+        <section
+          className="blk dark shelf-body"
+          role="tabpanel"
+          id="panel-watched"
+          aria-labelledby="tab-watched"
+          hidden={panel !== 'watched'}
+          ref={(el) => {
+            panels.current.watched = el
+          }}
+        >
+          {items && saved.ready ? <Watched items={items} view={view} setView={setView} /> : null}
+        </section>
+        <section
+          className="blk dark shelf-body want"
+          role="tabpanel"
+          id="panel-want"
+          aria-labelledby="tab-want"
+          hidden={panel !== 'want'}
+          ref={(el) => {
+            panels.current.want = el
+          }}
+        >
+          {wl && saved.ready ? <Want list={wl} media={wlMedia} seen={seen} tonight={tonight?.key ?? null} view={view} setView={setView} /> : null}
+        </section>
+      </div>
+    </div>
   )
 }

@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121110">
+<title>Intertitle · Onboarding</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://image.tmdb.org">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT,WONK@9..144,100..900,0..100,0..1&family=Inter+Tight:wght@500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./css/onboarding.css">
+</head>
+<body>
+
+<!-- Screen-print filters. Colours are rewritten live by JS when the palette changes. -->
+<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
+  <defs>
+    <filter id="duo" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feColorMatrix type="matrix" result="g" values=".30 .55 .15 0 0  .30 .55 .15 0 0  .30 .55 .15 0 0  0 0 0 1 0"/>
+      <feTurbulence type="fractalNoise" baseFrequency=".95" numOctaves="1" seed="7" result="n"/>
+      <feComposite in="g" in2="n" operator="arithmetic" k1="0" k2="1" k3=".1" k4="-.05" result="gn"/>
+      <feComponentTransfer in="gn" result="c">
+        <feFuncR type="linear" slope="1.45" intercept="-.2"/>
+        <feFuncG type="linear" slope="1.45" intercept="-.2"/>
+        <feFuncB type="linear" slope="1.45" intercept="-.2"/>
+      </feComponentTransfer>
+      <feComponentTransfer in="c" id="duo-map">
+        <feFuncR type="discrete" tableValues="0 0 0 0 0"/>
+        <feFuncG type="discrete" tableValues="0 0 0 0 0"/>
+        <feFuncB type="discrete" tableValues="0 0 0 0 0"/>
+      </feComponentTransfer>
+    </filter>
+    <filter id="flat-paper" color-interpolation-filters="sRGB">
+      <feFlood class="flood" data-k="paper" flood-color="#FBE38E"/>
+      <feComposite in2="SourceAlpha" operator="in"/>
+    </filter>
+    <filter id="flat-ink" color-interpolation-filters="sRGB">
+      <feFlood class="flood" data-k="ink" flood-color="#2F4FC8"/>
+      <feComposite in2="SourceAlpha" operator="in"/>
+    </filter>
+  </defs>
+</svg>
+
+<p class="desk-hint" aria-hidden="true"><b>Intertitle</b> · onboarding prototype <span>drag, fling, or use ← →</span></p>
+
+<main class="stage" id="stage" aria-roledescription="carousel" aria-label="Set up Intertitle">
+  <div class="track" id="track">
+
+    <!-- 1 · HELLO -->
+    <section class="card light c1" aria-roledescription="step" aria-label="Step 1 of 5: hello">
+      <header class="bar">
+        <span class="wordmark">Intertitle</span>
+        <ol class="ticks" aria-hidden="true"></ol>
+        <button class="menu-btn" type="button" aria-label="Menu" aria-haspopup="menu" aria-expanded="false"><span></span><span></span></button>
+      </header>
+      <h1 class="giant" data-text="wait." data-fit=".98" tabindex="-1"></h1>
+      <div class="art art-arch">
+        <div class="art-in">
+          <div class="arch-shadow"></div>
+          <div class="arch"><img class="duo fade" data-movie="843" data-kind="backdrop" alt="Screen-printed still from In the Mood for Love"></div>
+        </div>
+      </div>
+      <div class="badge" aria-hidden="true">
+        <svg viewBox="0 0 120 120">
+          <defs><path id="ring" d="M60 60 m-44 0 a44 44 0 1 1 88 0 a44 44 0 1 1 -88 0"/></defs>
+          <circle cx="60" cy="60" r="58" class="badge-bg"/>
+          <text class="badge-txt"><textPath href="#ring" textLength="272">a diary for films &amp; tv ✶ a diary for films &amp; tv ✶</textPath></text>
+          <path class="badge-star" d="M60 44 l4.2 11.4 12 .6-9.4 7.6 3.2 11.6L60 68.6 50 75.2l3.2-11.6-9.4-7.6 12-.6z"/>
+        </svg>
+      </div>
+      <p class="caption">you've been watching films and not writing them&nbsp;down?<br><br>like, none of them? not even the good ones?</p>
+      <nav class="nav" aria-label="Step navigation">
+        <span class="nav-note">takes about a minute</span>
+        <button class="btn primary" type="button" data-next>let's go <span class="arr" aria-hidden="true">→</span></button>
+      </nav>
+      <div class="dim" aria-hidden="true"></div>
+    </section>
+
+    <!-- 2 · COLOURS -->
+    <section class="card dark c2" aria-roledescription="step" aria-label="Step 2 of 5: pick your colours">
+      <header class="bar">
+        <span class="wordmark">Intertitle</span>
+        <ol class="ticks" aria-hidden="true"></ol>
+        <button class="menu-btn" type="button" aria-label="Menu" aria-haspopup="menu" aria-expanded="false"><span></span><span></span></button>
+      </header>
+      <h2 class="giant" data-text="mood?" data-fit=".86" tabindex="-1"></h2>
+      <div class="art art-circle">
+        <div class="art-in">
+          <div class="circle-ring"></div>
+          <div class="circle"><img class="duo fade" data-movie="129" data-kind="backdrop" alt="Screen-printed still from Spirited Away"></div>
+        </div>
+      </div>
+      <p class="caption">every film has a look.<br>your diary should too.<br><br>pick a pairing — swap it whenever.</p>
+      <div class="swatches" role="group" aria-label="Colour pairings" id="swatches"></div>
+      <nav class="nav" aria-label="Step navigation">
+        <button class="btn ghost" type="button" data-prev><span class="arr back" aria-hidden="true">←</span> back</button>
+        <button class="btn primary" type="button" data-next>this one <span class="arr" aria-hidden="true">→</span></button>
+      </nav>
+      <div class="dim" aria-hidden="true"></div>
+    </section>
+
+    <!-- 3 · THREE FILMS -->
+    <section class="card light c3" aria-roledescription="step" aria-label="Step 3 of 5: three films you love">
+      <header class="bar">
+        <span class="wordmark">Intertitle</span>
+        <ol class="ticks" aria-hidden="true"></ol>
+        <button class="menu-btn" type="button" aria-label="Menu" aria-haspopup="menu" aria-expanded="false"><span></span><span></span></button>
+      </header>
+      <h2 class="giant" data-text="three." data-fit=".94" tabindex="-1"></h2>
+      <p class="caption">three films you'd defend in a car park at 2am. no pressure.</p>
+      <div class="slots" aria-hidden="true">
+        <div class="slot" style="--sr:-7deg"></div><div class="slot" style="--sr:3deg"></div><div class="slot" style="--sr:9deg"></div>
+      </div>
+      <div class="search">
+        <label class="sr-only" for="q">Search films</label>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.2" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.3 15.3 20 20" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
+        <input id="q" type="search" placeholder="search any film…" autocomplete="off" spellcheck="false">
+        <button class="clear" type="button" aria-label="Clear search" hidden>×</button>
+      </div>
+      <p class="sr-only" id="search-status" aria-live="polite"></p>
+      <div class="grid-wrap" id="grid-wrap">
+        <div class="grid" id="grid" role="group" aria-label="Films to pick from"></div>
+      </div>
+      <nav class="nav" aria-label="Step navigation">
+        <button class="btn ghost" type="button" data-prev><span class="arr back" aria-hidden="true">←</span> back</button>
+        <span class="counter" id="counter" aria-live="polite"><b>0</b> of 3</span>
+        <button class="btn primary" type="button" data-next><span class="lbl">skip</span> <span class="arr" aria-hidden="true">→</span></button>
+      </nav>
+      <div class="dim" aria-hidden="true"></div>
+    </section>
+
+    <!-- 4 · HISTORY -->
+    <section class="card dark c4" aria-roledescription="step" aria-label="Step 4 of 5: bring your history">
+      <header class="bar">
+        <span class="wordmark">Intertitle</span>
+        <ol class="ticks" aria-hidden="true"></ol>
+        <button class="menu-btn" type="button" aria-label="Menu" aria-haspopup="menu" aria-expanded="false"><span></span><span></span></button>
+      </header>
+      <h2 class="giant" data-text="any|exes?" data-fit=".8" tabindex="-1"></h2>
+      <div class="art art-strip">
+        <div class="art-in">
+          <div class="strip" id="strip">
+            <div class="frame"><img class="duo fade" alt="Screen-printed still from 12 Angry Men, frame 1"></div>
+            <div class="frame"><img class="duo fade" alt="Screen-printed still from 12 Angry Men, frame 2"></div>
+            <div class="frame"><img class="duo fade" alt="Screen-printed still from 12 Angry Men, frame 3"></div>
+          </div>
+        </div>
+      </div>
+      <p class="caption">other film diaries, we mean.<br><br>bring your letterboxd history — every rating, rewatch and half-star. we don't judge.</p>
+      <div class="import" id="import">
+        <div class="import-choice">
+          <button class="btn primary wide" type="button" id="btn-import">import from letterboxd <span class="arr" aria-hidden="true">↑</span></button>
+          <button class="btn ghost wide" type="button" id="btn-fresh">start fresh</button>
+        </div>
+        <div class="import-progress" hidden>
+          <div class="ip-head"><span id="ip-label">reading your export…</span><span id="ip-pct">0%</span></div>
+          <div class="ip-bar" role="progressbar" aria-label="Import progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+          <ul class="ip-log" id="ip-log"></ul>
+        </div>
+      </div>
+      <div class="sheet-scrim" hidden></div>
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden>
+        <p class="sheet-k">letterboxd → settings → data → export</p>
+        <h3 id="sheet-title">pick your export</h3>
+        <button class="file" type="button" id="btn-file">
+          <span class="file-ico" aria-hidden="true">zip</span>
+          <span class="file-name">letterboxd-export-2026-11-30.zip<small>2.4 MB · downloads</small></span>
+        </button>
+        <button class="file dim-file" type="button" disabled>
+          <span class="file-ico" aria-hidden="true">jpg</span>
+          <span class="file-name">IMG_4471.jpg<small>not a diary, sadly</small></span>
+        </button>
+        <button class="btn ghost wide sheet-cancel" type="button">cancel</button>
+      </div>
+      <nav class="nav" aria-label="Step navigation">
+        <button class="btn ghost" type="button" data-prev><span class="arr back" aria-hidden="true">←</span> back</button>
+        <button class="btn primary" type="button" data-next><span class="lbl">skip</span> <span class="arr" aria-hidden="true">→</span></button>
+      </nav>
+      <div class="dim" aria-hidden="true"></div>
+    </section>
+
+    <!-- 5 · DONE -->
+    <section class="card light c5" aria-roledescription="step" aria-label="Step 5 of 5: done">
+      <header class="bar">
+        <span class="wordmark">Intertitle</span>
+        <ol class="ticks" aria-hidden="true"></ol>
+        <button class="menu-btn" type="button" aria-label="Menu" aria-haspopup="menu" aria-expanded="false"><span></span><span></span></button>
+      </header>
+      <h2 class="giant" data-text="roll|it." data-fit=".9" tabindex="-1"></h2>
+      <div class="art art-fan">
+        <div class="art-in" id="fan"></div>
+      </div>
+      <div class="marquee" aria-hidden="true"><div class="mq-track" id="mq"></div></div>
+      <p class="sr-only" id="picks-sr"></p>
+      <p class="caption" id="done-caption">you're in. lights are down.<br>your first entry is whatever you watch tonight.</p>
+      <nav class="nav" aria-label="Step navigation">
+        <button class="btn ghost" type="button" data-prev><span class="arr back" aria-hidden="true">←</span> back</button>
+        <button class="btn primary" type="button" id="btn-open">open my diary <span class="arr" aria-hidden="true">→</span></button>
+      </nav>
+      <div class="dim" aria-hidden="true"></div>
+    </section>
+
+  </div>
+</main>
+
+<div class="menu" id="menu" role="menu" aria-label="Setup menu" hidden>
+  <button type="button" role="menuitem" data-go="0">start over</button>
+  <button type="button" role="menuitem" data-go="4">skip to the end</button>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<p class="sr-only" id="live" aria-live="polite"></p>
+
+<script src="./js/fallback.js" defer></script>
+<script src="./js/onboarding.js" defer></script>
+</body>
+</html>

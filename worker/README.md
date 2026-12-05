@@ -1,6 +1,6 @@
 # intertitle-api: the TMDB proxy Worker
 
-A Cloudflare Worker of about a hundred lines, and the only server Intertitle has. It exists for one reason: **the TMDB key must never ship inside the app.** Anything inside a web app can be read by anyone who opens DevTools. So the app asks this Worker, and the Worker adds the key and asks TMDB.
+A Cloudflare Worker of about a hundred lines, and the only server Intertitle has. It exists for two reasons: **the TMDB key must never ship inside the app**, and **several Indian ISPs block TMDB's domains** (DNS sinkhole), so the browser must never talk to TMDB directly. The Worker runs on Cloudflare's edge, outside that block. Anything inside a web app can be read by anyone who opens DevTools. So the app asks this Worker, and the Worker adds the key and asks TMDB.
 
 ```
 app  ──GET /tmdb/search/multi?query=ugetsu──▶  Worker  ──+ key──▶  api.themoviedb.org/3/search/multi
@@ -12,9 +12,9 @@ What it does:
 - **Edge-caches** successful responses: search for an hour, everything else for a day. Repeat lookups are fast and don't count against TMDB.
 - **CORS** only for the sites listed in `ALLOWED_ORIGINS`, and with `REQUIRE_ORIGIN = "1"` (the default) every `/tmdb/*` request from anywhere else, including scripts with no `Origin` header, gets `403`. Requests to `localhost` always pass, so local dev just works.
 - **A best-effort rate limit:** `RATE_LIMIT_PER_MIN` (default 600) cache misses per minute per IP, then `429` with `Retry-After`. It is per Worker instance, so for real protection also add a rule in the Cloudflare dashboard (your domain → Security → WAF → Rate limiting rules) on `/tmdb/`.
-- **`GET /health`** returns `{ ok: true, tmdbKeySet: true|false }`, so you can check the key is wired up without exposing it.
-
-Posters don't go through here. They load straight from `image.tmdb.org`, which needs no key.
+- **Two API hosts.** It tries `api.themoviedb.org`, and on a network error or a 5xx retries once on `api.tmdb.org` (TMDB serves the same API on both).
+- **Images too:** `GET /img/<size>/<file>` (for example `/img/w342/zaZFMNxJST0TtPd68yF7fNt1he8.jpg`) fetches from `image.tmdb.org`, edge-caches it for 30 days and sends `Access-Control-Allow-Origin: *` (the year card draws posters on a canvas). Sizes are allow-listed; file names must look like TMDB's.
+- **`GET /health`** returns `{ ok: true, tmdbKeySet: true|false, routes }`, so you can check the key is wired up without exposing it.
 
 ---
 
@@ -44,7 +44,7 @@ Check it:
 - <http://localhost:8787/health> should say `"tmdbKeySet": true`.
 - <http://localhost:8787/tmdb/search/multi?query=ugetsu> should return JSON with Ugetsu in it.
 
-The app's dev server (`npm run dev` in `app/`, port 5174) proxies `/api/*` to `:8787` and strips the `/api` prefix. With both running, the app just works, and in dev you never need CORS.
+You usually don't need to run this locally. The app's dev server (`npm run dev` in `app/`, port 5174) has its own copy of the proxy (`app/dev/tmdbProxy.ts`): it reads the same `.dev.vars`, and resolves TMDB over DNS-over-HTTPS, so it works in India with no VPN. A Worker running on your own machine would hit the ISP block. To test this Worker locally anyway, run it and start the app with `DEV_USE_WORKER=1 npm run dev`.
 
 `.dev.vars` is git-ignored. Never commit it, paste it into an issue or put it in the app's `.env` files.
 

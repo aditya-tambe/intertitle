@@ -218,3 +218,39 @@ describe('show actions (Dexie)', () => {
     expect(await unlogEpisode([], 1, 5)).toBeNull()
   })
 })
+
+describe('v2 film page helpers', () => {
+  it('wraps titles like the mockup', async () => {
+    const { wrapTitle } = await import('./logic')
+    expect(wrapTitle('Heat')).toBe('Heat.')
+    expect(wrapTitle('Spirited Away')).toBe('Spirited Away.')
+    expect(wrapTitle('The Grand Budapest Hotel')).toBe('The Grand|Budapest|Hotel.')
+    expect(wrapTitle('Who Framed Roger Rabbit?')).toBe('Who Framed|Roger Rabbit.')
+    expect(wrapTitle('a b c d e f g h i j k l m n o p q r s t u v w x y z a b c d e f g h i j k l m n o p').split('|').length).toBeLessThanOrEqual(5)
+  })
+  it('splits a synopsis into quote and body', async () => {
+    const { splitSynopsis } = await import('./logic')
+    expect(splitSynopsis('Body text here.', 'Every Man Has A Breaking Point!')).toEqual({ quote: 'every man has a breaking point.', body: 'Body text here.' })
+    expect(splitSynopsis('A girl moves house. Then spirits appear.', '')).toEqual({ quote: 'a girl moves house.', body: 'Then spirits appear.' })
+    expect(splitSynopsis('', '')).toEqual({ quote: '', body: '' })
+  })
+  it('picks the official YouTube trailer', async () => {
+    const { pickTrailer } = await import('./logic')
+    expect(pickTrailer([])).toBeNull()
+    expect(
+      pickTrailer([
+        { key: 'teaser', site: 'YouTube', type: 'Teaser', official: true },
+        { key: 'fan', site: 'YouTube', type: 'Trailer', official: false },
+        { key: 'vimeo', site: 'Vimeo', type: 'Trailer', official: true },
+        { key: 'real', site: 'YouTube', type: 'Trailer', official: true },
+      ]),
+    ).toBe('real')
+    expect(pickTrailer([{ key: 'clip', site: 'YouTube', type: 'Clip' }])).toBeNull()
+  })
+  it('labels TV units', async () => {
+    const { unitLabel } = await import('./logic')
+    expect(unitLabel({ season: 1, episode: 3 })).toBe('s1 e3')
+    expect(unitLabel({ season: 2, episode: null })).toBe('season 2')
+    expect(unitLabel({})).toBe('')
+  })
+})
