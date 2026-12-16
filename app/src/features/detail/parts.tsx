@@ -111,6 +111,10 @@ export function Hero({ media, mediaKey, last, onList, trailer, shownPair, onCycl
         <div className="fh-art" ref={artRef}>
           <span className="fh-shadow" aria-hidden="true" />
           <span className="shape fh-shape">
+            {/* while the poster loads (or if it never does): a printed plate with the title's initial, not a blank card */}
+            <span className="fh-ph" aria-hidden="true">
+              {(media.title.match(/[\p{L}\p{N}]/u)?.[0] ?? '·').toLowerCase()}
+            </span>
             <Img
               className={`duo film-hero-img ${morph?.src ? 'ok no-fade' : 'fade'}`}
               src={shown}
@@ -208,7 +212,7 @@ export function You({ mediaKey, entries }: { mediaKey: string; entries: Entry[] 
           <Giant text="not yet." as="p" fit={0.7} max={120} maxD={140} />
           <p className="cap">seen it? log it.</p>
           <button className="btn popb" type="button" data-open-log={mediaKey}>
-            log it{' '}
+            log{' '}
             <span className="plus" aria-hidden="true">
               <Icon name="plus" />
             </span>
@@ -282,7 +286,7 @@ function ProviderGroups({ pv }: { pv: WatchProviders }) {
             <ul className="pvc-row" role="list">
               {shown.map((p) => (
                 <li className="pvc" key={p.id}>
-                  {p.name.toLowerCase()}.
+                  {p.name.toLowerCase()}
                 </li>
               ))}
               {more > 0 ? <li className="pvc">+{more}</li> : null}

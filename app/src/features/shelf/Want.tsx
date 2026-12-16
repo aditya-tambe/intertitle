@@ -111,7 +111,7 @@ export function Want({ list, media, seen, tonight, view, setView }: Props) {
               icon: 'play',
               run: () => void setTonight(key, { add: false }).then((undo) => toast(`${title.toLowerCase()} tonight.`, { undo: () => void undo() })),
             },
-        { label: 'log it', icon: 'plus', run: () => overlay.openLog({ mediaKey: key }) },
+        { label: 'log', icon: 'plus', run: () => overlay.openLog({ mediaKey: key }) },
         { label: key.startsWith('tv:') ? 'show page' : 'film page', icon: 'arrow', run: () => navigate(detailPathForKey(key)) },
         { label: 'drop it', icon: 'trash', run: () => drop(key, title) },
       ],

@@ -19,6 +19,8 @@ export interface SyncStatus {
   pending: number
   /** ms timestamp of the last successful sync, or null. */
   lastSyncedAt: number | null
+  /** Rows the server refused for good (engine META_SYNC_REJECTED): not backed up, though nothing is waiting. */
+  refused?: number
 }
 
 export interface StatusInputs {
@@ -28,6 +30,7 @@ export interface StatusInputs {
   phase: EnginePhase
   pending: number
   lastSyncedAt: number | null
+  refused?: number
 }
 
 /**
@@ -35,7 +38,7 @@ export interface StatusInputs {
  * off (not configured / signed out), then the engine's phase, then pending.
  */
 export function deriveStatus(i: StatusInputs): SyncStatus {
-  const base = { pending: i.pending, lastSyncedAt: i.lastSyncedAt }
+  const base = { pending: i.pending, lastSyncedAt: i.lastSyncedAt, ...(i.refused ? { refused: i.refused } : {}) }
   if (!i.online) return { state: 'offline', ...base }
   if (!i.configured || !i.signedIn) return { state: 'off', ...base }
   if (i.phase === 'error') return { state: 'error', ...base }
@@ -49,6 +52,7 @@ export function useSyncStatus(): SyncStatus {
   const rt = useSyncRuntime()
   const pending = usePendingCount()
   const last = useMeta<number>(MetaKeys.syncLastSyncedAt)
+  const refused = useMeta<string[]>('sync.rejected') // engine META_SYNC_REJECTED (not imported: keeps the engine out of this module)
   return deriveStatus({
     configured: rt.configured,
     signedIn: !!rt.user,
@@ -56,6 +60,7 @@ export function useSyncStatus(): SyncStatus {
     phase: rt.phase,
     pending,
     lastSyncedAt: typeof last === 'number' ? last : null,
+    refused: Array.isArray(refused) ? refused.length : 0,
   })
 }
 
@@ -76,7 +81,7 @@ export function syncAnnouncement(s: SyncStatus): string | null {
     case 'pending':
       return `Sync: ${s.pending} waiting`
     case 'idle':
-      return 'Synced'
+      return s.refused ? `Sync: ${s.refused} not synced` : 'Synced'
     default:
       return 'On this phone'
   }
@@ -106,6 +111,7 @@ export function syncLine(s: SyncStatus): string {
     case 'pending':
       return `On this phone · ${s.pending} waiting`
     case 'idle':
+      if (s.refused) return `On this phone · ${s.refused} not synced`
       return s.lastSyncedAt ? `On this phone · Synced ${formatClock(s.lastSyncedAt)}` : 'On this phone · Synced'
     default:
       return 'On this phone'

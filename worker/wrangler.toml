@@ -1,16 +1,33 @@
-# Cloudflare Worker config for the Intertitle TMDB proxy (see README.md).
+# Cloudflare Worker config for the Love, Cinema TMDB proxy (see README.md).
 #
 # The TMDB key is NOT in this file, and must never be:
 #   - locally it lives in worker/.dev.vars (git-ignored; copy .dev.vars.example)
 #   - in production set it once with:   npx wrangler secret put TMDB_TOKEN
 #
-# Deploy:   npx wrangler login   then   npx wrangler deploy
-# The Worker's URL is then https://intertitle-api.<your-subdomain>.workers.dev,
-# which goes into the app's VITE_API_URL (app/.env.local, or Pages env vars).
+# Deploy:   npx wrangler login   then   npm run deploy   (builds ../app, then deploys)
+# This one Worker serves the whole app (static files from ../app/dist) AND the TMDB proxy
+# under /api, at https://intertitle.<your-subdomain>.workers.dev. Same origin as the app,
+# so the app needs no VITE_API_URL and no CORS setup.
 
-name = "intertitle-api"
+name = "intertitle"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
+
+# The built app (npm run build in ../app). Unknown paths fall back to index.html so client-side
+# routes like /diary or /film/123 load the app. /api/* (and the bare /tmdb, /img, /health
+# routes) run the Worker code first.
+[assets]
+directory = "../app/dist"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*", "/tmdb/*", "/img/*", "/health"]
+
+# Once a day (04:17 UTC) the Worker pings the sync database so Supabase's free plan doesn't pause
+# it after a week without traffic (src/index.ts keepAwake). Needs two secrets, the same values as
+# the app's VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY:
+#   npx wrangler secret put SUPABASE_URL
+#   npx wrangler secret put SUPABASE_ANON_KEY
+[triggers]
+crons = ["17 4 * * *"]
 
 [vars]
 # Which websites may call this Worker from a browser (CORS). Comma-separated,

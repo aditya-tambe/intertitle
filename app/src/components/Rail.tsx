@@ -54,8 +54,8 @@ export function Rail({ screen, onActiveTab }: ChromeProps) {
 
   return (
     <nav className="rail grainy" id="rail" aria-label="Main">
-      <Link className="rail-mark" to="/" aria-label="Intertitle, today">
-        Intertitle
+      <Link className="rail-mark" to="/" aria-label="Love, Cinema: today">
+        Love, Cinema
       </Link>
       <ul className="rail-nav has-pill" role="list" ref={nav}>
         {item('today', '/', 'today', 'G T')}
@@ -78,7 +78,7 @@ export function Rail({ screen, onActiveTab }: ChromeProps) {
         </kbd>
       </button>
       <button className="btn primary wide rail-log" type="button" data-open-log={target ?? ''} aria-label={target ? 'log this' : 'log a film or show'} aria-keyshortcuts="L">
-        {target ? 'log this ' : 'log it '}
+        {'log '}
         <span className="plus" aria-hidden="true">
           +
         </span>

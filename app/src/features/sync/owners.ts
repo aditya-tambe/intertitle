@@ -81,3 +81,37 @@ export async function claimRows(table: SyncedTable, keys: string[]): Promise<voi
   }
   if (changed) await saveForeignRows(f)
 }
+
+/**
+ * Sign-out with "keep a copy here": every row on this device not already held for someone else is recorded
+ * as `owner`'s. Rows logged after this (signed out) belong to nobody, so the next account to sign in adopts
+ * them, instead of them being filed under the account that just left.
+ */
+export async function holdForOwner(owner: string): Promise<void> {
+  const f = await getForeignRows()
+  const held = foreignSets(f)
+  const ids = (await db.entries.toCollection().primaryKeys()) as string[]
+  const keys = (await db.watchlist.toCollection().primaryKeys()) as string[]
+  const mine = f[owner] ?? { entries: [], watchlist: [] }
+  f[owner] = {
+    entries: [...mine.entries, ...ids.filter((id) => !held.entries.has(id))],
+    watchlist: [...mine.watchlist, ...keys.filter((k) => !held.watchlist.has(k))],
+  }
+  await saveForeignRows(f)
+}
+
+/** Live: how many rows this device holds for other accounts. */
+export function countForeign(f: ForeignRows): { entries: number; watchlist: number } {
+  const s = foreignSets(f)
+  return { entries: s.entries.size, watchlist: s.watchlist.size }
+}
+
+/** Forget every other account's claim on rows here; returns the rows released (to queue for this account). */
+export async function releaseAllForeign(): Promise<{ entries: string[]; watchlist: string[] }> {
+  const s = foreignSets(await getForeignRows())
+  await saveForeignRows({})
+  // only rows that still exist here
+  const ids = new Set((await db.entries.toCollection().primaryKeys()) as string[])
+  const keys = new Set((await db.watchlist.toCollection().primaryKeys()) as string[])
+  return { entries: [...s.entries].filter((id) => ids.has(id)), watchlist: [...s.watchlist].filter((k) => keys.has(k)) }
+}

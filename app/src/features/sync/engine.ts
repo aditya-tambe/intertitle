@@ -19,7 +19,7 @@ import { getLocalRows, applyRemote, setEraseGuard } from '../../db/backup'
 import { db, type Entry, type SyncedTable, type WatchlistItem } from '../../db/db'
 import { fixAccessionCollisions, hasAccessionCollision } from '../../db/entries'
 import { deleteMeta, getMeta, MetaKeys, setMeta } from '../../db/meta'
-import { ackOutbox, dedupeOutbox, readOutbox, seedOutboxFromAll, setOutboxEnabled, subscribeOutbox } from '../../db/outbox'
+import { ackOutbox, dedupeOutbox, queue, readOutbox, seedOutboxFromAll, setOutboxEnabled, subscribeOutbox } from '../../db/outbox'
 import { getSupabase, initAuth, isSyncConfigured, META_LOCAL_OWNER, META_SYNC_USER } from './auth'
 import {
   chunk,
@@ -36,7 +36,7 @@ import {
   type RemoteRecord,
   type WatchlistRecord,
 } from './merge'
-import { claimRows, foreignSets, getForeignRows, handOver } from './owners'
+import { claimRows, foreignSets, getForeignRows, handOver, releaseAllForeign } from './owners'
 import { supabaseRemote, SyncError, toSyncError, type PageAfter, type RemoteApi } from './remote'
 import { getRuntime, setRuntime, subscribeRuntime } from './store'
 
@@ -133,8 +133,8 @@ export async function applyPulled(table: SyncedTable, records: RemoteRecord[]): 
   return won.length
 }
 
-/** Pull one table since `cursor`. Returns the server times seen. */
-async function pullTable(api: RemoteApi, table: SyncedTable, cursor: number | null): Promise<string[]> {
+/** Pull one table since `cursor`. Returns the server times seen; adds every row key to `keys` when given. */
+async function pullTable(api: RemoteApi, table: SyncedTable, cursor: number | null, keys?: Set<string>): Promise<string[]> {
   const since = pullSince(cursor)
   const seen: string[] = []
   let after: PageAfter | null = null
@@ -146,6 +146,7 @@ async function pullTable(api: RemoteApi, table: SyncedTable, cursor: number | nu
     await applyPulled(table, page)
     const last = page[page.length - 1]!
     for (const r of page) if (r.server_updated_at) seen.push(r.server_updated_at)
+    if (keys) for (const r of page) keys.add(recordKey(table, r))
     // Stop only on an empty page: a project whose API "max rows" is below PULL_PAGE returns
     // short pages, and stopping on those would move the cursor past rows never read.
     if (!last.server_updated_at) break
@@ -154,23 +155,96 @@ async function pullTable(api: RemoteApi, table: SyncedTable, cursor: number | nu
   return seen
 }
 
-/** Pull both tables and advance the cursor. */
-export async function pullAll(api: RemoteApi): Promise<void> {
-  const cursor = (await getMeta<number>(MetaKeys.syncLastPulledAt)) ?? null
+/**
+ * Pull both tables and advance the cursor. `fromStart` reads the whole account (ignoring the cursor) and
+ * returns the entry ids it holds; otherwise returns null.
+ */
+export async function pullAll(api: RemoteApi, opts: { fromStart?: boolean } = {}): Promise<Set<string> | null> {
+  const cursor = opts.fromStart ? null : ((await getMeta<number>(MetaKeys.syncLastPulledAt)) ?? null)
+  const entryIds = opts.fromStart ? new Set<string>() : undefined
   // Wait for BOTH tables even when one fails, so no pull is still writing once this returns
   // (an erase waits for the cycle, then wipes).
-  const results = await Promise.allSettled(TABLES.map((t) => pullTable(api, t, cursor)))
+  const results = await Promise.allSettled(TABLES.map((t) => pullTable(api, t, cursor, t === 'entries' ? entryIds : undefined)))
   const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected')
   if (failed) throw failed.reason
   const times = results.flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
   const next = nextCursor(cursor, times)
   if (next != null && next !== cursor) await setMeta(MetaKeys.syncLastPulledAt, next)
+  return entryIds ?? null
 }
 
-/** One full cycle against `api`: push, then pull, then stamp lastSyncedAt. */
+/**
+ * Meta flag: rows were just handed to an account (first sign-in, or "move them here"). The next cycle pulls
+ * the whole account BEFORE pushing and merges this device's copies of watches the account already has
+ * (mergeLocalDuplicates), so the same diary on two devices is never stored twice.
+ */
+export const META_MERGE_ON_PULL = 'sync.mergeOnPull'
+
+const unitOf = (e: Entry) => `${e.mediaKey}|${e.watchedOn}|${e.season ?? ''}|${e.episode ?? ''}`
+
+/**
+ * After a full pull (`remoteIds`: every entry id the account holds), merge this device's own live entries
+ * that repeat a watch the account already has: same title, day and season/episode. Per watch the n-th local
+ * copy pairs with the n-th account copy (oldest first), so two real same-day watches stay two. What only the
+ * local copy had (a review, a rating, a like, tags) is copied onto the account's copy; the local copy, never
+ * uploaded, is removed. Rows held for another account are left alone. Clears META_MERGE_ON_PULL in the same
+ * transaction. Returns how many local copies were merged.
+ */
+export async function mergeLocalDuplicates(remoteIds: Set<string>): Promise<number> {
+  const foreign = foreignSets(await getForeignRows()).entries
+  return db.transaction('rw', db.entries, db.outbox, db.meta, async () => {
+    const live = (await db.entries.toArray()).filter((e) => !e.deletedAt && !foreign.has(e.id))
+    const theirs = new Map<string, Entry[]>()
+    const mine = new Map<string, Entry[]>()
+    for (const e of live) {
+      const m = remoteIds.has(e.id) ? theirs : mine
+      const k = unitOf(e)
+      m.set(k, [...(m.get(k) ?? []), e])
+    }
+    const byNo = (a: Entry, b: Entry) => a.accession - b.accession
+    const t = Date.now()
+    const drop: string[] = []
+    for (const [k, local] of mine) {
+      const remote = theirs.get(k)
+      if (!remote) continue
+      local.sort(byNo)
+      remote.sort(byNo)
+      for (let i = 0; i < Math.min(local.length, remote.length); i++) {
+        const a = local[i]!
+        const r = remote[i]!
+        const patch: Partial<Entry> = {}
+        if (a.review.trim() && !r.review.trim()) Object.assign(patch, { review: a.review, spoilers: a.spoilers })
+        if (a.rating != null && r.rating == null) patch.rating = a.rating
+        if (a.liked && !r.liked) patch.liked = true
+        const tags = [...new Set([...r.tags, ...a.tags])]
+        if (tags.length !== r.tags.length) patch.tags = tags
+        if (Object.keys(patch).length) {
+          await db.entries.update(r.id, { ...patch, updatedAt: Math.max(t, r.updatedAt + 1) })
+          await queue('entries', r.id, t)
+        }
+        drop.push(a.id)
+      }
+    }
+    if (drop.length) await db.entries.bulkDelete(drop) // their queued ops are acked by the next push (row gone)
+    await db.meta.delete(META_MERGE_ON_PULL)
+    return drop.length
+  })
+}
+
+/**
+ * One full cycle against `api`: push, then pull, then stamp lastSyncedAt. Right after rows were handed to
+ * the account (META_MERGE_ON_PULL) it pulls the whole account first and merges duplicates, then pushes.
+ */
 export async function syncOnce(api: RemoteApi, userId: string): Promise<void> {
-  await pushOutbox(api, userId)
-  await pullAll(api)
+  if (await getMeta<boolean>(META_MERGE_ON_PULL)) {
+    const remoteIds = await pullAll(api, { fromStart: true })
+    throwIfAborted()
+    if (remoteIds) await mergeLocalDuplicates(remoteIds)
+    await pushOutbox(api, userId)
+  } else {
+    await pushOutbox(api, userId)
+    await pullAll(api)
+  }
   await setMeta(MetaKeys.syncLastSyncedAt, Date.now())
 }
 
@@ -186,17 +260,64 @@ export async function syncOnce(api: RemoteApi, userId: string): Promise<void> {
  * this account's.
  */
 export async function prepareForUser(userId: string): Promise<boolean> {
-  const prev = await getMeta<string>(META_SYNC_USER)
-  if (prev === userId) return false
-  await deleteMeta(MetaKeys.syncLastPulledAt)
-  await deleteMeta(MetaKeys.syncLastSyncedAt)
-  const owner = await getMeta<string>(META_LOCAL_OWNER)
-  const mine = await handOver(owner, userId)
-  await db.outbox.clear()
-  await seedOutboxFromAll(mine)
-  await setMeta(META_LOCAL_OWNER, userId)
-  await setMeta(META_SYNC_USER, userId)
-  return true
+  // One transaction: a film logged meanwhile waits for it, so its queued change can't be cleared away
+  // between reading the rows and rebuilding the outbox.
+  return db.transaction('rw', db.entries, db.watchlist, db.outbox, db.meta, async () => {
+    const prev = await getMeta<string>(META_SYNC_USER)
+    if (prev === userId) return false
+    await deleteMeta(MetaKeys.syncLastPulledAt)
+    await deleteMeta(MetaKeys.syncLastSyncedAt)
+    const owner = await getMeta<string>(META_LOCAL_OWNER)
+    const mine = await handOver(owner, userId)
+    await db.outbox.clear()
+    await seedOutboxFromAll(mine)
+    await setMeta(META_LOCAL_OWNER, userId)
+    await setMeta(META_SYNC_USER, userId)
+    await setMeta(META_MERGE_ON_PULL, true)
+    return true
+  })
+}
+
+/**
+ * "These are mine, move them here": rows this device holds for other accounts (owners.ts) become the
+ * signed-in account's. They are queued for upload, and the next cycle merges any the account already has.
+ * Returns how many rows moved.
+ */
+export async function adoptForeignRows(): Promise<number> {
+  const n = await db.transaction('rw', db.entries, db.watchlist, db.outbox, db.meta, async () => {
+    const rows = await releaseAllForeign()
+    if (!rows.entries.length && !rows.watchlist.length) return 0
+    await seedOutboxFromAll(rows)
+    await setMeta(META_MERGE_ON_PULL, true)
+    return rows.entries.length + rows.watchlist.length
+  })
+  if (n) void syncNow()
+  return n
+}
+
+/**
+ * "try again" for rows the server refused (META_SYNC_REJECTED): queue the ones still on this device,
+ * forget the list, and sync. A row refused again lands back on the list. Returns how many were queued.
+ */
+export async function retryRejected(): Promise<number> {
+  const n = await db.transaction('rw', db.entries, db.watchlist, db.outbox, db.meta, async () => {
+    const keys = (await getMeta<string[]>(META_SYNC_REJECTED)) ?? []
+    await deleteMeta(META_SYNC_REJECTED)
+    const held = foreignSets(await getForeignRows())
+    let queued = 0
+    for (const k of keys) {
+      const i = k.indexOf(':')
+      const table = k.slice(0, i) as SyncedTable
+      const rowKey = k.slice(i + 1)
+      if (table !== 'entries' && table !== 'watchlist') continue
+      if (held[table].has(rowKey) || !(await db.table(table).get(rowKey))) continue
+      await queue(table, rowKey)
+      queued++
+    }
+    return queued
+  })
+  if (n) void syncNow()
+  return n
 }
 
 /* ---------- syncNow ------------------------------------------------------------ */

@@ -6,6 +6,7 @@ import type { Entry, Episode, Media, Season } from '../../db/db'
 import { averageRating } from '../../lib/rating'
 import type { WatchProvider, WatchProviders } from '../../lib/tmdb'
 import { isFuture, isValidLocalDate, today, type LocalDate } from '../../lib/dates'
+import { mainTitle } from '../../lib/text'
 
 type Unit = Pick<Entry, 'season' | 'episode'>
 
@@ -104,14 +105,30 @@ export interface ProviderSection {
 }
 
 /** Stream (subscription + free + with ads, de-duplicated), Rent, Buy; empty sections dropped. */
+/**
+ * A provider's plain name: TMDB lists plan variants and resellers as their own providers ("Netflix" and "Netflix
+ * Standard with Ads", "Hulu" and "Hulu (No Ads)", "Starz Amazon Channel"). Those collapse into the first one listed.
+ */
+export const providerBase = (name: string): string =>
+  name
+    .replace(/\s*\((?:no )?ads\)$/i, '')
+    .replace(/\s+(?:standard|basic|premium)?\s*with ads$/i, '')
+    .replace(/\s+(?:amazon|apple tv|roku premium) channels?$/i, '')
+    .trim()
+    .toLowerCase()
+
 export function providerSections(wp: WatchProviders | undefined): ProviderSection[] {
   if (!wp) return []
   const uniq = (list: WatchProvider[]) => {
-    const seen = new Set<number>()
+    const seen = new Set<string>()
     return list
       .slice()
       .sort((a, b) => a.priority - b.priority)
-      .filter((p) => (seen.has(p.id) ? false : (seen.add(p.id), true)))
+      .filter((p) => {
+        const k = providerBase(p.name) || String(p.id)
+        return seen.has(k) ? false : (seen.add(k), true)
+      })
+      .map((p) => ({ ...p, name: providerBase(p.name) || p.name }))
   }
   const out: ProviderSection[] = [
     { kind: 'stream', label: 'Stream', providers: uniq([...wp.flatrate, ...wp.free, ...wp.ads]) },
@@ -292,6 +309,19 @@ export function validWatchedOn(s: string, now: LocalDate = today()): boolean {
 export function wrapTitle(t: string): string {
   const clean = t.replace(/\s+/g, ' ').trim()
   if (!clean) return '.'
+  let lines = packTitle(clean)
+  // Too long for five lines: drop the subtitle ("dr. strangelove or: how i learned…" → "dr. strangelove."), and if
+  // it still doesn't fit, end on "…" rather than on a full stop that changes the meaning (A9).
+  if (lines.length > 5) {
+    const short = mainTitle(clean, 40)
+    if (short !== clean) lines = packTitle(short)
+  }
+  if (lines.length > 5) return `${lines.slice(0, 5).join('|').replace(/[.!?,:;]+$/, '')}…`
+  return `${lines.join('|').replace(/[.!?]+$/, '')}.`
+}
+
+/** Words packed into lines of about ten characters. */
+function packTitle(clean: string): string[] {
   const words = clean.split(' ')
   const len = clean.length
   const longest = Math.max(...words.map((w) => w.length))
@@ -306,7 +336,7 @@ export function wrapTitle(t: string): string {
     } else cur = cur ? `${cur} ${w}` : w
   }
   if (cur) out.push(cur)
-  return `${out.slice(0, 5).join('|').replace(/[.!?]+$/, '')}.`
+  return out
 }
 
 /**

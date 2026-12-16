@@ -29,13 +29,22 @@ export interface CardData {
 function Face({ d, pal }: { d: CardData; pal: number }) {
   return (
     <>
-      <span className="yc-mark">Intertitle</span>
+      <span className="yc-mark">Love, Cinema</span>
       <span className="disp yc-y">{d.label}.</span>
       <div className="yc-art" aria-hidden="true">
         <span className="yc-fan">
           {d.fan.slice(0, 4).map((m, i) => (
             <span className="shape yc-p" style={{ ['--k' as string]: i }} key={m.key}>
-              <img src={posterUrl(m.posterPath, 'w342') ?? undefined} alt="" decoding="async" crossOrigin="anonymous" style={{ filter: `url(#duo-${pal})` }} />
+              <img
+                className="duo"
+                src={posterUrl(m.posterPath, 'w342') ?? undefined}
+                alt=""
+                decoding="async"
+                crossOrigin="anonymous"
+                style={{ filter: `var(--lv,) url(#duo-${pal})` }}
+                // a poster that won't load drops out of the fan instead of leaving an empty card
+                onError={(e) => e.currentTarget.parentElement?.setAttribute('hidden', '')}
+              />
             </span>
           ))}
         </span>

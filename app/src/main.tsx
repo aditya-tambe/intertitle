@@ -15,7 +15,7 @@ import './settings/settings' // applies saved settings immediately (tone, grain,
 import { Layout } from './components/Layout'
 import { UpdatePrompt } from './components/UpdatePrompt'
 import { useStorageNotice } from './components/storageNotice'
-import { startSync } from './features/sync'
+import { startBackupNudges, startSync } from './features/sync'
 import { db } from './db/db'
 import { subscribeEntryLogged } from './db/entries'
 import { initStorage, requestPersistence } from './lib/storage'
@@ -25,6 +25,8 @@ import { ToastHost } from './look/Toast'
 import { fitGiants } from './look/fit'
 import { syncPills } from './look/pills'
 import { installNavTransitions } from './look/nav'
+import { installStatusBar, syncStatusBarSoon } from './look/statusBar'
+import { installEdgeBack } from './look/edgeBack'
 import { RouteError } from './screens/NotFound'
 
 // TanStack Query caches TMDB responses (server data). Our own data lives in Dexie.
@@ -101,8 +103,12 @@ const routes: RouteObject[] = [
 
 const router = createBrowserRouter(routes)
 installNavTransitions(router)
+installStatusBar()
+installEdgeBack()
+router.subscribe(() => syncStatusBarSoon())
 
 startSync()
+startBackupNudges()
 // The journal lives only in IndexedDB until sync is set up: ask the browser not to evict it.
 void initStorage(async () => (await db.entries.count()) > 0 || (await db.watchlist.count()) > 0)
 subscribeEntryLogged(() => void requestPersistence())

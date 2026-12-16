@@ -121,7 +121,7 @@ export function TopCard({ hit, details, mine, onLog }: TopCardProps) {
       </Link>
       <div className="stc-act">
         <button className="btn popb sm" type="button" data-open-log={hit.key} onClick={(e) => (e.preventDefault(), onLog())}>
-          log it <Icon name="plus" />
+          log <Icon name="plus" />
         </button>
         {mine.length ? (
           <span className="cap">

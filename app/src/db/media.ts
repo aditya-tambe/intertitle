@@ -187,16 +187,19 @@ const RETRY_MISSING_MS = 10 * 60 * 1000
 /**
  * Live map of key → Media for many keys (shelf, diary, stats). Reads Dexie only,
  * unless `fetchMissing` is set, in which case missing keys are fetched in the background.
+ * Undefined until the map for *these* keys has been read: while the keys change (the entries just arrived), the
+ * map for the old keys would make every new row look like it has no media ("untitled" flashes, AUDIT-PLAN E10).
  */
 export function useMediaMap(keys: string[], opts: { fetchMissing?: boolean } = {}): Map<string, Media> | undefined {
   const sig = [...new Set(keys)].sort().join('|')
-  const map = useLiveQuery(async () => {
+  const res = useLiveQuery(async () => {
     const list = sig ? sig.split('|') : []
     const rows = await db.media.bulkGet(list)
     const out = new Map<string, Media>()
     rows.forEach((r) => r && out.set(r.key, r))
-    return out
+    return { sig, map: out }
   }, [sig])
+  const map = res && res.sig === sig ? res.map : undefined
   const fetchMissing = !!opts.fetchMissing
   useEffect(() => {
     if (!fetchMissing || !map) return

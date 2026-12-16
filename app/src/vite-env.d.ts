@@ -2,7 +2,7 @@
 /// <reference types="vite-plugin-pwa/react" />
 
 interface ImportMetaEnv {
-  /** Production TMDB Worker base, e.g. https://intertitle-api.example.workers.dev (dev: '/api' proxy). */
+  /** TMDB proxy base when the app is hosted apart from its Worker. Unset: '/api' on this origin (dev server, or the Worker serving the app). */
   readonly VITE_API_URL?: string
   /** "1": load TMDB images straight from image.tmdb.org instead of through the proxy. */
   readonly VITE_IMG_DIRECT?: string
@@ -20,3 +20,4 @@ interface ImportMeta {
 
 /** Injected by vite.config.ts `define` (package.json version). */
 declare const __APP_VERSION__: string
+declare const __APP_BUILT__: string

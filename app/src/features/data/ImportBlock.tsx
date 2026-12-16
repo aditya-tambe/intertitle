@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { MetaKeys, useMeta } from '../../db/meta'
 import { formatFullDate, toLocalDate } from '../../lib/dates'
+import { reportStorageError } from '../../lib/storage'
 import { plural } from '../../lib/text'
 import { posterUrl, searchMovies, type MediaSummary } from '../../lib/tmdb'
 import { useOnline } from '../../lib/useOnline'
@@ -156,8 +157,8 @@ function Find({ film, onDone }: { film: PlanFilm; onDone: () => void }) {
       await resolveUnmatched(film, m)
       toast(`${m.title.toLowerCase()} is in.`)
       onDone()
-    } catch {
-      toast("couldn't save that one. try again?")
+    } catch (err) {
+      if (!reportStorageError(err)) toast("couldn't save that one. try again?")
       setBusy(null)
     }
   }

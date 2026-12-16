@@ -12,5 +12,6 @@ export {
   signOut,
   FieldError,
 } from './auth'
+export { useLocalAccount, setLocalAccount, nameError, needsHomeScreen, startBackupNudges, LOCAL_NAME_MAX, type LocalAccount } from './localAccount'
 export { useSyncRuntime, type SyncUser, type AuthMethod } from './store'
 export { useSyncStatus, syncLine, deriveStatus, type SyncState, type SyncStatus } from './status'

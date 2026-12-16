@@ -146,7 +146,7 @@ export function PosterCard({ mediaKey, title, year, posterPath, src, size = 'w34
           <Stars rating={stars} />
           <Marks liked={liked} rewatch={rewatch} />
           {sub ? (
-            <span className="meta" style={{ fontSize: '9.5px' }}>
+            <span className="meta">
               {sub}
             </span>
           ) : null}

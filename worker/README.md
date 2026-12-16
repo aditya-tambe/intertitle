@@ -1,6 +1,6 @@
-# intertitle-api: the TMDB proxy Worker
+# intertitle: the Worker that serves the app and the TMDB proxy
 
-A Cloudflare Worker of about a hundred lines, and the only server Intertitle has. It exists for two reasons: **the TMDB key must never ship inside the app**, and **several Indian ISPs block TMDB's domains** (DNS sinkhole), so the browser must never talk to TMDB directly. The Worker runs on Cloudflare's edge, outside that block. Anything inside a web app can be read by anyone who opens DevTools. So the app asks this Worker, and the Worker adds the key and asks TMDB.
+A Cloudflare Worker of about a hundred lines, and the only server the app has. It exists for two reasons: **the TMDB key must never ship inside the app**, and **several Indian ISPs block TMDB's domains** (DNS sinkhole), so the browser must never talk to TMDB directly. The Worker runs on Cloudflare's edge, outside that block. Anything inside a web app can be read by anyone who opens DevTools. So the app asks this Worker, and the Worker adds the key and asks TMDB.
 
 ```
 app  ──GET /tmdb/search/multi?query=ugetsu──▶  Worker  ──+ key──▶  api.themoviedb.org/3/search/multi
@@ -52,23 +52,34 @@ You usually don't need to run this locally. The app's dev server (`npm run dev` 
 
 ## Deploy it
 
-You need a free Cloudflare account (<https://dash.cloudflare.com/sign-up>).
+You need a free Cloudflare account (<https://dash.cloudflare.com/sign-up>). This one Worker serves the built app from `../app/dist` **and** the proxy under `/api` (see `[assets]` in `wrangler.toml`), so the app and its proxy share one URL.
 
 ```bash
 npx wrangler login                  # opens the browser once to connect wrangler to your account
 npx wrangler secret put TMDB_TOKEN  # paste the token when asked; it's stored encrypted, never in a file
-npx wrangler deploy                 # prints your URL: https://intertitle-api.<your-subdomain>.workers.dev
+npm run deploy                      # builds ../app, then deploys; prints https://intertitle.<your-subdomain>.workers.dev
 ```
 
-Then:
+Check it: open `https://intertitle.<your-subdomain>.workers.dev/api/health`. It should say `"tmdbKeySet":true`.
 
-1. **Check it:** open `https://intertitle-api.<your-subdomain>.workers.dev/health`.
-2. **Point the app at it:** set `VITE_API_URL=https://intertitle-api.<your-subdomain>.workers.dev` with no trailing slash and no `/tmdb`. Put it in Cloudflare Pages → your project → Settings → Variables (and in `app/.env.local` if you build locally for production). Vite bakes it in at build time, so redeploy the app after changing it.
-3. **Allow the app's origin** (next section), then `npx wrangler deploy` again.
+You only need `wrangler secret put` again if you change the key. Every code change: `npm run deploy`.
 
-You only need `wrangler secret put` again if you change the key. Code changes need only `npx wrangler deploy`.
+The app's own pages call `/api/*` on the same origin, so they need no `ALLOWED_ORIGINS` entry: the Worker recognises them by the browser's `Sec-Fetch-Site: same-origin` header. The list below matters only if you host the app somewhere else (then build it with `VITE_API_URL=https://intertitle.<your-subdomain>.workers.dev`).
 
 ---
+
+## Keeping the sync project awake
+
+Supabase pauses a free-plan project after about a week with no traffic. A paused project answers every sign-in and sync with a Cloudflare **526** page until someone clicks **Restore project** in the Supabase dashboard. The app copes: sign-in says it couldn't reach the sync server, and sync shows "Sync paused" while logs wait on the phone. To stop the pause from happening, the Worker pings the database once a day at 04:17 UTC (`[triggers]` in `wrangler.toml`, `keepAwake()` in `src/index.ts`). It asks for one row of `entries` as the anonymous role. Postgres refuses ("permission denied", since anon has no read grant), and that answer from the database counts as activity. The ping reads nothing and writes nothing.
+
+It needs the same two values the app uses, set once as secrets:
+
+```
+npx wrangler secret put SUPABASE_URL        # = VITE_SUPABASE_URL
+npx wrangler secret put SUPABASE_ANON_KEY   # = VITE_SUPABASE_ANON_KEY
+```
+
+`/api/health` shows `"keepAwakeSet": true` once both are there. Each run logs `keep-awake ping: awake` (or `paused`) to the Worker's logs.
 
 ## `ALLOWED_ORIGINS` in production
 
@@ -87,7 +98,7 @@ Rules:
 - **Never a bare `*`.** Anyone could then use your TMDB quota from their own site.
 - `http://localhost:5174` is only needed if you point a local app straight at the deployed Worker. It does no harm to keep.
 
-After editing, run `npx wrangler deploy`. You can also edit it in the dashboard (Workers & Pages → intertitle-api → Settings → Variables), but the next deploy overwrites that with `wrangler.toml`, so keep the file as the source of truth.
+After editing, run `npx wrangler deploy`. You can also edit it in the dashboard (Workers & Pages → intertitle → Settings → Variables), but the next deploy overwrites that with `wrangler.toml`, so keep the file as the source of truth.
 
 ---
 

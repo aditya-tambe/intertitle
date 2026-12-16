@@ -109,14 +109,23 @@ export function Stats() {
           {kicker}
         </p>
         <Giant text={year === 'all' ? 'all of it.' : 'your year.'} fit={0.74} max={260} className="st-yr" dot={<Badge text={`${label} ✶ a very good year ✶ `} className="alt st-badge" />} />
-        {t ? (
+        {t && !t.logs ? (
+          /* an empty year says what it will be, not "0 logs. 0 hours. 0 regrets." (AUDIT-PLAN D12) */
+          <div className="st-none rise" style={{ ['--i' as string]: 1 }}>
+            <p className="disp h3">fills in as you log.</p>
+            <p className="cap">every film you log adds to the count, the hours, your directors and the decades you live in.</p>
+            <button className="btn popb" type="button" data-open-log="">
+              log your first <span className="plus" aria-hidden="true">+</span>
+            </button>
+          </div>
+        ) : t ? (
           <div className="nums">
             <NumLine n={t.logs} word={t.logs === 1 ? 'log.' : 'logs.'} i={0} />
             <NumLine n={t.hours} word={t.hours === 1 ? 'hour.' : 'hours.'} i={1} />
             <NumLine n={0} word="regrets." i={2} />
           </div>
         ) : null}
-        {t ? (
+        {t && t.logs ? (
           <p className="cap rise st-cap" style={{ ['--i' as string]: 3 }}>
             {cap}
             {cap2 ? (
@@ -154,7 +163,9 @@ export function Stats() {
               {v.s.directors.length ? (
                 <>
                   <Directors dirs={v.s.directors} posters={v.dirPosters} />
-                  <p className="cap">{`${v.s.directors[0].name.toLowerCase()} leads with ${plural(v.s.directors[0].count, 'film')}.`}</p>
+                  {v.s.directors[0].count > Math.max(1, v.s.directors[1]?.count ?? 0) ? (
+                    <p className="cap">{`${v.s.directors[0].name.toLowerCase()} leads with ${plural(v.s.directors[0].count, 'film')}.`}</p>
+                  ) : null}
                 </>
               ) : (
                 <div className="st-empty">

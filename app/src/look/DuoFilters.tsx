@@ -7,6 +7,7 @@ import { memo, useLayoutEffect } from 'react'
 import { getSettings } from '../settings/settings'
 import { PALETTES } from './palettes'
 import { bootPalette, duoTables } from './palette'
+import { installDuoLevels } from './duoLevels'
 
 function Filter({ id, pal, tables }: { id: string; pal: string; tables: [string, string, string] }) {
   return (
@@ -30,7 +31,10 @@ export const DuoFilters = memo(function DuoFilters() {
   // rendered once with the saved pair; afterwards palette.ts owns the live map's attributes
   const n = getSettings().palette
   const p = PALETTES[n]
-  useLayoutEffect(() => bootPalette(), [])
+  useLayoutEffect(() => {
+    bootPalette()
+    installDuoLevels()
+  }, [])
   return (
     <svg className="defs" width="0" height="0" aria-hidden="true" focusable="false">
       <defs id="filter-defs">

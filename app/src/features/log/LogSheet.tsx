@@ -17,6 +17,7 @@ import { isOnWatchlist, removeFromWatchlist, restoreWatchlistItem } from '../../
 import { posterUrl } from '../../lib/tmdb'
 import { formatFullDate } from '../../lib/dates'
 import { pad4 } from '../../lib/text'
+import { reportStorageError } from '../../lib/storage'
 import { useMediaQuery } from '../../lib/useMedia'
 import { useSettings } from '../../settings/settings'
 import { Icon } from '../../look/Icon'
@@ -128,6 +129,20 @@ function LogFlow({ target, open, shown, onClose }: { target: Target; open: boole
 
   const rootRef = useRef<HTMLDivElement>(null)
   const sheetRef = useRef<HTMLDivElement>(null)
+  // phones: once the big title has scrolled away, a slim bar keeps it and the close button in reach (E15)
+  useEffect(() => {
+    const sheet = sheetRef.current
+    if (!sheet) return
+    let on = false
+    const sync = () => {
+      const next = sheet.scrollTop > 72
+      if (next === on) return
+      on = next
+      sheet.classList.toggle('scrolled', on)
+    }
+    sheet.addEventListener('scroll', sync, { passive: true })
+    return () => sheet.removeEventListener('scroll', sync)
+  }, [])
   const scrimRef = useRef<HTMLDivElement>(null)
   const headRef = useRef<HTMLHeadingElement>(null)
   const closeBtn = useRef<HTMLButtonElement>(null)
@@ -156,7 +171,8 @@ function LogFlow({ target, open, shown, onClose }: { target: Target; open: boole
         { label: editing ? 'discard changes' : 'discard it', icon: 'trash', run: close },
         { label: 'keep going', icon: 'back', run: () => headRef.current?.focus({ preventScroll: true }) },
       ],
-      { at: closeBtn.current, title: editing ? 'discard your changes?' : 'discard this log?' },
+      // scrolled down, the close button in the slim bar is the one that was tapped (E15)
+      { at: (sheetRef.current?.classList.contains('scrolled') ? sheetRef.current.querySelector<HTMLElement>('.lg-mini-bar .ibtn') : null) ?? closeBtn.current, title: editing ? 'discard your changes?' : 'discard this log?' },
     )
   }, [editing, close])
 
@@ -239,7 +255,8 @@ function LogFlow({ target, open, shown, onClose }: { target: Target; open: boole
     update({ unit, rewatch })
     const fields = entryFields(draft, { unit, rewatch })
     const title = media?.title ?? 'that'
-    const after = (fn: () => void) => (animOK() ? setTimeout(fn, 1050) : fn())
+    // the stamp lands (~420ms) and is read; then the sheet leaves and takes the stamp with it (E11)
+    const after = (fn: () => void) => (animOK() ? setTimeout(fn, 760) : fn())
     const small = `${formatFullDate(fields.watchedOn).toLowerCase()}${draft.rating && mode !== 'like' ? ` · ${mode === 'ten' ? `${Math.round(draft.rating * 2)}/10` : starText(draft.rating)}` : ''}`
     const u = unitShort(isTv ? unit : null)
     haptic([12, 50, 30])
@@ -284,10 +301,11 @@ function LogFlow({ target, open, shown, onClose }: { target: Target; open: boole
           })
         })
       }
-    } catch {
+    } catch (err) {
       setSaving(false)
       setStamp(null)
-      toast('that didn’t save. try again.')
+      // a full device gets its own toast (storageNotice: frees cached posters)
+      if (!reportStorageError(err)) toast('that didn’t save. try again.')
     }
   }, [draft, saving, unit, rewatch, media, mode, isTv, editing, entry, close, update])
 
@@ -301,9 +319,9 @@ function LogFlow({ target, open, shown, onClose }: { target: Target; open: boole
       await deleteEntry(id)
       close()
       toast(`deleted ${title.toLowerCase()}.`, { undo: () => void restoreEntry(id).then(() => announce('entry restored.')), speak: `deleted ${title}` })
-    } catch {
+    } catch (err) {
       setSaving(false)
-      toast('that didn’t delete. try again.')
+      if (!reportStorageError(err)) toast('that didn’t delete. try again.')
     }
   }, [entry, saving, media, close])
 
@@ -593,6 +611,14 @@ function LogFlow({ target, open, shown, onClose }: { target: Target; open: boole
         </div>
         {/* desktop: the column scrolls; a step sliding in must not flash a sideways scrollbar */}
         <div className="lg-main" style={desk ? { overflowX: 'hidden' } : undefined}>
+          <div className="lg-mini">
+            <div className="lg-mini-bar">
+              <b aria-hidden="true">{editing ? 'edit.' : 'log.'}</b>
+              <button className="ibtn" type="button" data-close-log="" aria-label="Close (esc)" tabIndex={-1} onClick={requestClose}>
+                <Icon name="x" />
+              </button>
+            </div>
+          </div>
           <div className="lg-grab" aria-hidden="true">
             <i />
           </div>

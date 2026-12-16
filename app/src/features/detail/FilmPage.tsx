@@ -61,7 +61,7 @@ function FilmRoute({ type, id }: { type: MediaType; id: number }) {
 
   useEffect(() => {
     if (!media) return
-    document.title = `${media.title}${media.year ? ` (${media.year})` : ''} · Intertitle`
+    document.title = `${media.title}${media.year ? ` (${media.year})` : ''} · Love, Cinema`
   }, [media])
 
   if (!media && error === 'missing') return <NotInArchive type={type} />

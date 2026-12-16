@@ -5,12 +5,14 @@
  */
 import { beforeEach, describe, expect, it } from 'vitest'
 import { db, type Entry, type SyncedTable, type WatchlistItem } from '../../db/db'
-import { deleteEntry, logEntry, updateEntry } from '../../db/entries'
+import { deleteEntry, logEntries, logEntry, updateEntry } from '../../db/entries'
 import { getMeta, MetaKeys, setMeta } from '../../db/meta'
 import { dedupeOutbox, pendingCount, readOutbox } from '../../db/outbox'
 import { toggleWatchlist } from '../../db/watchlist'
 import { resetDb } from '../../test/db'
-import { applyPulled, prepareForUser, pullAll, pushOutbox, syncOnce } from './engine'
+import { adoptForeignRows, applyPulled, META_SYNC_REJECTED, prepareForUser, pullAll, pushOutbox, retryRejected, syncOnce } from './engine'
+import { SyncError } from './remote'
+import { holdForOwner } from './owners'
 import { recordKey, toRecord, type RemoteRecord } from './merge'
 import type { PageAfter, RemoteApi } from './remote'
 
@@ -310,5 +312,105 @@ describe('first sign-in', () => {
     await db.meta.delete('sync.userId')
     expect(await prepareForUser('A')).toBe(true)
     expect(new Set((await readOutbox()).map((o) => o.rowKey))).toEqual(new Set(['a1', 'movie:7']))
+  })
+})
+
+describe('duplicates across devices and accounts', () => {
+  const live = async () => (await db.entries.toArray()).filter((e) => !e.deletedAt)
+  const serverLive = (s: FakeServer) => [...s.tables.entries.values()].filter((r) => !r.deleted_at).map((r) => r.data as Entry)
+
+  it('a device that imports what the account already has merges it instead of uploading it twice', async () => {
+    // The account already has this watch (logged on another phone, random id), without a review.
+    const r = entry({ id: 'r1', mediaKey: 'movie:603', watchedOn: '2026-11-30', rating: 8, review: '' })
+    server.write('entries', [toRecord('entries', r, USER)])
+    // This phone imports Letterboxd before signing in: the same watch (with a review) and a new one.
+    await logEntries(
+      [
+        { mediaKey: 'movie:603', watchedOn: '2026-11-30', rating: 8, review: 'Mist on the lake.' },
+        { mediaKey: 'movie:604', watchedOn: '2026-11-29', rating: 6 },
+      ],
+      { skipExisting: true },
+    )
+    await prepareForUser(USER)
+    await syncOnce(server, USER)
+    const onServer = serverLive(server)
+    expect(onServer.map((e) => e.mediaKey).sort()).toEqual(['movie:603', 'movie:604'])
+    expect(onServer.find((e) => e.mediaKey === 'movie:603')!.review).toBe('Mist on the lake.') // kept what only this phone had
+    expect((await live()).map((e) => e.mediaKey).sort()).toEqual(['movie:603', 'movie:604'])
+    expect(await pendingCount()).toBe(0)
+    // Nothing more happens on the next cycle.
+    await syncOnce(server, USER)
+    expect(serverLive(server)).toHaveLength(2)
+  })
+
+  it('two phones importing the same export store each watch once', async () => {
+    const rows = [
+      { mediaKey: 'movie:1', watchedOn: '2026-01-02', rating: 7 },
+      { mediaKey: 'movie:1', watchedOn: '2026-01-02', rating: 9, rewatch: true }, // a real same-day rewatch
+      { mediaKey: 'movie:2', watchedOn: '2026-02-03', rating: 5 },
+    ]
+    const a = await logEntries(rows, { skipExisting: true })
+    await prepareForUser(USER)
+    await syncOnce(server, USER)
+    // Phone B: a fresh database, the same export, the same account.
+    await resetDb()
+    const b = await logEntries(rows, { skipExisting: true })
+    expect(b.map((e) => e.id)).toEqual(a.map((e) => e.id)) // same rows, same ids
+    await prepareForUser(USER)
+    await syncOnce(server, USER)
+    expect(serverLive(server)).toHaveLength(3)
+    expect(await live()).toHaveLength(3)
+  })
+
+  it('keeps two real same-day watches when the account has only one of them', async () => {
+    server.write('entries', [toRecord('entries', entry({ id: 'r1', mediaKey: 'movie:9', watchedOn: '2026-03-01' }), USER)])
+    await db.entries.bulkAdd([entry({ id: 'l1', mediaKey: 'movie:9', watchedOn: '2026-03-01' }), entry({ id: 'l2', mediaKey: 'movie:9', watchedOn: '2026-03-01' })])
+    await prepareForUser(USER)
+    await syncOnce(server, USER)
+    expect(serverLive(server)).toHaveLength(2)
+    expect(await live()).toHaveLength(2)
+  })
+
+  it('films logged after a "keep a copy here" sign-out go to the next account, and kept ones can be moved over', async () => {
+    await db.entries.add(entry({ id: 'a1', mediaKey: 'movie:1' }))
+    await prepareForUser('A')
+    await syncOnce(server, 'A')
+    // A signs out and keeps a copy (auth.signOut): A's rows are held for A; the device has no owner.
+    await holdForOwner('A')
+    await db.meta.bulkDelete(['sync.localOwner', 'sync.userId'])
+    const later = await logEntry({ mediaKey: 'movie:2' }) // logged while signed out
+    // B signs in: the film logged while signed out is B's; A's film is not uploaded.
+    const bServer = new FakeServer()
+    await prepareForUser('B')
+    await syncOnce(bServer, 'B')
+    expect([...bServer.tables.entries.keys()]).toEqual([later.id])
+    // "they're mine, move them here"
+    expect(await adoptForeignRows()).toBe(1)
+    await syncOnce(bServer, 'B')
+    expect(new Set(bServer.tables.entries.keys())).toEqual(new Set([later.id, 'a1']))
+    expect(await getMeta('sync.foreignRows')).toBeUndefined()
+  })
+})
+
+describe('rows the server refuses', () => {
+  it('are counted, and "try again" sends them once the server takes them', async () => {
+    await prepareForUser(USER)
+    const bad = await logEntry({ mediaKey: 'movie:7' })
+    const good = await logEntry({ mediaKey: 'movie:8' })
+    let refuse = true
+    const real = server.upsert.bind(server)
+    server.upsert = async (table, records) => {
+      if (refuse && records.some((r) => recordKey(table, r) === bad.id)) throw new SyncError('bad row', false, true)
+      return real(table, records)
+    }
+    await syncOnce(server, USER)
+    expect([...server.tables.entries.keys()]).toEqual([good.id])
+    expect(await getMeta(META_SYNC_REJECTED)).toEqual([`entries:${bad.id}`])
+    expect(await pendingCount()).toBe(0) // not stuck in the queue
+    refuse = false
+    expect(await retryRejected()).toBe(1)
+    expect(await getMeta(META_SYNC_REJECTED)).toBeUndefined()
+    await syncOnce(server, USER)
+    expect(new Set(server.tables.entries.keys())).toEqual(new Set([good.id, bad.id]))
   })
 })

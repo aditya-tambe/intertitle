@@ -4,9 +4,9 @@
 .d-find { flex: 1 1 200px; max-width: 320px; display: block; }
 .d-find input {
   width: 100%; min-height: 44px; padding: 0 18px; border: 2px solid var(--fg); border-radius: 999px;
-  background: transparent; color: var(--fg); font: 600 15px/1 var(--sans); -webkit-appearance: none; appearance: none;
+  background: transparent; color: var(--fg); font: 600 1rem/1 var(--sans); -webkit-appearance: none; appearance: none;
 }
-.d-find input::placeholder { color: color-mix(in srgb, var(--fg) 60%, transparent); }
+.d-find input::placeholder { color: var(--fg); }
 .d-find input:focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
 .page .sticker.stk.d-filt { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .diary-head .d-count { margin: 12px 0 0; }

@@ -1,14 +1,18 @@
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vite'
-import { readFileSync } from 'node:fs'
+import { readFileSync, rmSync } from 'node:fs'
 import { tmdbProxy } from './dev/tmdbProxy.ts'
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }
 
 export default defineConfig({
   // App version for Settings → About (declared in src/vite-env.d.ts).
-  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+    // the build day, "7 dec 2026", so a copy can tell which build it is running
+    __APP_BUILT__: JSON.stringify(new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).toLowerCase()),
+  },
   plugins: [
     // /api/tmdb and /api/img on the dev server, resolved over DNS-over-HTTPS (works where ISPs block TMDB).
     tmdbProxy(),
@@ -26,15 +30,17 @@ export default defineConfig({
       includeAssets: ['icon.svg', 'favicon.ico', 'apple-touch-icon-180x180.png'],
       manifest: {
         id: '/',
-        name: 'Intertitle',
-        short_name: 'Intertitle',
+        name: 'Love, Cinema',
+        short_name: 'Love, Cinema',
         description: 'A film journal, printed for one.',
         lang: 'en',
         dir: 'ltr',
-        // Matinee (palette 0): deep for the bar, paper for the splash. The page updates
+        // Matinee (palette 0) paper for the bar. The page updates
         // <meta name="theme-color"> per palette (look/palette.ts, index.html pre-paint).
-        theme_color: '#141F5C',
-        background_color: '#FBE38E',
+        theme_color: '#FBE38E',
+        // The launch screen is the icon tile on its own paper (iOS: the apple-splash images in index.html), so
+        // opening the app looks like the icon opening, whatever pairing is chosen (AUDIT-PLAN D16).
+        background_color: '#F2ECDF',
         display: 'standalone',
         display_override: ['standalone', 'minimal-ui'],
         start_url: '/',
@@ -129,6 +135,14 @@ export default defineConfig({
       },
     }),
     // ---- end PWA ------------------------------------------------------------
+    // The design mockups (public/mockups) are for the dev server only; keep them out of the build.
+    {
+      name: 'drop-mockups',
+      apply: 'build',
+      closeBundle() {
+        rmSync(new URL('./dist/mockups', import.meta.url), { recursive: true, force: true })
+      },
+    },
   ],
   build: {
     rolldownOptions: {
@@ -137,7 +151,6 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler|react-router)[\\/]/, priority: 20 },
-            { name: 'motion', test: /node_modules[\\/](motion|motion-dom|motion-utils|framer-motion)[\\/]/, priority: 15 },
             { name: 'data', test: /node_modules[\\/](dexie|dexie-react-hooks|@tanstack)[\\/]/, priority: 15 },
           ],
         },

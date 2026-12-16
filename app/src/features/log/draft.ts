@@ -98,20 +98,32 @@ export function unitShort(u: Unit | null | undefined): string {
  * The save button says exactly what will happen: "log it · ★★★★½ · last night" (and the TV unit, when there is
  * one). Without a rating it's just the verb, as in the mockup. Returns the visible text and the accessible label.
  */
-export function saveText(d: Pick<Draft, 'rating' | 'liked' | 'date'> & { unit?: Unit | null }, opts: { edit?: boolean; mode?: RatingMode; now?: Date } = {}): { text: string; label: string } {
+export function saveText(
+  d: Pick<Draft, 'rating' | 'liked' | 'date'> & { unit?: Unit | null },
+  opts: { edit?: boolean; mode?: RatingMode; now?: Date } = {},
+): { text: string; label: string; parts: SavePart[] } {
   const mode = opts.mode ?? 'stars'
-  const verb = opts.edit ? 'save it' : 'log it'
+  const verb = opts.edit ? 'save' : 'log'
   const bit = ratingBit(d.rating, mode, d.liked)
   const unit = unitShort(d.unit)
   if (!bit) {
     const text = unit ? `${verb} · ${unit}` : verb
-    return { text, label: text.replace(/^./, (c) => c.toUpperCase()) }
+    return { text, label: text.replace(/^./, (c) => c.toUpperCase()), parts: [{ t: verb, k: 'verb' }, ...(unit ? [{ t: unit, k: 'unit' } as const] : [])] }
   }
   const when = dateWord(d.date, opts.now)
-  const text = [verb, bit, unit, when].filter(Boolean).join(' · ')
-  const label = `${opts.edit ? 'Save it' : 'Log it'}: ${[ratingSpoken(d.rating, mode, d.liked), unit, when].filter(Boolean).join(', ')}`
-  return { text, label }
+  const parts: SavePart[] = [
+    { t: verb, k: 'verb' },
+    { t: bit, k: 'bit' },
+    ...(unit ? [{ t: unit, k: 'unit' } as const] : []),
+    ...(when ? [{ t: when, k: 'when' } as const] : []),
+  ]
+  const text = parts.map((p) => p.t).join(' · ')
+  const label = `${opts.edit ? 'Save' : 'Log'}: ${[ratingSpoken(d.rating, mode, d.liked), unit, when].filter(Boolean).join(', ')}`
+  return { text, label, parts }
 }
+
+/** One piece of the save button's text; a narrow button drops 'when', then 'unit' (CSS, .ls-p). */
+export type SavePart = { t: string; k: 'verb' | 'bit' | 'unit' | 'when' }
 
 /** A tag as typed → stored: trimmed, lowercase, no leading #, no commas. */
 export const cleanTag = (t: string) => t.trim().toLowerCase().replace(/^#+/, '').replace(/,/g, '').trim()

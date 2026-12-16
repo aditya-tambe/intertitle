@@ -5,6 +5,7 @@
  *  - signed in: who, last synced, waiting, sync now, sign out (keep a copy here / erase it).
  */
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useMeta } from '../../db/meta'
 import { pendingCount } from '../../db/outbox'
 import { formatClock, formatFullDate, toLocalDate, today } from '../../lib/dates'
 import { plural } from '../../lib/text'
@@ -13,10 +14,12 @@ import { Seg } from '../../look/Seg'
 import { toast } from '../../look/toastStore'
 import { SubHead, TextField } from '../settings/parts'
 import { FieldError, isAppleEnabled, isSyncConfigured, signInWithApple, signInWithGoogle, signInWithUsername, signOut, signUpWithUsername } from './auth'
-import { syncNow } from './engine'
+import { adoptForeignRows, META_SYNC_REJECTED, retryRejected, syncNow } from './engine'
+import { countForeign, META_FOREIGN_ROWS, type ForeignRows } from './owners'
 import { syncLine, useSyncStatus } from './status'
 import { setRuntime, useSyncRuntime, type SyncUser } from './store'
 import { PASSWORD_MIN } from './username'
+import { needsHomeScreen, useLocalAccount, type LocalAccount } from './localAccount'
 
 const Code = ({ children }: { children: ReactNode }) => <code>{children}</code>
 
@@ -64,7 +67,7 @@ interface FormErrors {
   form?: string
 }
 
-function SignedOut({ authError }: { authError: string | null }) {
+function SignedOut({ authError, local }: { authError: string | null; local: LocalAccount | null }) {
   const online = useOnline()
   const [mode, setMode] = useState<Mode>('signin')
   const [username, setUsername] = useState('')
@@ -115,9 +118,18 @@ function SignedOut({ authError }: { authError: string | null }) {
   return (
     <section className="blk dark" aria-labelledby="so-h">
       <h2 className="disp sec-t" id="so-h">
-        sign in.
+        {local ? 'back up your diary.' : 'sign in.'}
       </h2>
-      <p className="set-p">sync your diary, shelf and watchlist between devices. logging still works offline; changes wait here until you're back.</p>
+      {local ? (
+        <>
+          <p className="set-p">
+            {local.name}, your diary lives only on this device. a lost phone or a cleared browser would take it with it. sign in and everything here uploads to your account, then stays in step on every device.
+          </p>
+          {needsHomeScreen() && <p className="set-p">on iphone, until you sign in: add intertitle to your home screen (share → add to home screen) so safari doesn't clear it after a week away.</p>}
+        </>
+      ) : (
+        <p className="set-p">sync your diary, shelf and watchlist between devices. logging still works offline; changes wait here until you're back.</p>
+      )}
       {!online && <p className="set-err">you're offline. sign in when you're back.</p>}
       <div className="set-btns stack">
         <button className="btn primary wide" type="button" onClick={() => void oauth('google')} disabled={disabled}>
@@ -201,6 +213,28 @@ function SignedIn({ user, error }: { user: SyncUser; error: string | null }) {
   const [unsent, setUnsent] = useState<number | null>(null)
   const syncing = status.state === 'syncing'
   const who = user.username ?? user.email ?? 'your account'
+  const held = countForeign(useMeta<ForeignRows>(META_FOREIGN_ROWS, {}) ?? {})
+  const heldN = held.entries + held.watchlist
+  const refused = useMeta<string[]>(META_SYNC_REJECTED, [])?.length ?? 0
+  const [moving, setMoving] = useState(false)
+  const [heldAsk, setHeldAsk] = useState(false)
+
+  const moveHeld = async () => {
+    setMoving(true)
+    try {
+      const n = await adoptForeignRows()
+      toast(n ? `moved ${plural(n, 'film')} into your account. syncing.` : 'nothing left to move.')
+    } catch {
+      toast("couldn't move them. try again.")
+    } finally {
+      setMoving(false)
+      setHeldAsk(false)
+    }
+  }
+  const retry = async () => {
+    const n = await retryRejected()
+    toast(n ? `trying ${plural(n, 'change')} again.` : 'those rows are gone from this device.')
+  }
 
   const doSignOut = async (erase: boolean, force = false) => {
     setLeaving(erase ? 'erase' : 'keep')
@@ -259,6 +293,49 @@ function SignedIn({ user, error }: { user: SyncUser; error: string | null }) {
         </p>
       )}
       {!online && <p className="cap set-note">offline. changes wait on this device and sync when you're back.</p>}
+      {refused > 0 && (
+        <div className="set-confirm" role="status">
+          <p className="set-p">
+            your account turned down {plural(refused, 'change')} from this device, so {refused === 1 ? "it isn't" : "they aren't"} backed up. {refused === 1 ? "it's" : "they're"} still here.
+          </p>
+          <div className="set-btns">
+            <button className="btn ghost" type="button" onClick={() => void retry()} disabled={!online || syncing}>
+              try again
+            </button>
+          </div>
+        </div>
+      )}
+      {heldN > 0 && (
+        <div className="set-confirm" aria-labelledby="held-h">
+          <h3 className="disp h4 set-k" id="held-h">
+            kept for another account.
+          </h3>
+          <p className="set-p">
+            this device also holds{' '}
+            {[held.entries ? plural(held.entries, 'diary entry', 'diary entries') : '', held.watchlist ? plural(held.watchlist, 'watchlist film') : ''].filter(Boolean).join(' and ')} from an
+            account that signed out here. they stay out of yours.
+          </p>
+          {heldAsk ? (
+            <>
+              <p className="set-p">only if they're yours: on a shared device they'd become part of your diary for good.</p>
+              <div className="set-btns">
+                <button className="btn primary" type="button" onClick={() => void moveHeld()} disabled={moving} autoFocus>
+                  {moving ? 'moving…' : 'yes, move them here'}
+                </button>
+                <button className="btn ghost" type="button" onClick={() => setHeldAsk(false)} disabled={moving}>
+                  cancel
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="set-btns">
+              <button className="btn ghost" type="button" onClick={() => setHeldAsk(true)}>
+                they're mine, move them here
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       {!asking ? (
         <div className="set-btns">
           <button className="btn popb" type="button" onClick={() => void syncNow()} disabled={!online || syncing}>
@@ -319,7 +396,14 @@ export function AccountPage() {
   const configured = isSyncConfigured()
   const rt = useSyncRuntime()
   const status = useSyncStatus()
-  const cap = !configured ? 'everything stays on this device for now.' : rt.user ? syncLine(status).toLowerCase() + '.' : 'one diary, every device.'
+  const local = useLocalAccount() ?? null
+  const cap = !configured
+    ? 'everything stays on this device for now.'
+    : rt.user
+      ? syncLine(status).toLowerCase() + '.'
+      : local
+        ? `${local.name}'s diary · only on this device.`
+        : 'one diary, every device.'
   return (
     <>
       <SubHead title="account." cap={cap} />
@@ -332,7 +416,7 @@ export function AccountPage() {
       ) : rt.user ? (
         <SignedIn user={rt.user} error={rt.phase === 'error' ? rt.error : null} />
       ) : (
-        <SignedOut authError={rt.authError} />
+        <SignedOut authError={rt.authError} local={local} />
       )}
     </>
   )

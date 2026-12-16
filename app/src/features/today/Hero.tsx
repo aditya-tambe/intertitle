@@ -182,7 +182,7 @@ function Pick({ d }: { d: TodayData }) {
           <p className="cap th-done">done and dusted. ✶</p>
         ) : (
           <button className="btn primary sm" type="button" data-open-log={tn.key}>
-            watched it? log it <Icon name="check" />
+            log <Icon name="plus" />
           </button>
         )}
       </div>

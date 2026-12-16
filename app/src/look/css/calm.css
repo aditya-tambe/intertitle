@@ -1,4 +1,4 @@
-/* Intertitle · calm. Ported from mockups/f-calm/css/calm.css, every rule scoped to html[data-tone="calm"].
+/* Love, Cinema · calm. Ported from mockups/f-calm/css/calm.css, every rule scoped to html[data-tone="calm"].
    The scope is wrapped in :where() so it adds no specificity: this sheet loads last and wins exactly where the
    mockup's calm.css won, and loses exactly where it lost. Selectors that target <html> itself keep their `html`
    type selector (html:where([data-tone="calm"])) so they still match base.css's `html, body` weight.
@@ -34,18 +34,18 @@ html:where([data-tone="calm"]), :where(html[data-tone="calm"]) body, :where(html
 
 /* ---------- 2. posters are content ---------- */
 :where(html[data-tone="calm"]) img.duo { filter: none; }
-:where(html[data-tone="calm"]) .pc img.duo, :where(html[data-tone="calm"]) .pcw img.duo, :where(html[data-tone="calm"]) .pcw .pc:hover .peel img.duo.top, :where(html[data-tone="calm"]) .pcw .pc:focus-visible .peel img.duo.top,
-:where(html[data-tone="calm"]) .pcw .pc:active .peel img.duo.top { filter: none !important; }
+:where(html[data-tone="calm"]) .pc img.duo, :where(html[data-tone="calm"]) .pcw img.duo, :where(html[data-tone="calm"]) .pcw .pc:focus-visible .peel img.duo.top, :where(html[data-tone="calm"]) .pcw .pc:active .peel img.duo.top { filter: none !important; }
+@media (hover: hover) { :where(html[data-tone="calm"]) .pcw .pc:hover .peel img.duo.top { filter: none !important; } }
 :where(html[data-tone="calm"]) .peel .top { clip-path: none !important; }
 :where(html[data-tone="calm"]) .peel .base { display: none; }
-:where(html[data-tone="calm"]) .hero-art img.duo, :where(html[data-tone="calm"]) .th-arch img.duo, :where(html[data-tone="calm"]) .yearcard img.duo { filter: url(#duo); }
+:where(html[data-tone="calm"]) .hero-art img.duo, :where(html[data-tone="calm"]) .th-arch img.duo, :where(html[data-tone="calm"]) .yearcard img.duo { filter: var(--lv,) url(#duo); }
 :where(html[data-tone="calm"]) .film[data-pal] img.duo { filter: none; }
-:where(html[data-tone="calm"]) .fh-art img.duo { filter: url(#duo); }
-:where(html[data-tone="calm"]) .film[data-pal="0"] .fh-art img.duo { filter: url(#duo-0); }
-:where(html[data-tone="calm"]) .film[data-pal="1"] .fh-art img.duo { filter: url(#duo-1); }
-:where(html[data-tone="calm"]) .film[data-pal="2"] .fh-art img.duo { filter: url(#duo-2); }
-:where(html[data-tone="calm"]) .film[data-pal="3"] .fh-art img.duo { filter: url(#duo-3); }
-:where(html[data-tone="calm"]) .film[data-pal="4"] .fh-art img.duo { filter: url(#duo-4); }
+:where(html[data-tone="calm"]) .fh-art img.duo { filter: var(--lv,) url(#duo); }
+:where(html[data-tone="calm"]) .film[data-pal="0"] .fh-art img.duo { filter: var(--lv,) url(#duo-0); }
+:where(html[data-tone="calm"]) .film[data-pal="1"] .fh-art img.duo { filter: var(--lv,) url(#duo-1); }
+:where(html[data-tone="calm"]) .film[data-pal="2"] .fh-art img.duo { filter: var(--lv,) url(#duo-2); }
+:where(html[data-tone="calm"]) .film[data-pal="3"] .fh-art img.duo { filter: var(--lv,) url(#duo-3); }
+:where(html[data-tone="calm"]) .film[data-pal="4"] .fh-art img.duo { filter: var(--lv,) url(#duo-4); }
 /* real posters need a quiet frame, not a coloured slab */
 :where(html[data-tone="calm"]) .pimg, :where(html[data-tone="calm"]) .dcard .pimg { background: var(--fg); }
 
@@ -63,13 +63,11 @@ html:where([data-tone="calm"]), :where(html[data-tone="calm"]) .film { --pop-rea
 :where(html[data-tone="calm"]) .cap { text-transform: none; letter-spacing: 0; font-weight: 550; font-size: .9375rem; line-height: 1.42; }
 :where(html[data-tone="calm"]) .kick { text-transform: none; letter-spacing: .005em; font-weight: 700; font-size: .875rem; }
 :where(html[data-tone="calm"]) .meta { text-transform: none; letter-spacing: .005em; font-weight: 600; font-size: .875rem; }
-:where(html[data-tone="calm"]) .pc .pt { text-transform: none; letter-spacing: 0; font-weight: 700; font-size: .8125rem; }
-:where(html[data-tone="calm"]) .tab span { text-transform: none; letter-spacing: .01em; font-size: 11.5px; }
+:where(html[data-tone="calm"]) .pc .pt { text-transform: lowercase; letter-spacing: 0; font-weight: 700; font-size: .8125rem; }
+:where(html[data-tone="calm"]) .tab span { text-transform: none; letter-spacing: .01em; font-size: .7188rem; }
 
-/* ---------- 5. page titles: big, not half the screen ---------- */
-:where(html[data-tone="calm"]) .today-hero .giant, :where(html[data-tone="calm"]) .diary-head .giant, :where(html[data-tone="calm"]) .shelf-head .giant, :where(html[data-tone="calm"]) .set-head .giant, :where(html[data-tone="calm"]) .stats-hero .giant:first-of-type { font-size: clamp(64px, 23vw, 100px) !important; }
+/* ---------- 5. page titles: big, not half the screen (phones: scale.css --gmax) ---------- */
 :where(html[data-tone="calm"]) .sec-head .disp { font-size: 40px; }
-:where(html[data-tone="calm"]) .page .you .giant { font-size: clamp(56px, 17vw, 84px) !important; }
 :where(html[data-tone="calm"]) .st-badge { display: none; }
 @media (max-width: 999px) {
   :where(html[data-tone="calm"]) .shelf-head .giant.has-art .hero-art { width: 40%; right: -2%; }
@@ -82,7 +80,6 @@ html:where([data-tone="calm"]), :where(html[data-tone="calm"]) .film { --pop-rea
   :where(html[data-tone="calm"]) .today-hero .giant { font-size: clamp(150px, 15vw, 230px) !important; }
   :where(html[data-tone="calm"]) .page .shelf-head .giant.has-art .hero-art { width: 24%; right: 2%; }
   :where(html[data-tone="calm"]) .shelf-head .giant.has-art { margin-top: 56px; }
-  :where(html[data-tone="calm"]) .shelf-head .sh-year { top: auto; bottom: 30px; }
 }
 
 /* the slim header that takes over from the page title on scroll (look/Minibar.tsx; rendered in calm only) */
@@ -95,8 +92,16 @@ html:where([data-tone="calm"]), :where(html[data-tone="calm"]) .film { --pop-rea
 :where(html[data-tone="calm"]) .minibar.on { transform: none; pointer-events: auto; }
 :where(html[data-tone="calm"]) .minibar button {
   all: unset; cursor: pointer; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-family: var(--display); font-weight: 600; font-size: 24px; line-height: 1; text-transform: lowercase;
+  font-family: var(--display); font-weight: 600; font-size: 1.5rem; line-height: 1; text-transform: lowercase;
   font-variation-settings: "SOFT" 100, "WONK" 1; letter-spacing: -.02em;
 }
 :where(html[data-tone="calm"]) .minibar button:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; border-radius: 4px; }
 :where(html[data-tone="calm"]).rm .minibar { transition: none; }
+
+/* D22: the page title folds into the slim header. The header used to drop in from above while the title went up
+   (two things moving apart); now its paper appears in place and the title rises into it from below. */
+:where(html[data-tone="calm"]) .minibar { transform: none; opacity: 0; overflow: hidden; transition: opacity .16s; }
+:where(html[data-tone="calm"]) .minibar.on { opacity: 1; }
+:where(html[data-tone="calm"]) .minibar button { transform: translateY(120%); transition: transform .36s var(--spring); }
+:where(html[data-tone="calm"]) .minibar.on button { transform: none; }
+:where(html[data-tone="calm"]).rm .minibar button { transition: none; }

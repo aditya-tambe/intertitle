@@ -5,12 +5,16 @@
  *   3 "three."     pick three films you'd defend (classics + this week's trending via the proxy, live search);
  *                  they're saved as loved seeds (logic.ts LOVED_SEEDS_KEY), not as diary or watchlist rows
  *   4 "any exes?"  Letterboxd import with the real importer (progress, rate-limit pauses), or start fresh
- *   5 "roll it."   your three on a fan + marquee; "open my diary" sets meta onboarding.done and goes to /
- * Skip anywhere: the ≡ menu (start over / skip to the end / skip setup) and "skip setup" on the first card.
+ *   5 "whose diary?" the account: Google, username + password (sync), or "keep it on this phone" (a name only,
+ *                  sync/localAccount.ts). Required: nothing past this card opens until one is chosen.
+ *   6 "roll it."   your three on a fan + marquee; "open my diary" sets meta onboarding.done and goes to /
+ * Skip anywhere: the ≡ menu (start over / skip to the end / skip setup) and "skip setup" on the first card; skipping
+ * lands on the account card when there is no account yet. Google sign-in leaves the page: the picks wait in
+ * sessionStorage and the provider sends the browser back to the account card.
  * The card track is the mockup's hand-rolled spring with drag + fling (imperative, no re-render per frame);
  * hidden tabs and reduced motion settle instantly.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { paths } from '../../lib/routes'
@@ -23,14 +27,55 @@ import { menuOpen, openMenu } from '../../look/menuStore'
 import { PALETTES, setPalette } from '../../look/palette'
 import { toast } from '../../look/toastStore'
 import { useSettings } from '../../settings/settings'
+import { useOnline } from '../../lib/useOnline'
 import { getImportState, pickFiles, startImport, useImportState } from '../data/importState'
 import { doneLine, IMPORT_ACCEPT, useRatePause } from '../data/importUi'
+import {
+  FieldError,
+  isSyncConfigured,
+  LOCAL_NAME_MAX,
+  nameError,
+  needsHomeScreen,
+  setLocalAccount,
+  signInWithGoogle,
+  signInWithUsername,
+  signUpWithUsername,
+  useLocalAccount,
+  useSyncRuntime,
+} from '../sync'
+import { PASSWORD_MIN } from '../sync/username'
 import { completeOnboarding, MAX_SEEDS, safeReturnPath, saveLovedSeeds, togglePick } from './logic'
 import { ART, CLASSICS, interleave, LOGOS } from './snapshot'
 import './onboarding.css'
 
-const N = 5
-const STEP_NAMES = ['hello', 'pick your colours', 'three films you love', 'bring your history', 'done']
+const N = 6
+/** The account card: nothing after it opens until an account is chosen. */
+const ACCT = 4
+/** Card layouts hold from this height up; shorter screens get the card scaled down (layout()). */
+const DESIGN_H = 700
+/** A framed card (≥600px wide) is never shorter than this on screen: below it the stage scrolls instead. */
+const MIN_FRAMED_H = 560
+const STEP_NAMES =['hello', 'pick your colours', 'three films you love', 'bring your history', 'your account', 'done']
+type SheetKind = 'import' | 'user' | 'local'
+const SHEET_OPENER: Record<SheetKind, string> = { import: 'btn-import', user: 'btn-user', local: 'btn-local' }
+
+/* Google sign-in leaves the page; what was picked so far waits here for the way back (read once per load). */
+const RESUME_KEY = 'intertitle-ob-resume'
+type Resume = { picks: MediaSummary[]; fresh: boolean }
+let resumed: Resume | null | undefined
+function takeResume(): Resume | null {
+  if (resumed !== undefined) return resumed
+  resumed = null
+  try {
+    const raw = sessionStorage.getItem(RESUME_KEY)
+    sessionStorage.removeItem(RESUME_KEY)
+    const v = raw ? (JSON.parse(raw) as Resume) : null
+    if (v && Array.isArray(v.picks)) resumed = { picks: v.picks.slice(0, MAX_SEEDS), fresh: !!v.fresh }
+  } catch {
+    /* private mode or bad JSON: start clean */
+  }
+  return resumed
+}
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
 const rot = (id: number) => ((((id * 9301 + 49297) % 233280) / 233280) - 0.5) * 6
 const SLOT_TILT = [-7, 3, 9]
@@ -52,7 +97,7 @@ function FadeImg({ src, alt = '', className = 'duo fade', loading }: { src: stri
 function Bar({ step, onMenu }: { step: number; onMenu: (btn: HTMLButtonElement) => void }) {
   return (
     <header className="bar">
-      <span className="wordmark">Intertitle</span>
+      <span className="wordmark">Love, Cinema</span>
       <ol className="ticks" aria-hidden="true">
         {Array.from({ length: N }, (_, j) => (
           <li key={j} className={j === step ? 'on' : j < step ? 'done' : undefined} />
@@ -66,8 +111,8 @@ function Bar({ step, onMenu }: { step: number; onMenu: (btn: HTMLButtonElement) 
   )
 }
 
-const Next = ({ label, onClick }: { label: string; onClick?: () => void }) => (
-  <button className="btn primary" type="button" data-next="" onClick={onClick}>
+const Next = ({ label, onClick, disabled }: { label: string; onClick?: () => void; disabled?: boolean }) => (
+  <button className="btn primary" type="button" data-next="" onClick={onClick} disabled={disabled}>
     <span className="lbl">{label}</span> <span className="arr" aria-hidden="true">→</span>
   </button>
 )
@@ -119,13 +164,24 @@ export function Onboarding() {
   const navigate = useNavigate()
   const location = useLocation()
   const from = (location.state as { from?: unknown } | null)?.from
-  const startStep = clamp((parseInt(new URLSearchParams(location.search).get('step') ?? '', 10) || 1) - 1, 0, N - 1)
+  // a deep link never lands past the account card (it shows who is signed in, or asks)
+  const startStep = clamp((parseInt(new URLSearchParams(location.search).get('step') ?? '', 10) || 1) - 1, 0, ACCT)
   const [settings] = useSettings()
 
   const [i, setI] = useState(startStep)
   const iRef = useRef(startStep)
-  const [picks, setPicks] = useState<MediaSummary[]>([])
-  const [fresh, setFresh] = useState(false)
+  const [picks, setPicks] = useState<MediaSummary[]>(() => takeResume()?.picks ?? [])
+  const [fresh, setFresh] = useState(() => takeResume()?.fresh ?? false)
+
+  // the account: a signed-in user, or a local (this-phone) one
+  const rt = useSyncRuntime()
+  const local = useLocalAccount()
+  const configured = isSyncConfigured()
+  const hasAccount = !!rt.user || !!local
+  const hasAcctRef = useRef(hasAccount)
+  useEffect(() => {
+    hasAcctRef.current = hasAccount
+  }, [hasAccount])
 
   const rootRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLElement>(null)
@@ -133,9 +189,12 @@ export function Onboarding() {
   const cards = useRef<(HTMLElement | null)[]>([])
 
   /* ---------- the track: layout, spring, render (imperative) ---------- */
-  const m = useRef({ cw: 375, ch: 812, gap: 14, step: 389, offset: 0, x: 0, v: 0, target: 0, running: false, lastT: 0, watchdog: 0 as ReturnType<typeof setTimeout> | 0 })
+  const m = useRef({ cw: 375, ch: 812, gap: 14, step: 389, offset: 0, x: 0, v: 0, target: 0, running: false, lastT: 0, shrink: 0.05, watchdog: 0 as ReturnType<typeof setTimeout> | 0 })
   const posFor = (n: number) => m.current.offset - n * m.current.step
 
+  // Per frame, write transform/opacity straight onto the few moving parts of each card. (Setting custom
+  // properties on the card instead made the browser restyle every element inside it, every frame.)
+  const lastPar = useRef<string[]>([])
   const render = useCallback(() => {
     const s = m.current
     const track = trackRef.current
@@ -145,9 +204,21 @@ export function Onboarding() {
     const par = reduce() ? 0 : 1
     cards.current.forEach((c, k) => {
       if (!c) return
-      const d = (s.x + k * s.step + s.cw / 2 - vc) / s.step
-      c.style.setProperty('--d', (clamp(d, -2, 2) * par).toFixed(4))
-      c.style.setProperty('--ad', Math.min(1, Math.abs(d)).toFixed(4))
+      const raw = (s.x + k * s.step + s.cw / 2 - vc) / s.step
+      const d = +(clamp(raw, -2, 2) * par).toFixed(3)
+      const ad = +Math.min(1, Math.abs(raw)).toFixed(3)
+      const key = `${d}|${ad}|${s.shrink}`
+      if (lastPar.current[k] === key) return
+      lastPar.current[k] = key
+      c.style.transform = ad ? `scale(${(1 - ad * s.shrink).toFixed(4)})` : ''
+      const move = (sel: string, px: number, pre = '') => {
+        for (const el of c.querySelectorAll<HTMLElement>(sel)) el.style.transform = d ? `${pre}translate3d(${(d * px).toFixed(2)}px,0,0)` : pre.trim()
+      }
+      move('.giant', -22)
+      move('.art', 78)
+      move('.badge', 110)
+      move('.marquee', 40, 'rotate(-4.5deg) ')
+      for (const el of c.querySelectorAll<HTMLElement>('.dim')) el.style.opacity = (ad * 0.62).toFixed(3)
     })
   }, [])
 
@@ -155,22 +226,43 @@ export function Onboarding() {
     const s = m.current
     const W = innerWidth
     const H = innerHeight
-    if (W >= 900) {
-      s.ch = Math.round(Math.min(812, H - 96))
-      s.cw = Math.round((s.ch * 375) / 812)
-      s.gap = 44
+    // Every card is laid out for a phone at least DESIGN_H tall. A shorter one draws the card at DESIGN_H and
+    // scales it down to fit (.cin), instead of letting the top and bottom halves collide.
+    // From 600px wide (tablets, landscape phones, desktop) the card keeps its phone shape on the dark ground;
+    // when even that can't fit the height (a landscape phone), the stage scrolls.
+    const framed = W >= 600
+    let z: number
+    let iw: number
+    let ih: number
+    const pad = W >= 900 ? 96 : 48
+    if (framed) {
+      s.ch = Math.round(Math.min(812, Math.max(MIN_FRAMED_H, H - pad)))
+      z = Math.min(1, s.ch / DESIGN_H)
+      ih = s.ch / z
+      iw = 375
+      s.cw = Math.round(iw * z)
+      s.gap = W >= 900 ? 44 : 28
     } else {
       s.cw = W
       s.ch = H
+      z = Math.min(1, H / DESIGN_H)
+      iw = W / z
+      ih = H / z
       s.gap = 14
     }
     s.step = s.cw + s.gap
     s.offset = (W - s.cw) / 2
     const root = rootRef.current
     if (root) {
-      root.style.setProperty('--cw', `${s.cw}px`)
-      root.style.setProperty('--ch', `${s.ch}px`)
+      root.classList.toggle('framed', framed)
+      root.classList.toggle('tall', framed && s.ch + pad > H)
+      root.style.setProperty('--ocw', `${s.cw}px`)
+      root.style.setProperty('--och', `${s.ch}px`)
+      root.style.setProperty('--cw', `${iw.toFixed(2)}px`)
+      root.style.setProperty('--ch', `${ih.toFixed(2)}px`)
+      root.style.setProperty('--z', z.toFixed(4))
       root.style.setProperty('--gap', `${s.gap}px`)
+      s.shrink = parseFloat(getComputedStyle(root).getPropertyValue('--shrink')) || 0.05
       fitGiants(root)
     }
     s.x = s.target = posFor(iRef.current)
@@ -247,6 +339,7 @@ export function Onboarding() {
   const go = useCallback(
     (n: number, opts: { focus?: boolean } = {}) => {
       n = clamp(n, 0, N - 1)
+      if (n > ACCT && !hasAcctRef.current) n = ACCT // the account comes first
       const cur = iRef.current
       if (n !== cur) {
         dirRef.current = Math.sign(n - cur)
@@ -287,7 +380,7 @@ export function Onboarding() {
   }, [layout, render])
 
   useEffect(() => {
-    document.title = 'welcome · Intertitle'
+    document.title = 'welcome · Love, Cinema'
   }, [])
 
   // entrance choreography on the active card (a bonus: content is complete without .enter, which always comes off)
@@ -368,7 +461,7 @@ export function Onboarding() {
     e.preventDefault()
     let nx = d.x0 + (e.clientX - d.sx)
     const max = posFor(0)
-    const min = posFor(N - 1)
+    const min = posFor(hasAcctRef.current ? N - 1 : ACCT) // no account yet: the account card is the end
     if (nx > max) nx = max + (nx - max) * 0.32 // rubber band
     if (nx < min) nx = min + (nx - min) * 0.32
     s.x = nx
@@ -452,6 +545,10 @@ export function Onboarding() {
   const finish = useCallback(
     async (to: string) => {
       if (finishing.current) return
+      if (!hasAcctRef.current) {
+        go(ACCT)
+        return
+      }
       finishing.current = true
       try {
         if (picks.length) await saveLovedSeeds(picks).catch(() => undefined)
@@ -462,8 +559,9 @@ export function Onboarding() {
       if (getImportState().s === 'running') toast('the import keeps going in the background.', { action: { label: 'see it →', href: `${paths.data}#import` } })
       navigate(to, { replace: true })
     },
-    [picks, navigate],
+    [picks, navigate, go],
   )
+  // skipping still needs an account: with none, it skips to the account card
   const skip = () => void finish(safeReturnPath(from))
 
   const onMenu = (btn: HTMLButtonElement) =>
@@ -604,7 +702,17 @@ export function Onboarding() {
     setSheet('out')
     setTimeout(end, 260)
   }, [])
-  const closeSheetRef = useRef(() => closeSheet(() => document.getElementById('btn-import')?.focus({ preventScroll: true })))
+  const [sheetKind, setSheetKind] = useState<SheetKind>('import')
+  const sheetKindRef = useRef(sheetKind)
+  useEffect(() => {
+    sheetKindRef.current = sheetKind
+  }, [sheetKind])
+  const openSheet = (k: SheetKind) => {
+    sheetKindRef.current = k
+    setSheetKind(k)
+    setSheet('open')
+  }
+  const closeSheetRef = useRef(() => closeSheet(() => document.getElementById(SHEET_OPENER[sheetKindRef.current])?.focus({ preventScroll: true })))
   const onFiles = async (files: File[]) => {
     closeSheet()
     setAsked(true)
@@ -634,7 +742,81 @@ export function Onboarding() {
     if (st.s === 'done' && asked) announce(`import finished. ${doneLine(st)}`)
   }, [st, asked])
 
-  /* ---------- 5 · done ---------- */
+  /* ---------- 5 · account ---------- */
+  const online = useOnline()
+  const [busy, setBusy] = useState<null | 'google' | 'user' | 'local'>(null)
+  const [acctErr, setAcctErr] = useState<string | null>(null)
+  const [choosing, setChoosing] = useState(false) // "sign in instead" after picking this phone
+  const [uMode, setUMode] = useState<'signup' | 'signin'>('signup')
+  const [uName, setUName] = useState('')
+  const [uPass, setUPass] = useState('')
+  const [uErr, setUErr] = useState<{ username?: string; password?: string; form?: string }>({})
+  const [lName, setLName] = useState('')
+  const [lErr, setLErr] = useState<string | null>(null)
+  const importBusy = st.s === 'reading' || st.s === 'running'
+  const shownErr = acctErr ?? rt.authError
+  const toNext = () => {
+    hasAcctRef.current = true
+    setChoosing(false)
+    closeSheet(() => go(ACCT + 1))
+  }
+  const google = async () => {
+    setAcctErr(null)
+    setBusy('google')
+    try {
+      sessionStorage.setItem(RESUME_KEY, JSON.stringify({ picks, fresh } satisfies Resume))
+    } catch {
+      /* the picks are also saved below */
+    }
+    try {
+      if (picks.length) await saveLovedSeeds(picks).catch(() => undefined)
+      await signInWithGoogle(`${paths.welcome}?step=${ACCT + 1}`)
+      // the browser now leaves for Google and comes back to this card
+    } catch (e) {
+      setAcctErr(e instanceof Error ? e.message : String(e))
+      setBusy(null)
+    }
+  }
+  const submitUser = async (e: FormEvent) => {
+    e.preventDefault()
+    if (busy) return
+    setUErr({})
+    setBusy('user')
+    try {
+      if (uMode === 'signup') await signUpWithUsername(uName, uPass)
+      else await signInWithUsername(uName, uPass)
+      setBusy(null)
+      setUPass('')
+      toast(uMode === 'signup' ? 'account made. your diary syncs from here.' : 'signed in. syncing your diary.')
+      toNext()
+    } catch (err) {
+      if (err instanceof FieldError) setUErr({ [err.field]: err.message })
+      else setUErr({ form: err instanceof Error ? err.message : String(err) })
+      setBusy(null)
+    }
+  }
+  const submitLocal = async (e: FormEvent) => {
+    e.preventDefault()
+    if (busy) return
+    const er = nameError(lName)
+    if (er) {
+      setLErr(er)
+      return
+    }
+    setBusy('local')
+    try {
+      await setLocalAccount(lName)
+      setBusy(null)
+      toNext()
+    } catch {
+      setLErr("couldn't save that. try again?")
+      setBusy(null)
+    }
+  }
+  const who = rt.user ? (rt.user.username ?? rt.user.email ?? 'you') : (local?.name ?? '')
+  const showChoices = configured && !rt.user && (!local || choosing)
+
+  /* ---------- 6 · done ---------- */
   const shown = picks.length ? picks : base.slice(0, 3)
   const stat = imported ? `${plural(st.summary.created, 'entry', 'entries')} already on your shelf.` : fresh ? 'a blank page. very auteur of you.' : ''
 
@@ -648,13 +830,13 @@ export function Onboarding() {
   return (
     <div className="ob" ref={rootRef}>
       <p className="desk-hint" aria-hidden="true">
-        <b>Intertitle</b> · setting up <span>drag, fling, or use ← →</span>
+        <b>Love, Cinema</b> · setting up <span>drag, fling, or use ← →</span>
       </p>
       <main
         className="stage"
         id="stage"
         aria-roledescription="carousel"
-        aria-label="Set up Intertitle"
+        aria-label="Set up Love, Cinema"
         ref={stageRef}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -664,7 +846,8 @@ export function Onboarding() {
       >
         <div className="track" id="track" ref={trackRef}>
           {/* 1 · HELLO */}
-          <section className={`card light c1${i === 0 ? ' is-active' : ''}`} aria-label="Step 1 of 5: hello" {...card(0)}>
+          <section className={`card light c1${i === 0 ? ' is-active' : ''}`} aria-label="Step 1 of 6: hello" {...card(0)}>
+            <div className="cin">
             <Bar step={0} onMenu={onMenu} />
             <Giant as="h1" text="wait." fit={0.98} max={300} />
             <div className="art art-arch">
@@ -688,11 +871,13 @@ export function Onboarding() {
               </button>
               <Next label="let's go" />
             </nav>
+            </div>
             <div className="dim" aria-hidden="true" />
           </section>
 
           {/* 2 · COLOURS */}
-          <section className={`card dark c2${i === 1 ? ' is-active' : ''}`} aria-label="Step 2 of 5: pick your colours" {...card(1)}>
+          <section className={`card dark c2${i === 1 ? ' is-active' : ''}`} aria-label="Step 2 of 6: pick your colours" {...card(1)}>
+            <div className="cin">
             <Bar step={1} onMenu={onMenu} />
             <Giant as="h2" text="mood?" fit={0.86} max={300} />
             <div className="art art-circle">
@@ -742,11 +927,13 @@ export function Onboarding() {
               <Back />
               <Next label="this one" />
             </nav>
+            </div>
             <div className="dim" aria-hidden="true" />
           </section>
 
           {/* 3 · THREE FILMS */}
-          <section className={`card light c3${i === 2 ? ' is-active' : ''}`} aria-label="Step 3 of 5: three films you love" {...card(2)}>
+          <section className={`card light c3${i === 2 ? ' is-active' : ''}`} aria-label="Step 3 of 6: three films you love" {...card(2)}>
+            <div className="cin">
             <Bar step={2} onMenu={onMenu} />
             <Giant as="h2" text="three." fit={0.94} max={300} />
             <p className="caption">three films you'd defend in a car park at 2am. no pressure.</p>
@@ -841,11 +1028,13 @@ export function Onboarding() {
               </span>
               <Next label={picks.length === MAX_SEEDS ? 'lock in' : 'skip'} />
             </nav>
+            </div>
             <div className="dim" aria-hidden="true" />
           </section>
 
           {/* 4 · HISTORY */}
-          <section className={`card dark c4${i === 3 ? ' is-active' : ''}`} aria-label="Step 4 of 5: bring your history" {...card(3)}>
+          <section className={`card dark c4${i === 3 ? ' is-active' : ''}`} aria-label="Step 4 of 6: bring your history" {...card(3)}>
+            <div className="cin">
             <Bar step={3} onMenu={onMenu} />
             <Giant as="h2" text="any|exes?" fit={0.8} max={300} />
             <div className="art art-strip">
@@ -873,7 +1062,7 @@ export function Onboarding() {
                       {st.message}
                     </p>
                   )}
-                  <button className="btn primary wide" type="button" id="btn-import" onClick={() => setSheet('open')}>
+                  <button className="btn primary wide" type="button" id="btn-import" onClick={() => openSheet('import')}>
                     import from letterboxd <span className="arr" aria-hidden="true">↑</span>
                   </button>
                   <button
@@ -918,7 +1107,7 @@ export function Onboarding() {
                 </div>
               )}
             </div>
-            {sheet ? (
+            {sheet && sheetKind === 'import' ? (
               <>
                 <div className="sheet-scrim" onClick={() => closeSheet()} />
                 <div className={`sheet${sheet === 'out' ? ' out' : ''}`} role="dialog" aria-modal="true" aria-labelledby="sheet-title">
@@ -955,12 +1144,215 @@ export function Onboarding() {
               <Back />
               <Next label={importing && st.s !== 'error' ? 'next' : 'skip'} />
             </nav>
+            </div>
             <div className="dim" aria-hidden="true" />
           </section>
 
-          {/* 5 · DONE */}
-          <section className={`card light c5${i === 4 ? ' is-active' : ''}`} aria-label="Step 5 of 5: done" {...card(4)}>
-            <Bar step={4} onMenu={onMenu} />
+          {/* 5 · ACCOUNT */}
+          <section className={`card light c6${i === ACCT ? ' is-active' : ''}`} aria-label="Step 5 of 6: your account" {...card(ACCT)}>
+            <div className="cin">
+            <Bar step={ACCT} onMenu={onMenu} />
+            <Giant as="h2" text="whose|diary?" fit={0.9} max={300} />
+            <div className="art art-ticket" aria-hidden="true">
+              <div className="art-in">
+                <div className="ticket">
+                  <span className="tk-k">admit one</span>
+                  <span className="tk-name">{who || 'you'}</span>
+                  <span className="tk-row">
+                    <span>row a</span>
+                    <span>seat 1</span>
+                  </span>
+                </div>
+              </div>
+            </div>
+            <div className="acct">
+              {configured && !rt.authReady ? (
+                <p className="acct-cap">checking your sign-in…</p>
+              ) : rt.user ? (
+                <div className="acct-done" role="status">
+                  <p className="acct-who">
+                    <span className="acct-ck" aria-hidden="true">✓</span> {who}
+                  </p>
+                  <p className="acct-cap">signed in with {rt.user.method}. your diary syncs to every device you sign in on.</p>
+                </div>
+              ) : local && !choosing ? (
+                <div className="acct-done" role="status">
+                  <p className="acct-who">
+                    <span className="acct-ck" aria-hidden="true">✓</span> {local.name}
+                  </p>
+                  <p className="acct-cap">kept on this phone only. back it up any time in settings → account.</p>
+                  {configured && (
+                    <button className="btn ghost wide" type="button" onClick={() => setChoosing(true)}>
+                      sign in instead
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <p className="acct-cap" hidden={choosing}>
+                    {configured
+                      ? 'sign in and your diary follows you to every device. or keep it on this phone: just a name, nothing leaves.'
+                      : "sync isn't set up on this copy, so your diary stays on this device. what should we call you?"}
+                  </p>
+                  {shownErr && (
+                    <p className="ob-err" role="alert">
+                      {shownErr}
+                    </p>
+                  )}
+                  {!online && configured && <p className="ob-err">you're offline. signing in needs a connection; this phone works now.</p>}
+                  {showChoices && (
+                    <>
+                      <button className="btn primary wide" type="button" onClick={() => void google()} disabled={!online || busy != null || importBusy}>
+                        <svg className="g-ico" viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3Z" />
+                          <path d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22Z" />
+                          <path d="M6.4 14c-.2-.6-.3-1.3-.3-2s.1-1.4.3-2V7.4H3.1a10 10 0 0 0 0 9.2L6.4 14Z" />
+                          <path d="M12 5.9c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 0 0 3.1 7.4L6.4 10c.8-2.3 3-4.1 5.6-4.1Z" />
+                        </svg>
+                        {busy === 'google' ? 'opening google…' : 'continue with google'}
+                      </button>
+                      <button className="btn ghost wide" type="button" id="btn-user" onClick={() => openSheet('user')} disabled={!online || busy != null}>
+                        username + password
+                      </button>
+                      {importBusy && <p className="acct-note">google opens once the import finishes.</p>}
+                      <p className="acct-or" aria-hidden="true">
+                        <span>or</span>
+                      </p>
+                    </>
+                  )}
+                  <button
+                    className={`btn wide ${showChoices ? 'dashed' : 'primary'}`}
+                    type="button"
+                    id="btn-local"
+                    onClick={() => {
+                      setLName(local?.name ?? '')
+                      setLErr(null)
+                      openSheet('local')
+                    }}
+                    disabled={busy != null}
+                  >
+                    keep it on this phone
+                  </button>
+                  {choosing && (
+                    <button className="btn ghost wide" type="button" onClick={() => setChoosing(false)}>
+                      cancel
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+            {sheet && sheetKind === 'user' ? (
+              <>
+                <div className="sheet-scrim" onClick={() => closeSheet()} />
+                <form className={`sheet${sheet === 'out' ? ' out' : ''}`} role="dialog" aria-modal="true" aria-labelledby="user-title" onSubmit={(e) => void submitUser(e)} noValidate>
+                  <p className="sheet-k">syncs to every device · no email needed</p>
+                  <h3 id="user-title">{uMode === 'signup' ? 'make an account' : 'welcome back'}</h3>
+                  <div className="tabs" role="group" aria-label="Username account">
+                    <button type="button" aria-pressed={uMode === 'signup'} onClick={() => {
+                        setUMode('signup')
+                        setUErr({})
+                      }}>
+                      new here
+                    </button>
+                    <button type="button" aria-pressed={uMode === 'signin'} onClick={() => {
+                        setUMode('signin')
+                        setUErr({})
+                      }}>
+                      i have one
+                    </button>
+                  </div>
+                  <label className="ob-field">
+                    <span>username</span>
+                    <input
+                      autoFocus
+                      value={uName}
+                      onChange={(e) => setUName(e.target.value.toLowerCase())}
+                      autoComplete="username"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      maxLength={20}
+                      name="username"
+                      aria-invalid={!!uErr.username}
+                      aria-describedby="user-u-msg"
+                    />
+                    <small id="user-u-msg">{uErr.username ?? (uMode === 'signup' ? '3–20 characters: a–z, 0–9 and _' : '')}</small>
+                  </label>
+                  <label className="ob-field">
+                    <span>password</span>
+                    <input
+                      type="password"
+                      value={uPass}
+                      onChange={(e) => setUPass(e.target.value)}
+                      autoComplete={uMode === 'signup' ? 'new-password' : 'current-password'}
+                      name="password"
+                      aria-invalid={!!uErr.password}
+                      aria-describedby="user-p-msg"
+                    />
+                    <small id="user-p-msg">{uErr.password ?? (uMode === 'signup' ? `at least ${PASSWORD_MIN} characters. there's no reset, so keep it safe.` : '')}</small>
+                  </label>
+                  {uErr.form && (
+                    <p className="ob-err" role="alert">
+                      {uErr.form}
+                    </p>
+                  )}
+                  <button className="btn primary wide inv" type="submit" disabled={busy != null || !online}>
+                    {busy === 'user' ? (uMode === 'signup' ? 'making it…' : 'signing in…') : uMode === 'signup' ? 'make my account' : 'sign in'}
+                  </button>
+                  <button className="btn ghost wide sheet-cancel" type="button" onClick={() => closeSheetRef.current()}>
+                    cancel
+                  </button>
+                </form>
+              </>
+            ) : null}
+            {sheet && sheetKind === 'local' ? (
+              <>
+                <div className="sheet-scrim" onClick={() => closeSheet()} />
+                <form className={`sheet${sheet === 'out' ? ' out' : ''}`} role="dialog" aria-modal="true" aria-labelledby="local-title" onSubmit={(e) => void submitLocal(e)} noValidate>
+                  <p className="sheet-k">only on this phone · no sign-up</p>
+                  <h3 id="local-title">what do we call you?</h3>
+                  <label className="ob-field">
+                    <span>your name</span>
+                    <input
+                      autoFocus
+                      value={lName}
+                      onChange={(e) => {
+                        setLName(e.target.value)
+                        setLErr(null)
+                      }}
+                      autoComplete="given-name"
+                      maxLength={LOCAL_NAME_MAX}
+                      name="name"
+                      aria-invalid={!!lErr}
+                      aria-describedby="local-msg"
+                    />
+                    <small id="local-msg">{lErr ?? 'it stays on this device. nothing is sent anywhere.'}</small>
+                  </label>
+                  <p className="sheet-note">
+                    one copy means one risk: a lost phone or cleared browser takes the diary with it. sign in later from settings → account and it's backed up.
+                    {needsHomeScreen() ? ' on iphone, add intertitle to your home screen (share → add to home screen) so safari keeps it.' : ''}
+                  </p>
+                  <button className="btn primary wide inv" type="submit" disabled={busy != null}>
+                    {busy === 'local' ? 'saving…' : "that's me"}
+                  </button>
+                  <button className="btn ghost wide sheet-cancel" type="button" onClick={() => closeSheetRef.current()}>
+                    cancel
+                  </button>
+                </form>
+              </>
+            ) : null}
+            <nav className="nav" aria-label="Step navigation">
+              <Back />
+              {hasAccount ? <Next label="next" /> : <span className="acct-hint">pick one to carry on</span>}
+            </nav>
+            </div>
+            <div className="dim" aria-hidden="true" />
+          </section>
+
+          {/* 6 · DONE */}
+          <section className={`card dark c5${i === N - 1 ? ' is-active' : ''}`} aria-label="Step 6 of 6: done" {...card(N - 1)}>
+            <div className="cin">
+            <Bar step={N - 1} onMenu={onMenu} />
             <Giant as="h2" text="roll|it." fit={0.9} max={300} />
             <div className="art art-fan">
               <div className="art-in">
@@ -978,7 +1370,7 @@ export function Onboarding() {
             </div>
             <p className="sr-only">{picks.length ? `your three: ${picks.map((p) => p.title).join(', ')}.` : ''}</p>
             <p className="caption">
-              you're in. lights are down.
+              you're in{who ? `, ${who.split(/[ @]/)[0]}` : ''}. lights are down.
               <br />
               your first entry is whatever you watch tonight.
               {stat ? <span className="stat">{stat}</span> : null}
@@ -989,6 +1381,7 @@ export function Onboarding() {
                 open my diary <span className="arr" aria-hidden="true">→</span>
               </button>
             </nav>
+            </div>
             <div className="dim" aria-hidden="true" />
           </section>
         </div>

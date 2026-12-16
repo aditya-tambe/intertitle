@@ -78,9 +78,30 @@ export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n ==
 /** Zero-padded accession: 413 → "0413". */
 export const pad4 = (n: number) => String(n).padStart(4, '0')
 
-/** TV unit label: S1·E3 (episode), "Season 1" (season), "" (whole show / film). */
+/** TV unit label: S1·E3 (episode), "season 1" (season), "" (whole show / film). */
 export function unitLabel(e: { season?: number | null; episode?: number | null }): string {
   if (e.season != null && e.episode != null) return `S${e.season}·E${e.episode}`
-  if (e.season != null) return `Season ${e.season}`
+  if (e.season != null) return `season ${e.season}`
   return ''
+}
+
+/**
+ * A long title's main part, for places with room for a line or two: "Dr. Strangelove or: How I Learned to Stop
+ * Worrying and Love the Bomb" → "Dr. Strangelove", "Mission: Impossible – Dead Reckoning Part One" → "Mission:
+ * Impossible". Cuts at the latest subtitle break that still fits `max`; titles up to `max` come back whole.
+ */
+export function mainTitle(t: string, max = 24): string {
+  const s = t.replace(/\s+/g, ' ').trim()
+  if (s.length <= max) return s
+  const heads: string[] = []
+  for (const m of s.matchAll(/\s+or:\s+|:\s+|\s+[–—-]\s+|\s+\(/g)) if ((m.index ?? 0) >= 2) heads.push(s.slice(0, m.index))
+  if (!heads.length) return s
+  const fit = heads.filter((h) => h.length <= max)
+  return fit.length ? fit[fit.length - 1]! : heads[0]!
+}
+
+/** The first letter or digit of a name, upper-cased, for the "you" button (AUDIT-PLAN D6). null if there is none. */
+export function initialOf(name: string | null | undefined): string | null {
+  const m = name?.match(/[\p{L}\p{N}]/u)
+  return m ? m[0].toLocaleUpperCase() : null
 }

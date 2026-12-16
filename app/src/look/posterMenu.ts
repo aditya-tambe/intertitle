@@ -27,7 +27,7 @@ export async function quickMenu(pc: Element, at: Element | { x: number; y: numbe
   openMenu(
     [
       { label: 'open', icon: 'arrow', run: () => deps.navigate(detailPathForKey(k)) },
-      { label: 'log it', icon: 'plus', run: () => deps.openLog({ mediaKey: k }) },
+      { label: 'log', icon: 'plus', run: () => deps.openLog({ mediaKey: k }) },
       {
         label: want ? '− want' : '+ want',
         icon: 'bookmark',

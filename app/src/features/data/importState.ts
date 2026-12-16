@@ -6,6 +6,7 @@
  *                       ↘ error
  */
 import { useSyncExternalStore } from 'react'
+import { reportStorageError } from '../../lib/storage'
 import type { MediaSummary } from '../../lib/tmdb'
 import { readPickedFiles, type ReadResult } from './files'
 import { matchAll, OfflineError, resolveFilm, runImport, writePlan, type ImportProgress, type ImportSummary } from './importer'
@@ -76,6 +77,8 @@ export async function startImport(): Promise<void> {
     set({ s: 'done', plan, summary, resolved: {} })
   } catch (err) {
     if ((err as DOMException)?.name === 'AbortError') return set({ s: 'idle' })
+    if (reportStorageError(err))
+      return set({ s: 'error', message: "This device ran out of room partway. Cached posters were cleared; run the import again; films already saved are skipped." })
     set({ s: 'error', message: err instanceof OfflineError ? err.message : `The import stopped: ${(err as Error)?.message ?? 'something went wrong'}. Nothing was lost; try again.` })
   } finally {
     controller = null
@@ -145,6 +148,7 @@ export async function retryUnmatched(): Promise<number> {
   } catch (err) {
     set(prev)
     if ((err as DOMException)?.name === 'AbortError') return 0
+    reportStorageError(err)
     throw err
   } finally {
     controller = null

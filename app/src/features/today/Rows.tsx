@@ -1,6 +1,6 @@
 /**
  * Today's lower blocks (mockup today.js render): "this week." as a film strip, "because you loved X" as a row of
- * poster cards, and "your year so far" linking to /stats.
+ * poster cards. (The "your year so far" block went when your year got its own tab.)
  */
 import { useRef, type RefObject } from 'react'
 import { Link } from 'react-router'
@@ -15,6 +15,7 @@ import { Stars } from '../../look/Stars'
 import { starWords } from '../../look/starText'
 import { Img } from '../../look/type'
 import { parseLocalDate } from '../../lib/dates'
+import { mainTitle } from '../../lib/text'
 import { DAYS, fmtDay } from './logic'
 import type { TodayData } from './useToday'
 
@@ -108,7 +109,7 @@ export function Loved({ d }: { d: TodayData }) {
     <section className="blk dark loved-blk car-host" aria-labelledby="lv-h">
       <div className="sec-head">
         <h2 className="disp" id="lv-h">
-          <span className="kick">because you loved</span> <span className="disp">{t.title.toLowerCase()}.</span>
+          <span className="kick">because you loved</span> <span className="disp">{mainTitle(t.title).toLowerCase()}.</span>
         </h2>
         <CarButtons label="recommendations" track={track} />
       </div>
@@ -121,29 +122,6 @@ export function Loved({ d }: { d: TodayData }) {
           ))}
         </div>
       </div>
-    </section>
-  )
-}
-
-/* ---------------- your year ---------------- */
-export function YearBlock({ d }: { d: TodayData }) {
-  const { count, hours } = d.year
-  return (
-    <section className="blk light yr-blk">
-      <Link className="yr-link" to="/stats">
-        {count ? (
-          <span className="disp yr-n">
-            <b>{count}</b> {count === 1 ? 'log' : 'logs'}. <b>{hours}</b> {hours === 1 ? 'hour' : 'hours'}.
-          </span>
-        ) : (
-          <span className="disp yr-n">
-            your year starts with <b>one</b> log.
-          </span>
-        )}
-        <span className="btn primary sm">
-          your year so far <span className="arr" aria-hidden="true">→</span>
-        </span>
-      </Link>
     </section>
   )
 }

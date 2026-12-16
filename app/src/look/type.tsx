@@ -3,9 +3,10 @@
  * cut-outs), Img. Ported from mockups/e-app/js/core.js giant / badge / heroArt and lib.js heroArt (fan).
  * They emit the mockup's exact markup and class names, so look.css styles them.
  */
-import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type ImgHTMLAttributes, type ReactNode, type Ref } from 'react'
-import { fitGiant } from './fit'
+import { useCallback, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ImgHTMLAttributes, type ReactNode, type Ref } from 'react'
+import { queueFit } from './fit'
 import { queueBatchFit } from './fitQueue'
+import { glyphs } from './glyphs'
 
 /* ---------------- Giant ---------------- */
 type GiantTag = 'h1' | 'h2' | 'h3' | 'p' | 'span' | 'div'
@@ -40,8 +41,10 @@ export function Giant({ text, as = 'h1', fit = 0.96, max = 320, maxD = 0, lazy =
   const lines = String(text).split('|')
   const lastLine = lines[lines.length - 1]
   const desc = /[gjpqy,]/.test(lastLine) ? ' desc' : ''
-  let ci = 0
-  const count = lines.reduce((n, l) => n + [...l].length, 0)
+  const pieces = lines.map(glyphs)
+  // each line's first piece index, so --ci runs on across lines without a counter mutated during render
+  const starts = pieces.map((_, li) => pieces.slice(0, li).reduce((n, p) => n + p.length, 0))
+  const count = pieces.reduce((n, p) => n + p.length, 0)
   const lastDot = dot !== undefined && lastLine.endsWith('.')
   const Tag = as as 'h1'
 
@@ -49,7 +52,7 @@ export function Giant({ text, as = 'h1', fit = 0.96, max = 320, maxD = 0, lazy =
     const el = own.current
     if (!el) return
     if (lazy) queueBatchFit(el)
-    else fitGiant(el)
+    else queueFit(el)
   }, [text, fit, max, maxD, lazy])
 
   const setRef = (el: HTMLElement | null) => {
@@ -72,12 +75,11 @@ export function Giant({ text, as = 'h1', fit = 0.96, max = 320, maxD = 0, lazy =
     >
       <span className="sr-only">{label ?? lines.join(' ')}</span>
       <span className="gi" aria-hidden="true">
-        {lines.map((line, li) => {
-          const chars = [...line]
+        {pieces.map((chars, li) => {
           return (
             <span className="gl" key={li}>
               {chars.map((ch, i) => {
-                const n = ci++
+                const n = starts[li] + i
                 const isDot = lastDot && li === lines.length - 1 && i === chars.length - 1
                 return (
                   <span className={isDot ? 'dot ch' : 'ch'} style={{ ['--ci' as string]: n }} key={i}>
@@ -171,17 +173,35 @@ export type ImgProps = Omit<ImgHTMLAttributes<HTMLImageElement>, 'crossOrigin'> 
 /**
  * An <img> that fades in once loaded (class "fade" → "ok") and always loads as CORS (crossOrigin="anonymous"),
  * which the proxy allows and canvas reads need. Keeps "ok" across re-renders, unlike a bare <img className="fade">.
+ * An image the browser already holds (you were on this page a moment ago) is shown at once, with no fade
+ * (AUDIT-PLAN E13): only art that is really still loading prints as the halftone plate first.
  */
 export function Img({ className = '', onLoad, src, ref, ...rest }: ImgProps) {
   const [ok, setOk] = useState<string | null>(null)
+  const [instant, setInstant] = useState(false)
+  const own = useRef<HTMLImageElement | null>(null)
+  const setRef = useCallback(
+    (el: HTMLImageElement | null) => {
+      own.current = el
+      if (typeof ref === 'function') ref(el)
+      else if (ref) (ref as { current: HTMLImageElement | null }).current = el
+    },
+    [ref],
+  )
+  useLayoutEffect(() => {
+    const el = own.current
+    const cached = !!el && typeof src === 'string' && el.complete && el.naturalWidth > 0
+    setInstant(cached)
+    if (cached) setOk(src as string)
+  }, [src])
   const loaded = ok !== null && ok === src
   return (
     <img
-      ref={ref}
+      ref={setRef}
       src={src}
       crossOrigin="anonymous"
       decoding="async"
-      className={`${className}${loaded ? ' ok' : ''}`}
+      className={`${className}${loaded ? ' ok' : ''}${loaded && instant ? ' no-fade' : ''}`}
       onLoad={(e) => {
         setOk(typeof src === 'string' ? src : null)
         onLoad?.(e)
@@ -215,26 +235,43 @@ export interface HeroArtProps {
   shapeClass?: boolean
 }
 
+/**
+ * Up to three posters fanned out. Only posters that actually load are drawn (a failed one drops out instead of
+ * leaving an empty card), and a fan of one or two is centred on the same spot (library.css uses --n).
+ */
+function Fan({ list, bleed, tilt, w, wD, className }: { list: string[]; bleed: HeroArtProps['bleed']; tilt: number; w?: string; wD?: string; className: string }) {
+  const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set())
+  const imgs = list.filter((s) => !failed.has(s))
+  if (!imgs.length) return null
+  return (
+    <div
+      className={`hero-art shape-fan bleed-${bleed || 'none'}${className ? ` ${className}` : ''}`}
+      aria-hidden="true"
+      style={{ ['--w' as string]: w ?? '58%', ['--wD' as string]: wD ?? '46%', ['--tilt' as string]: `${tilt}deg`, ['--n' as string]: imgs.length }}
+    >
+      {imgs.map((s, i) => (
+        <span className="ha-i" style={{ ['--k' as string]: i }} key={s}>
+          <img
+            className="duo"
+            src={s}
+            alt=""
+            loading="eager"
+            decoding="async"
+            crossOrigin="anonymous"
+            style={{ filter: 'var(--lv,) url(#duo)' }}
+            onError={() => setFailed((f) => new Set(f).add(s))}
+          />
+        </span>
+      ))}
+    </div>
+  )
+}
+
 /** Duotone hero art that overlaps the giant type and bleeds off an edge of its block. Decorative (aria-hidden). */
 export function HeroArt({ src, shape = 'rect', bleed = '', tilt = 0, sticker, alt = '', w, wD, className = '', shapeClass = false }: HeroArtProps) {
   const list = (Array.isArray(src) ? src : [src]).filter((s): s is string => !!s)
   if (!list.length) return null
-  if (shape === 'fan') {
-    const imgs = list.slice(0, 3)
-    return (
-      <div
-        className={`hero-art shape-fan bleed-${bleed || 'none'}${className ? ` ${className}` : ''}`}
-        aria-hidden="true"
-        style={{ ['--w' as string]: w ?? '58%', ['--wD' as string]: wD ?? '46%', ['--tilt' as string]: `${tilt}deg`, ['--n' as string]: imgs.length }}
-      >
-        {imgs.map((s, i) => (
-          <span className="ha-i" style={{ ['--k' as string]: i }} key={s + i}>
-            <img src={s} alt="" loading="eager" decoding="async" crossOrigin="anonymous" style={{ filter: 'url(#duo)' }} />
-          </span>
-        ))}
-      </div>
-    )
-  }
+  if (shape === 'fan') return <Fan list={list.slice(0, 3)} bleed={bleed} tilt={tilt} w={w} wD={wD} className={className} />
   const vars: Record<string, string> = { '--tilt': `${Number(tilt) || 0}deg` }
   if (w) vars['--w'] = w
   if (wD) vars['--wD'] = wD

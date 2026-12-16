@@ -1,11 +1,12 @@
 /**
- * Today (mockups e-app / f-calm js/today.js): the date and tonight's pick under a giant "today.", last night's log
- * up front, the "tonight?" deck, this week as a film strip, "because you loved", and the year so far.
+ * Today (mockups e-app / f-calm js/today.js): what to watch, and what you just watched (AUDIT-PLAN D10). The date,
+ * "today." and last night's log; tonight's pick; the deck as its alternative ("something else?"); this week as a
+ * film strip; "because you loved". The year teaser is gone: your year has its own tab.
  * Phone stacks the blocks; ≥1000px home.css reorders them into the desktop spread.
  */
 import { Deck } from '../features/today/Deck'
 import { Hero } from '../features/today/Hero'
-import { Loved, WeekStrip, YearBlock } from '../features/today/Rows'
+import { Loved, WeekStrip } from '../features/today/Rows'
 import { useToday } from '../features/today/useToday'
 
 export function Today() {
@@ -19,7 +20,6 @@ export function Today() {
           <>
             <WeekStrip d={d} />
             <Loved d={d} />
-            <YearBlock d={d} />
           </>
         ) : null}
       </div>
