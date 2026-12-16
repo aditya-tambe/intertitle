@@ -10,6 +10,7 @@ import type { RatingMode } from '../../lib/rating'
 import { ratingText } from '../../lib/rating'
 import { posterUrl } from '../../lib/tmdb'
 import { PALETTES } from '../../look/palettes'
+import { levelsFromPixels } from '../../look/duoLevels'
 import type { TopFilm, Totals } from './compute'
 
 export const W = 1080
@@ -94,9 +95,13 @@ function duotone(img: HTMLImageElement, w: number, h: number, n: number): HTMLCa
   const p = PALETTES[n] ?? PALETTES[0]
   const bands: RGB[] = [p.deep, p.ink, p.ink, p.pop, p.paper, p.paper].map(rgb)
   const d = data.data
+  // the same per-image levels as on screen (look/duoLevels.ts): a flat poster prints plain, a dark/white one is stretched
+  const lv = levelsFromPixels(d)
+  if (lv === 'flat') return c
   for (let i = 0; i < d.length; i += 4) {
-    const g = 0.3 * d[i] + 0.55 * d[i + 1] + 0.15 * d[i + 2]
-    const v = Math.min(1, Math.max(0, (1.45 * g) / 255 - 0.2))
+    let g = (0.3 * d[i] + 0.55 * d[i + 1] + 0.15 * d[i + 2]) / 255
+    if (lv) g = Math.min(1, Math.max(0, (lv.b * g - 0.5) * lv.c + 0.5))
+    const v = Math.min(1, Math.max(0, 1.45 * g - 0.2))
     const b = bands[Math.min(5, Math.floor(v * 6))]
     d[i] = b[0]
     d[i + 1] = b[1]
@@ -199,7 +204,7 @@ export async function renderShareCard(input: ShareCardInput): Promise<Blob> {
   x.fillStyle = fg
   x.font = `800 30px ${SANS}`
   x.letterSpacing = '8px'
-  x.fillText('INTERTITLE', pad, pad + 26)
+  x.fillText('LOVE, CINEMA', pad, pad + 26)
   x.letterSpacing = '0px'
 
   // the year

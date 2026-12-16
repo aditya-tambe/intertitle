@@ -1,6 +1,7 @@
 /**
- * Page entrances (mockup app.js build): the full rise once per route per session, a quick rise on revisits,
- * and below-fold giants / badges / counters that wait under the line and rise as they scroll in.
+ * Page entrances (mockup app.js build): the full rise once per route per session, a quick rise on revisits, and
+ * below-fold badges and counters that wait and play as they scroll in. Below-fold headings no longer wait under
+ * the line: content is there when you scroll to it (AUDIT-PLAN D19).
  */
 import { countUp, enter, quickRise, animOK } from '../look/motion'
 
@@ -30,7 +31,7 @@ function armBelowFold(main: HTMLElement, page: Element, mode: EntranceMode) {
   if (!animOK() || !('IntersectionObserver' in window)) return
   const top = main.getBoundingClientRect().top
   const lim = main.clientHeight
-  const els = [...page.querySelectorAll('.giant, .badge, [data-count]')].filter((el) => {
+  const els = [...page.querySelectorAll('.badge, [data-count]')].filter((el) => {
     const b = el.getBoundingClientRect()
     return b.height > 0 && b.top - top > lim
   })

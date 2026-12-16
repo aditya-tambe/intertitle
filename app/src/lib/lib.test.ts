@@ -70,7 +70,7 @@ describe('text', () => {
   })
   it('labels TV units', () => {
     expect(unitLabel({ season: 1, episode: 3 })).toBe('S1·E3')
-    expect(unitLabel({ season: 2, episode: null })).toBe('Season 2')
+    expect(unitLabel({ season: 2, episode: null })).toBe('season 2')
     expect(unitLabel({})).toBe('')
   })
 })

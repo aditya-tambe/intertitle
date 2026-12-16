@@ -9,9 +9,9 @@
  */
 import type { AuthError, Session, SupabaseClient, User } from '@supabase/supabase-js'
 import { eraseLocalData } from '../../db/backup'
-import { deleteMeta } from '../../db/meta'
+import { deleteMeta, getMeta } from '../../db/meta'
 import { setOutboxEnabled } from '../../db/outbox'
-import { META_FOREIGN_ROWS } from './owners'
+import { holdForOwner, META_FOREIGN_ROWS } from './owners'
 import { paths } from '../../lib/routes'
 import { getRuntime, setRuntime, type AuthMethod, type SyncUser } from './store'
 import { emailToUsername, normaliseUsername, passwordError, usernameError, usernameToEmail } from './username'
@@ -34,7 +34,7 @@ export const META_SYNC_USER = 'sync.userId'
  * the previous person's diary uploaded into it (engine prepareForUser).
  */
 export const META_LOCAL_OWNER = 'sync.localOwner'
-const SYNC_META = [META_SYNC_USER, 'sync.lastPulledAt', 'sync.lastSyncedAt']
+const SYNC_META = [META_SYNC_USER, 'sync.lastPulledAt', 'sync.lastSyncedAt', 'sync.mergeOnPull']
 
 /* ---------- Client ------------------------------------------------------------ */
 
@@ -153,20 +153,23 @@ async function requireClient(): Promise<SupabaseClient> {
 
 /* ---------- Sign in / up ------------------------------------------------------- */
 
-function redirectTo(): string {
-  return `${window.location.origin}${paths.account}`
+/** Where the provider sends the browser back to: an in-app path (default settings → account). */
+function redirectTo(path: string = paths.account): string {
+  const safe = path.startsWith('/') && !path.startsWith('//') ? path : paths.account
+  return `${window.location.origin}${safe}`
 }
 
-async function signInWithProvider(provider: 'google' | 'apple'): Promise<void> {
+async function signInWithProvider(provider: 'google' | 'apple', returnTo?: string): Promise<void> {
   const client = await requireClient()
   setRuntime({ authError: null })
-  const { error } = await client.auth.signInWithOAuth({ provider, options: { redirectTo: redirectTo() } })
+  const { error } = await client.auth.signInWithOAuth({ provider, options: { redirectTo: redirectTo(returnTo) } })
   if (error) throw new Error(friendlyAuthError(error))
-  // The browser now leaves for the provider; we come back to /settings/account.
+  // The browser now leaves for the provider; we come back to returnTo (default /settings/account).
 }
 
-export function signInWithGoogle(): Promise<void> {
-  return signInWithProvider('google')
+/** Google sign-in. returnTo: the in-app path to come back to (onboarding passes its account step). */
+export function signInWithGoogle(returnTo?: string): Promise<void> {
+  return signInWithProvider('google', returnTo)
 }
 
 export function signInWithApple(): Promise<void> {
@@ -248,6 +251,12 @@ export async function signOut(opts: { erase?: boolean } = {}): Promise<void> {
     await eraseLocalData({ keepMeta: true })
     await deleteMeta(META_LOCAL_OWNER)
     await deleteMeta(META_FOREIGN_ROWS)
+  } else {
+    // Keep a copy here: what is here now is the leaving account's. Anything logged from now on belongs to
+    // nobody yet, so the next account to sign in adopts it (owners.ts holdForOwner).
+    const owner = await getMeta<string>(META_LOCAL_OWNER)
+    if (owner) await holdForOwner(owner)
+    await deleteMeta(META_LOCAL_OWNER)
   }
   setRuntime({ user: null, phase: 'idle', error: null })
 }

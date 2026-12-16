@@ -197,9 +197,6 @@ export function Watched({ items, view, setView }: Props) {
           <Link className="btn popb" to={paths.data}>
             bring your letterboxd ↑
           </Link>
-          <button className="btn ghost" type="button" data-open-log="">
-            log last night <span className="arr" aria-hidden="true">→</span>
-          </button>
         </p>
       </div>
     )

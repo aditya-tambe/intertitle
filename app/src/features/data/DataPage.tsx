@@ -11,6 +11,7 @@ import { MetaKeys, useMeta } from '../../db/meta'
 import { pendingCount } from '../../db/outbox'
 import { formatFullDate, toLocalDate } from '../../lib/dates'
 import { paths } from '../../lib/routes'
+import { reportStorageError } from '../../lib/storage'
 import { useSyncStatus } from '../../lib/syncStatus'
 import { plural } from '../../lib/text'
 import { useOnline } from '../../lib/useOnline'
@@ -23,7 +24,7 @@ import { ERASE_WORD, eraseConfirmed } from './erase'
 import { downloadBackup, downloadLetterboxdCsv, previewLetterboxdExport, type LetterboxdExportChoice } from './exporter'
 import { ImportBlock } from './ImportBlock'
 import { IMPORTED_IDS_KEY } from './importer'
-import { resetImport } from './importState'
+import { getImportState, resetImport, useImportState } from './importState'
 
 const fullDate = (ms: number) => formatFullDate(toLocalDate(new Date(ms))).toLowerCase()
 
@@ -119,8 +120,12 @@ function BackupBlock() {
       const res = await restoreBackup(pending.b, { mode })
       toast(res.entries + res.watchlist ? `restored: ${fmt(res.entries, 'entry', 'entries')} and ${plural(res.watchlist, 'watchlist film')} updated.` : 'restored. this device was already up to date.')
       setPending(null)
-    } catch {
-      setError("the restore didn't finish. your diary is unchanged.")
+    } catch (err) {
+      setError(
+        reportStorageError(err)
+          ? "this device ran out of room, so the restore didn't finish. your diary is unchanged. cached posters were cleared; try again."
+          : "the restore didn't finish. your diary is unchanged.",
+      )
     } finally {
       setBusy(false)
     }
@@ -201,8 +206,10 @@ function EraseBlock() {
   const [warned, setWarned] = useState(false)
   const syncing = status.state !== 'off'
   const ok = eraseConfirmed(typed)
+  /** An import still writing would put films back after the erase: wait for it. */
+  const importing = useImportState().s === 'running'
   const onErase = async () => {
-    if (!ok) return
+    if (!ok || getImportState().s === 'running') return
     setBusy(true)
     try {
       if (syncing && !warned) {
@@ -238,10 +245,15 @@ function EraseBlock() {
           {warned ? 'erasing now loses them for good.' : online ? "they're sent before anything is erased." : "you're offline: erasing now would lose them."}
         </p>
       )}
+      {importing && (
+        <p className="set-p" role="status">
+          an import is still running. erase once it finishes, or films would come back afterwards.
+        </p>
+      )}
       <div className="set-form">
         <TextField label={`type ${ERASE_WORD.toLowerCase()} to confirm`} value={typed} onChange={setTyped} autoComplete="off" autoCapitalize="characters" spellCheck={false} />
         <div className="set-btns">
-          <button className="btn primary" type="button" onClick={() => void onErase()} disabled={!ok || busy}>
+          <button className="btn primary" type="button" onClick={() => void onErase()} disabled={!ok || busy || importing}>
             {busy ? 'erasing…' : warned ? 'erase anyway' : 'erase everything'}
           </button>
         </div>

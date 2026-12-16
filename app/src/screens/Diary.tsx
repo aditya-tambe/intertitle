@@ -315,12 +315,6 @@ export function Diary() {
         {entries ? (
           <p className="cap rise d-quip" style={{ ['--i' as string]: 1 }}>
             {quip}
-            {all.length ? (
-              <>
-                <br />
-                swipe right to love, left to edit.
-              </>
-            ) : null}
           </p>
         ) : null}
         {all.length ? (
@@ -350,10 +344,11 @@ export function Diary() {
         ) : null}
       </section>
 
-      {months.slice(0, shown).map((g, i) => (
+      {/* the rows wait for their titles and posters (a tick after the entries), so no "untitled" flashes (E10) */}
+      {(media ? months.slice(0, shown) : []).map((g, i) => (
         <DiaryMonth key={g.key} g={g} index={i} feats={feats} media={media} wide={wide} thisYear={thisYear} sig={sigs[i]} />
       ))}
-      {more ? <div ref={sentinel} className="d-more" aria-hidden="true" /> : null}
+      {more && media ? <div ref={sentinel} className="d-more" aria-hidden="true" /> : null}
 
       {entries && !all.length ? (
         <section className="blk dark d-empty">

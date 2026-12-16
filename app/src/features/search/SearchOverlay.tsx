@@ -169,8 +169,8 @@ function SearchPanel({ open, query, onQueryChange, onClose }: SearchOverlayProps
     const el = input.current
     if (!el) return
     el.focus({ preventScroll: true })
-    if (held) el.setSelectionRange(el.value.length, el.value.length)
-    else el.select()
+    // the caret goes to the end; selecting the query on open drew it as a grey block (E6)
+    el.setSelectionRange(el.value.length, el.value.length)
     announce('search open. type anything. escape closes.')
     const t = setTimeout(() => {
       const panel = document.getElementById('sx-panel')
@@ -535,6 +535,9 @@ function SearchPanel({ open, query, onQueryChange, onClose }: SearchOverlayProps
           </label>
           <button className="ibtn sx-close" type="button" data-close-search="" aria-label="Close search (esc)" onClick={onClose}>
             <Icon name="x" />
+            <span className="sx-done" aria-hidden="true">
+              done
+            </span>
           </button>
         </div>
         <div className="sx-rows">

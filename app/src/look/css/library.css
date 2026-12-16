@@ -1,4 +1,4 @@
-/* Intertitle · library screens: film page, diary, shelf (watched + want), stats.
+/* Love, Cinema · library screens: film page, diary, shelf (watched + want), stats.
    Loaded after screens.css. Selectors are a notch more specific than screens.css so load order can't flip them. */
 
 .page [hidden] { display: none !important; }
@@ -10,21 +10,21 @@ img.no-fade { opacity: 1 !important; transition: none !important; }
   display: inline-flex; place-content: normal; justify-items: normal; align-items: center; justify-content: center; gap: 6px;   /* place-content first: after justify-content it reset it to normal and pushed numerals left */
   border-radius: 999px; border: 0; box-shadow: 0 0 0 2.5px var(--pop-on, var(--deep));
   background: var(--pop); color: var(--pop-on, var(--deep));
-  font: 800 11px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; text-decoration: none; white-space: nowrap;
+  font: 800 .6875rem/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; text-decoration: none; white-space: nowrap;
   cursor: pointer; transform: rotate(var(--sr, -3deg)); transition: transform .35s var(--spring), background-color .25s, color .25s;
 }
 .page .sticker.stk b { font: inherit; font-size: inherit; line-height: inherit; }
-.page .sticker.stk:hover { transform: rotate(calc(var(--sr, -3deg) * -1)) scale(1.05); }
+@media (hover: hover) { .page .sticker.stk:hover { transform: rotate(calc(var(--sr, -3deg) * -1)) scale(1.05); } }
 .page .sticker.stk:active { transform: scale(.92); transition-duration: .1s; }
 .enter .sticker.stk { animation: none; }
 .giant.has-art .gi { position: relative; z-index: 2; }
 .page .more {
   display: inline-flex; align-items: center; min-height: 44px; padding: 0; margin-top: 4px;
   border: 0; background: none; color: inherit; cursor: pointer;
-  font: 800 11px/1 var(--sans); letter-spacing: .12em; text-transform: uppercase;
+  font: 800 .6875rem/1 var(--sans); letter-spacing: .12em; text-transform: uppercase;
   text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px;
 }
-.pop-menu .pm-sec { padding: 10px 12px 4px; font: 800 9.5px/1 var(--sans); letter-spacing: .2em; text-transform: uppercase; opacity: .75; }
+.pop-menu .pm-sec { padding: 10px 12px 4px; font: 800 .6875rem/1 var(--sans); letter-spacing: .2em; text-transform: uppercase; }
 .pop-menu .pm-sec ~ .pm-sec { margin-top: 4px; border-top: 2px solid color-mix(in srgb, var(--paper) 25%, transparent); padding-top: 12px; }
 
 /* hero cut-outs (core.heroArt figures, plus the shelf fan): placed absolutely by each screen below */
@@ -36,17 +36,18 @@ img.no-fade { opacity: 1 !important; transition: none !important; }
 .hero-art.shape-rect { aspect-ratio: 2 / 3; border-radius: 18px; }
 .hero-art.shape-fan { aspect-ratio: 2.2 / 1.5; }
 .hero-art.shape-fan .ha-i {
-  position: absolute; bottom: 0; left: calc(var(--k) * 27.27%); width: 45.45%; aspect-ratio: 2 / 3;
+  /* --n posters (1–3) centred on the three-poster fan: the middle one always sits in the middle slot */
+  position: absolute; bottom: 0; left: calc((var(--k) + (3 - var(--n, 3)) / 2) * 27.27%); width: 45.45%; aspect-ratio: 2 / 3;
   border-radius: 10px; box-shadow: 0 0 0 3px var(--bg);
-  transform: rotate(calc((var(--k) - 1) * 8deg)); transform-origin: 50% 100%;
+  transform: rotate(calc((var(--k) - (var(--n, 3) - 1) / 2) * 8deg)); transform-origin: 50% 100%;
 }
 .enter .hero-art { animation: ha-in .52s cubic-bezier(.2, .7, .2, 1) both .18s; }
 @keyframes ha-in { from { transform: translateY(24px) rotate(calc(var(--tilt, 0deg) - 3deg)); opacity: 0; } }
 
 /* ---------------- FILM ---------------- */
 .fh-badge svg, .feat-badge svg { animation-duration: 14s; }
-.page .sticker.stk.fh-unseen { position: absolute; z-index: 6; left: 14px; top: 76px; transform: rotate(-6deg); background: var(--fg); color: var(--bg); box-shadow: 0 0 0 2.5px var(--bg); cursor: default; pointer-events: none; font-size: 13px; min-height: 46px; padding: 0 18px; }
-.page .sticker.stk.reprint { position: absolute; z-index: 7; right: 14px; top: 60px; --sr: 5deg; background: var(--fg); color: var(--bg); box-shadow: 0 0 0 2.5px var(--bg), 0 8px 16px -8px rgba(0, 0, 0, .5); }
+.page .sticker.stk.fh-unseen { position: absolute; z-index: 6; left: 14px; top: 76px; transform: rotate(-6deg); background: var(--fg); color: var(--bg); box-shadow: 0 0 0 2.5px var(--bg); cursor: default; pointer-events: none; font-size: .8125rem; min-height: 46px; padding: 0 18px; }
+.page .sticker.stk.reprint { position: absolute; z-index: 7; right: 14px; top: 76px; --sr: 5deg; background: var(--fg); color: var(--bg); box-shadow: 0 0 0 2.5px var(--bg), 0 8px 16px -8px rgba(0, 0, 0, .5); }
 .page .sticker.stk.reprint b { margin-left: 2px; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 .film .printed { display: none; }
 
@@ -61,7 +62,7 @@ img.no-fade { opacity: 1 !important; transition: none !important; }
 .you .sticker.stk { background: transparent; color: var(--fg); box-shadow: inset 0 0 0 2px var(--fg); --sr: -2deg; }
 .you .sticker.stk:nth-child(2) { --sr: 3deg; }
 .you-rev {
-  margin: 0; font: italic 420 24px/1.2 var(--display); font-variation-settings: "SOFT" 100, "WONK" 0, "opsz" 72;
+  margin: 0; font: italic 420 1.5rem/1.2 var(--display); font-variation-settings: "SOFT" 100, "WONK" 0, "opsz" 72;
   letter-spacing: -.01em; text-transform: none;
   display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden;
 }
@@ -71,12 +72,11 @@ img.no-fade { opacity: 1 !important; transition: none !important; }
 
 .fa-syn { display: grid; gap: 14px; align-content: start; }
 .fa-quote { font-size: 30px; line-height: 1.05; font-variation-settings: "SOFT" 100, "WONK" 1, "opsz" 144; letter-spacing: -.03em; }
-.fa-body { font: 500 17px/1.5 var(--sans); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.fa-body { font: 500 1.0625rem/1.5 var(--sans); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .fa-side { display: grid; gap: 12px; align-content: start; }
-.pv-where { opacity: .9; }
-.pv-none { font-size: 17px; }
+.pv-none { font-size: 1.0625rem; }
 .pvc-row { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.pvc { min-height: 36px; display: inline-flex; align-items: center; padding: 0 14px; border: 2px solid var(--fg); border-radius: 999px; color: var(--fg); background: transparent; font: 700 14px/1 var(--sans); text-transform: lowercase; }
+.pvc { min-height: 36px; display: inline-flex; align-items: center; padding: 0 14px; border: 2px solid var(--fg); border-radius: 999px; color: var(--fg); background: transparent; font: 700 .875rem/1 var(--sans); text-transform: lowercase; }
 .fa-side .btn { justify-self: start; margin-top: 4px; }
 
 /* ---------------- DIARY ---------------- */
@@ -97,7 +97,7 @@ img.no-fade { opacity: 1 !important; transition: none !important; }
   transform: rotate(8deg) translate(8px, -16px); cursor: default;   /* -34px poked out of the month card, whose overflow clips it; sits on the full stop, clear of the last letter */
   font-variant-numeric: tabular-nums;
 }
-.page .sticker.stk.m-count b { font: 560 23px/.8 var(--display); font-variation-settings: "SOFT" 100, "WONK" 1; letter-spacing: -.03em; }
+.page .sticker.stk.m-count b { font: 560 1.4375rem/.8 var(--display); font-variation-settings: "SOFT" 100, "WONK" 1; letter-spacing: -.03em; }
 .m-yr { margin-top: 6px; }
 .m-art { display: none; }
 
@@ -106,13 +106,14 @@ img.no-fade { opacity: 1 !important; transition: none !important; }
 .drow-n, .feat { position: relative; }
 .drow-n .sr-top { grid-template-columns: auto 64px minmax(0, 1fr) 44px; gap: 10px; align-items: start; padding: 14px 8px; }
 .drow-n .dday { position: relative; z-index: 2; pointer-events: none; display: grid; justify-items: start; gap: 4px; margin-right: -24px; min-width: 0; }
-.dmonth .dnum { font-size: 64px; line-height: .8; font-variation-settings: "SOFT" 100, "WONK" 1, "opsz" 144; letter-spacing: -.045em; font-variant-numeric: lining-nums; }
+/* a heavier paper outline than .knock: the numerals sit over the poster thumb (audit A30) */
+.dmonth .dnum { -webkit-text-stroke-width: .08em; font-size: 64px; line-height: .8; font-variation-settings: "SOFT" 100, "WONK" 1, "opsz" 144; letter-spacing: -.045em; font-variant-numeric: lining-nums; }
 .dwd { padding-left: 4px; }
 .dpw { position: relative; display: block; width: 64px; }
 .dmonth .dposter { width: 64px; height: 96px; aspect-ratio: auto; border-radius: 10px; }
-.page .sticker.stk.stamp { position: absolute; z-index: 2; top: auto; left: auto; right: -12px; bottom: -8px; height: auto; width: auto;   /* screens.css .stamp sets top:24px, which stretched this into an 80px blob */ --sr: -8deg; min-height: 26px; padding: 0 8px; font-size: 9.5px; letter-spacing: .08em; pointer-events: none; }
+.page .sticker.stk.stamp { position: absolute; z-index: 2; top: auto; left: auto; right: -12px; bottom: -8px; height: auto; width: auto;   /* screens.css .stamp sets top:24px, which stretched this into an 80px blob */ --sr: -8deg; min-height: 26px; padding: 0 8px; font-size: .6875rem; letter-spacing: .08em; pointer-events: none; }
 .dmonth .dmain { min-width: 0; padding-top: 2px; }
-.dmonth .dtitle { display: block; font-size: 25px; line-height: .95; overflow-wrap: anywhere; }
+.dmonth .dtitle { display: block; font-size: 1.5625rem; line-height: .95; overflow-wrap: anywhere; }
 .dmonth a.dtitle::after { content: ""; position: absolute; inset: 0; z-index: 1; }
 .dmonth .dmore { position: relative; z-index: 3; width: 44px; height: 44px; }
 .dmonth .sr-top:focus-within { outline: none; }
@@ -124,12 +125,13 @@ img.no-fade { opacity: 1 !important; transition: none !important; }
 .feat-img.is-poster img { object-position: 50% 25%; }
 .feat-art .dnum { z-index: 2; align-self: start; justify-self: start; margin: 12px 0 0 14px; pointer-events: none; }
 .page .feat-art .feat-badge { position: relative; inset: auto; z-index: 2; align-self: start; justify-self: end; margin: 10px 10px 0 0; width: 56px; height: 56px; }
-.feat-badge .badge-txt { font-size: 15px; letter-spacing: .02em; }
-.feat-t { z-index: 2; align-self: end; margin: 0 16px 14px; min-width: 0; }
-.feat-t .giant { width: 100%; line-height: .86; }
+.feat-badge .badge-txt { font-size: .9375rem; letter-spacing: .02em; }
+/* the title prints on a paper band across the foot of the still: outlined type on a photo was hard to read (A10) */
+.feat-t { z-index: 2; align-self: end; justify-self: stretch; margin: 0 10px 10px; min-width: 0; padding: 8px 12px 6px; border-radius: 14px; background: var(--bg); color: var(--fg); }
+.feat-t .giant { width: 100%; line-height: .86; overflow: hidden; }
 .feat-foot { min-width: 0; display: grid; gap: 8px; }
 .feat-foot .dmeta { margin-top: 0; }
-.feat-rev { margin: 0; font: italic 420 22px/1.22 var(--display); font-variation-settings: "SOFT" 100; text-transform: none; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.feat-rev { margin: 0; font: italic 420 1.375rem/1.22 var(--display); font-variation-settings: "SOFT" 100; text-transform: none; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .feat a.dtitle::after { content: ""; position: absolute; inset: 0; z-index: 1; }
 .feat .dmore { position: relative; z-index: 3; width: 44px; height: 44px; }
 .d-empty-act { margin: 18px 0 0; }
@@ -141,7 +143,7 @@ img.no-fade { opacity: 1 !important; transition: none !important; }
     width: 40px; height: 40px; border-radius: 50%; place-content: center; justify-items: center;
     background: var(--pop); color: var(--pop-on, var(--deep)); transform: rotate(-6deg); box-shadow: 0 0 0 2px var(--bg);
   }
-  .drow-n .dday .dnum { font-size: 20px; -webkit-text-stroke: 0; }
+  .drow-n .dday .dnum { font-size: 1.25rem; -webkit-text-stroke: 0; }
   .drow-n .dday .dwd { display: none; }
   .drow-n .dpw { grid-column: 1; grid-row: 1; }
   .drow-n .dmain { grid-column: 2; }
@@ -151,8 +153,7 @@ img.no-fade { opacity: 1 !important; transition: none !important; }
 
 /* ---------------- SHELF ---------------- */
 .shelf-head .giant.has-art .hero-art { right: -6%; bottom: 0; top: auto; left: auto; width: var(--w); transform: none; }
-.shelf-head .sh-year { position: absolute; z-index: 25; right: var(--gut); top: 64px; min-height: 32px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 999px; background: var(--bg); color: var(--fg); box-shadow: 0 0 0 2px var(--fg); }
-.shelf-head .sh-year:hover { background: var(--fg); color: var(--bg); }
+/* phones: the pill sits on the left under the wordmark, clear of the fanned posters on the right (A12b) */
 .sh-tabs { position: relative; z-index: 3; display: flex; gap: 4px; width: max-content; max-width: 100%; margin-top: 16px; }
 .sh-tabs [role="tab"] {
   position: relative; z-index: 1; min-height: 48px; padding: 2px 14px 6px; border: 0; border-radius: 20px;
@@ -173,7 +174,7 @@ img.no-fade { opacity: 1 !important; transition: none !important; }
 .sh-seg:not(.ready) .seg-pill { display: none; }
 .shelf-body .shelf-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
 .pg-chunk { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 12px; content-visibility: auto; contain-intrinsic-size: auto 1800px; }
-.want-it .wait { margin-top: 5px; font-size: 9.5px; letter-spacing: .12em; }
+.want-it .wait { margin-top: 5px; font-size: .6875rem; letter-spacing: .12em; }
 .want-it .want-add { margin-top: 10px; min-height: 40px; padding: 0 12px; }
 .want-picks { margin-top: 18px; }
 .sh-empty { display: grid; gap: 14px; padding: 6px 0 10px; }
@@ -193,7 +194,7 @@ img.no-fade { opacity: 1 !important; transition: none !important; }
 .dirs { list-style: none; margin: 0 0 18px; padding: 0; display: grid; gap: 14px; }
 .dir { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 12px; align-items: center; }
 .dir-coin { width: 36px; height: 36px; display: grid; place-items: center; }
-.coin-i { font: 560 18px/1 var(--display); color: var(--paper); }
+.coin-i { font: 560 1.125rem/1 var(--display); color: var(--paper); }
 .dir .dir-n { line-height: .86; }
 .dir-c { white-space: nowrap; }
 .st-empty { display: grid; gap: 16px; }
@@ -209,14 +210,13 @@ img.no-fade { opacity: 1 !important; transition: none !important; }
           mask-composite: exclude;
 }
 .dec-f { flex: none; width: 92px; display: grid; gap: 7px; scroll-snap-align: start; }
-.dec-img { display: block; height: calc(90px + var(--r, 0) * 180px); border-radius: 4px; background: var(--bg); }
-.dec-f.gap .dec-img { height: 90px; }
-.dec-c { color: var(--bg); font-size: 9.5px; letter-spacing: .1em; white-space: nowrap; }
+.dec-img { display: block; height: calc(96px + var(--r, 0) * 84px); border-radius: 4px; background: var(--bg); }
+.dec-c { color: var(--bg); font-size: .6875rem; letter-spacing: .1em; white-space: nowrap; }
 
 .rh { position: relative; margin: 0 0 22px; padding-bottom: 18px; }
 .rh-cols { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 3px; align-items: end; }
 .rh-col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; min-height: 196px; min-width: 0; }
-.rh-n { font-size: 10px; letter-spacing: .04em; }
+.rh-n { font-size: .6875rem; letter-spacing: .04em; }
 .rh-stack { display: flex; flex-direction: column-reverse; gap: 3px; width: 100%; }
 .rh-stack i {
   display: block; height: 10px; border-radius: 3px; background: var(--fg);
@@ -225,8 +225,8 @@ img.no-fade { opacity: 1 !important; transition: none !important; }
 }
 .rh-stack i.top { background: var(--pop); }
 .rh-zero { display: block; width: 100%; height: 0; border-top: 2px dotted var(--fg); }
-.rh-l { font: 700 11px/1 var(--sans); letter-spacing: 0; white-space: nowrap; }
-.rh-unit { position: absolute; right: 0; bottom: 0; font: 700 11px/1 var(--sans); }   /* axis unit sits under the 5, so it reads "5 ★" rather than a stray star */
+.rh-l { font: 700 .6875rem/1 var(--sans); letter-spacing: 0; white-space: nowrap; }
+.rh-unit { position: absolute; right: 0; bottom: 0; font: 700 .6875rem/1 var(--sans); }   /* axis unit sits under the 5, so it reads "5 ★" rather than a stray star */
 .rh.first .rh-stack i { animation: stub-in .5s var(--spring) both; animation-delay: calc(var(--c) * 30ms + var(--j) * 18ms + 200ms); }
 @keyframes stub-in { from { transform: translateY(10px) scaleY(.3); opacity: 0; } }
 
@@ -240,7 +240,7 @@ img.no-fade { opacity: 1 !important; transition: none !important; }
 .page .yc-p { position: absolute; top: 0; left: calc(var(--k) * 84px); width: 120px; aspect-ratio: 2 / 3; border-radius: 8px; transform: rotate(calc((var(--k) * 4 - 6) * 1deg)); box-shadow: 0 0 0 3px var(--bg); }
 .page .yc-n { margin: 16px 0 0; font-size: 92px; line-height: .8; }
 .yc-logs { font-size: .5em; font-style: italic; font-variation-settings: "SOFT" 100, "WONK" 1, "opsz" 144; vertical-align: baseline; }
-.yc-line { margin: 12px 0 0; font-size: 28px; line-height: .98; font-variation-settings: "SOFT" 100, "WONK" 1, "opsz" 144; }
+.yc-line { margin: 12px 0 0; font-size: 1.75rem; line-height: .98; font-variation-settings: "SOFT" 100, "WONK" 1, "opsz" 144; }
 .page .yc-l { margin-top: auto; padding-top: 10px; }
 .page .yc-badge { right: 16px; top: -18px; left: auto; z-index: 5; }
 .page .sticker.stk.yc-re { --sr: 4deg; min-height: 48px; }
@@ -258,7 +258,7 @@ img.no-fade { opacity: 1 !important; transition: none !important; }
 
   /* film */
   .page .sticker.stk.reprint { right: 4%; top: 30px; }
-  .page .sticker.stk.fh-unseen { left: auto; right: calc(4% + min(34%, 440px) - 70px); top: 420px; font-size: 15px; min-height: 54px; }
+  .page .sticker.stk.fh-unseen { left: auto; right: calc(4% + min(34%, 440px) - 70px); top: 420px; font-size: .9375rem; min-height: 54px; }
   .page .you { margin: 0 0 8px; grid-template-columns: 360px minmax(0, 1fr); gap: 20px 56px; align-items: start; padding-top: 34px; }
   .you-rev { font-size: 30px; }
   .you-none { padding-top: 12px; }
@@ -281,7 +281,6 @@ img.no-fade { opacity: 1 !important; transition: none !important; }
   .dmonth .dtitle { font-size: 36px; }
 
   /* shelf */
-  .shelf-head .sh-year { top: 30px; }
   .sh-tabs [role="tab"] { font-size: 64px; padding: 2px 18px 8px; }
   .pg-chunk { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 26px 20px; }
 
@@ -291,7 +290,7 @@ img.no-fade { opacity: 1 !important; transition: none !important; }
   .dir { grid-template-columns: 48px minmax(0, 1fr) auto; gap: 16px; }
   .dir-coin { width: 48px; height: 48px; }
   .dec-f { width: 120px; }
-  .dec-img { height: calc(90px + var(--r, 0) * 240px); }
+  .dec-img { height: calc(120px + var(--r, 0) * 110px); }
   .page .yearcard { width: 320px; }
   .yc-line { font-size: 36px; }
 }
@@ -299,3 +298,6 @@ img.no-fade { opacity: 1 !important; transition: none !important; }
 /* shelf phone: the fan rises above the giant; keep it clear of the "your year →" link */
 .shelf-head .giant.has-art { margin-top: 36px; }
 @media (min-width: 1000px) { .shelf-head .giant.has-art { margin-top: 48px; } }
+
+/* D12: the empty year (no logs yet) */
+.st-none { display: grid; justify-items: start; gap: 10px; margin: 28px 0 8px; max-width: 34ch; }

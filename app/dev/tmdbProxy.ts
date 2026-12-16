@@ -17,7 +17,7 @@
  * local secrets file), and is never sent to the browser.
  *
  * Escape hatch: if an ISP ever blocks by IP or TLS name too, deploy the Worker and set
- * INTERTITLE_API_URL=https://intertitle-api.<you>.workers.dev; this proxy then forwards there.
+ * INTERTITLE_API_URL=https://intertitle.<you>.workers.dev/api; this proxy then forwards there.
  */
 import type { Plugin, Connect } from 'vite'
 import type { IncomingMessage, ServerResponse } from 'node:http'

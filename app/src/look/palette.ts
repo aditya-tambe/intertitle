@@ -8,7 +8,7 @@
  *     Calm never reprints the shell (f-calm lib.js hasShell = false): the film page prints just itself
  *     (`.film[data-pal]` + paletteStyle(n)); see filmPrintsShell() and useFilmPrint() in ./film.ts.
  */
-import { getSettings, registerPaletteApplier, setSettings } from '../settings/settings'
+import { getSettings, registerPaletteApplier, setSettings, subscribeSettings } from '../settings/settings'
 import { PALETTES, PALETTE_KEYS, cssVar, isPaletteIndex, paletteStyle, paletteVars, type PaletteIndex, type PaletteKey } from './palettes'
 import { animOK, announce } from './motion'
 
@@ -57,10 +57,15 @@ export function applyColours(n: number) {
     if (k && c[k]) f.setAttribute('flood-color', rgbStr(c[k]))
   })
 }
+/** The browser/status-bar colour follows the page ground: paper in calm, deep in loud (where the chrome is deep). */
+export const themeColourFor = (n: number, tone: string) => {
+  const p = PALETTES[n] ?? PALETTES[0]
+  return tone === 'loud' ? p.deep : p.paper
+}
 export function setThemeColour(n: number) {
   if (!hasDOM) return
   const meta = document.querySelector('meta[name="theme-color"]')
-  if (meta) meta.setAttribute('content', (PALETTES[n] ?? PALETTES[0]).deep)
+  if (meta) meta.setAttribute('content', themeColourFor(n, getSettings().tone))
 }
 
 /* ---------------- print state ---------------- */
@@ -408,6 +413,14 @@ export function auditPalettes(only: number | null = null): Record<string, Record
 export function bootPalette() {
   if (!hasDOM || booted) return
   booted = true
+  // a tone change (calm ↔ loud) moves the status bar between paper and deep without a palette change
+  let tone = getSettings().tone
+  subscribeSettings(() => {
+    const t = getSettings().tone
+    if (t === tone) return
+    tone = t
+    setThemeColour(shellPal ?? getSettings().palette)
+  })
   const n = getSettings().palette
   applyColours(n)
   setThemeColour(n)

@@ -1,4 +1,4 @@
-/* Intertitle · home stream: today, the tonight deck, the log sheet, search.
+/* Love, Cinema · home stream: today, the tonight deck, the log sheet, search.
    Tokens only (--bg/--fg/--pop/--deep/--paper/--ink), so every rule reprints in all five pairs. */
 
 /* screen-print knockout: type that overprints art gets a stroke in its own block's paper */
@@ -31,7 +31,6 @@
 .th-shuffle:active { transform: rotate(-8deg) scale(.88); }
 .th-cap { display: grid; gap: 8px; justify-items: start; max-width: 30ch; margin-top: 22px; }
 .th-cap .th-title { font-size: 40px; line-height: .88; }
-.th-cap .meta { opacity: .9; }
 .th-cap .btn { margin-top: 6px; }
 .th-done { padding: 9px 14px; border-radius: 999px; background: var(--fg); color: var(--bg); transform: rotate(-2deg); }
 
@@ -51,7 +50,7 @@
 .th-stub::after { right: -11px; clip-path: inset(-2px 50% -2px -2px); }
 .ts-img { width: 48px; height: 72px; border-radius: 6px; flex: none; }
 .ts-main { flex: 1; min-width: 0; display: grid; gap: 4px; }
-.ts-t { font-size: 20px; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ts-t { font-size: 1.25rem; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ts-s { display: flex; gap: 6px; align-items: center; min-height: 12px; }
 .ts-edit { width: 44px; height: 44px; flex: none; }
 
@@ -68,11 +67,11 @@
 .deck-stub.landing > * { opacity: 0; }
 .ds-img { width: 64px; height: 96px; border-radius: 8px; flex: none; transform: rotate(-6deg); box-shadow: 0 0 0 2px var(--fg); }
 .ds-txt { display: grid; gap: 5px; min-width: 0; }
-.ds-t { font-size: 28px; line-height: .9; overflow-wrap: anywhere; }
+.ds-t { font-size: 1.75rem; line-height: .9; overflow-wrap: anywhere; }
 .ds-stk {
   position: absolute; right: -10px; top: -14px; z-index: 2; padding: 7px 10px; border-radius: 10px;
   background: var(--pop); color: var(--pop-on, var(--deep)); box-shadow: 0 0 0 2px var(--fg);
-  font: 800 11px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; transform: rotate(-6deg); white-space: nowrap;
+  font: 800 .6875rem/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; transform: rotate(-6deg); white-space: nowrap;
 }
 
 .deck { --p: 0; }
@@ -156,7 +155,7 @@
 .lg-tn {
   position: absolute; top: -6px; left: -6px; z-index: 3; padding: 5px 8px; border-radius: 8px;
   background: var(--pop); color: var(--pop-on, var(--deep)); box-shadow: 0 0 0 2px var(--bg);
-  font: 800 10px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; transform: rotate(-6deg); pointer-events: none;
+  font: 800 .6875rem/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; transform: rotate(-6deg); pointer-events: none;
 }
 .lg-all { margin-top: 16px; min-height: 44px; }
 .lg-row { min-height: 56px; }
@@ -178,12 +177,14 @@
   margin: 0 -6px 12px; padding: 4px 6px;
 }
 .lg-quick::-webkit-scrollbar, .lg-seasons::-webkit-scrollbar { display: none; }
-.lg-quick .chip, .lg-tagsug .chip, .lg-seasons .chip { min-height: 44px; padding-inline: 14px; font-size: 10.5px; }
+/* a scrolling chip row fades out at the right edge, so a cut-off chip reads as "more this way" (A8) */
+.lg-quick, .lg-seasons { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+.lg-quick .chip, .lg-tagsug .chip, .lg-seasons .chip { min-height: 44px; padding-inline: 14px; font-size: .6875rem; }
 .lg-otherw { position: relative; display: inline-flex; flex: none; }
 .lg-other svg { width: 16px; height: 16px; flex: none; }
 .lg-seasons .kick { flex: none; margin-right: 2px; }
 .lg-seasons .chip[hidden] { display: none; }
-.lg-sn { flex: none; width: 64px; height: 44px; border: 2px solid var(--fg); border-radius: 999px; background: transparent; color: var(--fg); text-align: center; font: 800 15px/1 var(--sans); }
+.lg-sn { flex: none; width: 64px; height: 44px; border: 2px solid var(--fg); border-radius: 999px; background: transparent; color: var(--fg); text-align: center; font: 800 .9375rem/1 var(--sans); }
 .lg-sn[hidden] { display: none; }
 .lg-sn:focus { outline: none; box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--fg); }
 
@@ -196,14 +197,17 @@
 .lg-stars .lst .o { stroke: var(--fg); stroke-width: 2; }
 .lg-stars .lst .f { fill: var(--fg); }
 .lg-stars.five .lst .f { fill: var(--pop); stroke: var(--fg); stroke-width: 1.5; stroke-linejoin: round; }
-.lg-clear { margin: 2px 0 0; text-align: center; font-size: 10px; opacity: 0; transition: opacity .2s; }
-.lg-clear.on { opacity: .7; }
 .lg-quip { min-height: 32px; margin: 8px 0 14px; text-align: center; }
 .lg-rate .lg-toggles { margin-bottom: 18px; }
 
 .lg-tagsug .chip[hidden] { display: none; }
 .lg-save .lg-go { justify-content: center; gap: 10px; min-width: 0; }
 .ls-t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* the save button says what will happen; when it's narrow it keeps the verb and the rating (the full sentence
+   stays in its aria-label) instead of cutting off mid-word (A8) */
+.lg-save { container-type: inline-size; }
+@container (max-width: 440px) { .lg-save:has(.btn.ghost) .ls-when, .lg-save:has(.btn.ghost) .ls-unit { display: none; } }
+@container (max-width: 380px) { .ls-when { display: none; } }
 .ls-k { display: none; }
 .lg-hints { display: none; }
 .lg-hints[hidden] { display: none !important; }
@@ -222,7 +226,7 @@
   .lg-pcell, .lg-title { display: none; }
   .lg-ft { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; padding: 0; }
   .lg-change { min-height: 32px; }
-  .lg-quick, .lg-seasons { flex-wrap: wrap; overflow: visible; }
+  .lg-quick, .lg-seasons { flex-wrap: wrap; overflow: visible; -webkit-mask-image: none; mask-image: none; }
   .lg-stars .lst svg { width: 48px; height: 48px; }
   .lg-quip { min-height: 0; margin: 6px 0 12px; }
   .lg-toggles .tog { min-height: 52px; }
@@ -233,9 +237,9 @@
   .lg-tags { margin-top: 12px; }
   .lg-tagsug { flex-wrap: wrap; overflow: visible; margin: 0; padding: 0; }
   .lg-save { margin: 12px -30px 0; padding: 12px 30px 18px; bottom: 0; }
-  .ls-k { display: inline; opacity: .7; }
+  .ls-k { display: inline; }
   .lg-wgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .lg-hints { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 12px; font: 700 11px/1.6 var(--sans); letter-spacing: .08em; text-transform: uppercase; }
+  .lg-hints { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 12px; font: 700 .6875rem/1.6 var(--sans); letter-spacing: .08em; text-transform: uppercase; }
   .lg-hints kbd { padding: 2px 6px; border-radius: 6px; background: var(--fg); color: var(--bg); font: inherit; }
 }
 
@@ -250,15 +254,15 @@
 /* recent searches: 44px chips, the × is a real 44px target inside the chip */
 .sx-recent .rchip { min-height: 44px; padding: 0; gap: 0; overflow: hidden; }
 .sx-recent .rchip .rq { min-height: 44px; padding: 0 10px 0 15px; }
-.sx-recent .rchip .rx { width: 44px; min-height: 44px; padding: 0; display: grid; place-items: center; font-size: 14px; border-left: 1px solid color-mix(in srgb, var(--fg) 30%, transparent); }
+.sx-recent .rchip .rx { width: 44px; min-height: 44px; padding: 0; display: grid; place-items: center; font-size: .875rem; border-left: 1px solid color-mix(in srgb, var(--fg) 30%, transparent); }
 
 /* a person from your diary */
 .sx-person { display: flex; align-items: center; gap: 14px; width: 100%; margin: 0 0 16px; padding: 10px 4px; border: 0; border-top: 2px solid color-mix(in srgb, var(--fg) 22%, transparent); background: none; color: var(--fg); text-align: left; cursor: pointer; font: inherit; transition: transform .4s var(--spring); }
-.sx-person:hover { transform: translateX(6px); }
+@media (hover: hover) { .sx-person:hover { transform: translateX(6px); } }
 .sx-person:focus-visible { outline: 3px solid var(--fg); outline-offset: 4px; border-radius: 16px; }
 .sxp-face { position: relative; width: 56px; height: 56px; flex: none; overflow: hidden; display: grid; place-items: center; background: var(--pop); color: var(--pop-on, var(--deep)); }
 .sxp-face img { width: 100%; height: 100%; object-fit: cover; }
-.sxp-face b { font: 800 16px/1 var(--sans); letter-spacing: .06em; }
+.sxp-face b { font: 800 1rem/1 var(--sans); letter-spacing: .06em; }
 .sxp-txt { display: grid; gap: 6px; min-width: 0; }
 .sxp-name { font-size: 44px; line-height: .85; overflow-wrap: anywhere; }
 
@@ -269,12 +273,12 @@
 .sx-stk {
   min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px; cursor: pointer;
   background: var(--pop); color: var(--pop-on, var(--deep)); transform: rotate(-3deg);
-  font: 800 11px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; box-shadow: 0 0 0 2px var(--bg);
+  font: 800 .6875rem/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; box-shadow: 0 0 0 2px var(--bg);
   transition: transform .35s var(--spring);
 }
 .sx-stk:nth-child(2n) { transform: rotate(2deg); }
-.sx-stk:hover { transform: rotate(0deg) scale(1.05); }
-.sx-stk span { font-size: 15px; margin-left: 4px; }
+@media (hover: hover) { .sx-stk:hover { transform: rotate(0deg) scale(1.05); } }
+.sx-stk span { font-size: .9375rem; margin-left: 4px; }
 
 @media (min-width: 1000px) {
   .sx-row { flex-wrap: wrap; overflow: visible; }
@@ -282,3 +286,8 @@
   .sxp-name { font-size: 72px; }
   .sx-person { margin-bottom: 22px; }
 }
+
+/* D11: each deck button says what its swipe does, under it (the printed "right for tonight · left to skip" line is gone) */
+.deck-act { align-items: end; justify-content: center; }
+.deck-act .dk-a { display: grid; justify-items: center; gap: 6px; }
+.deck-act .dk-l { font: 700 .75rem/1 var(--sans); letter-spacing: .01em; text-transform: lowercase; }

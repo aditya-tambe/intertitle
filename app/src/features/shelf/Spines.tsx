@@ -11,13 +11,15 @@ const FILLS = ['ink', 'pop', 'deep', 'paper', 'ink', 'deep', 'pop'] as const
 
 export function Spines({ items, width }: { items: ShelfEntry[]; width: number }) {
   const avail = Math.max(260, width)
+  // a phone packs the shelf tighter: narrower, shorter spines, and the bookend (scale.css) takes less room (E8)
+  const small = width < 600
   const rows: [ShelfEntry, number][][] = []
   let row: [ShelfEntry, number][] = []
   let w = 0
   for (const s of items) {
     const rt = s.type === 'tv' ? 150 : s.media.runtime || 110
-    const sw = Math.round(Math.max(34, Math.min(60, rt / 3.1)))
-    if (w + sw + 4 > avail - (rows.length ? 70 : 120) && row.length) {
+    const sw = small ? Math.round(Math.max(32, Math.min(48, rt / 3.4))) : Math.round(Math.max(34, Math.min(60, rt / 3.1)))
+    if (w + sw + 4 > avail - (small ? (rows.length ? 20 : 48) : rows.length ? 70 : 120) && row.length) {
       rows.push(row)
       row = []
       w = 0
@@ -32,7 +34,7 @@ export function Spines({ items, width }: { items: ShelfEntry[]; width: number })
         <div className="plank" role="list" key={ri}>
           {rw.map(([s, sw], i) => {
             const stars = s.rating != null ? s.rating / 2 : 0
-            const h = Math.round(150 + (stars || 2.5) * 16)
+            const h = small ? Math.round(130 + (stars || 2.5) * 13) : Math.round(150 + (stars || 2.5) * 16)
             const fill = FILLS[(s.media.tmdbId + i) % FILLS.length]
             const lean = i === rw.length - 1 && ri === rows.length - 1 && rw.length > 3
             const y = s.year ? `’${String(s.year).slice(2)}` : ''

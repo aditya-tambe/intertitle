@@ -5,6 +5,7 @@
  */
 import { useLiveQuery } from 'dexie-react-hooks'
 import { alive, db, type Entry } from './db'
+import { uuidFromString } from './ids'
 import { queue, queueMany } from './outbox'
 import { today } from '../lib/dates'
 
@@ -173,9 +174,12 @@ export async function logEntries(inputs: NewEntry[], opts: { skipExisting?: bool
     const unitKey = (i: NewEntry) => `${i.mediaKey}|${i.season ?? ''}|${i.episode ?? ''}`
     const dd = opts.dedupe ?? newBulkDedupe()
     const { occ, sigs } = dd
+    const ids = new Set<string>()
     for (const input of inputs) {
       const existing = await db.entries.where('mediaKey').equals(input.mediaKey).filter((e) => !e.deletedAt).toArray()
       const day = input.watchedOn ?? today()
+      /** imports: the same Letterboxd row gets the same id on every device */
+      let stable: string | null = null
       if (opts.skipExisting) {
         // A row repeated verbatim in one import is one watch. Two different rows for the same film
         // on the same day (a same-day rewatch) are two watches, so the existing check counts
@@ -197,10 +201,15 @@ export async function logEntries(inputs: NewEntry[], opts: { skipExisting?: bool
           }
           continue
         }
+        stable = uuidFromString(`import|${k}|${n}`)
       }
       const uk = unitKey(input)
       const prev = existing.filter((e) => sameUnit(e, input)).length + (seen.get(uk) ?? 0)
       const e = build(input, acc++, prev, t)
+      // Two devices importing the same export make the same ids, so the account stores each watch once.
+      // The id may be taken here (that entry was edited to another day, or deleted): then a fresh one.
+      if (stable && !ids.has(stable) && !(await db.entries.get(stable))) e.id = stable
+      ids.add(e.id)
       created.push(e)
       seen.set(uk, (seen.get(uk) ?? 0) + 1)
     }

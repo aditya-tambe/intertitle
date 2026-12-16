@@ -1,4 +1,4 @@
-# src/look: the Intertitle v2 look
+# src/look: the Love, Cinema v2 look
 
 Everything visual in v2 comes from the e-app mockup (`public/mockups/e-app`, "loud") with f-calm's
 `calm.css` on top ("calm", the default). The mockup CSS is ported nearly verbatim, so **screens emit the
@@ -87,7 +87,7 @@ Five two-ink pairs: `PALETTES[0..4]` = matinee, night bus, technicolor, last ree
 | `printShell(n \| null, { animate, origin })` | Loud film pages: print the whole shell in `n`; `null` hands it back. Use `useFilmPrint` instead. |
 | `shellPalette()`, `shownPalette()`, `filmPrintsShell()` | What's printed now / whether film pages reprint (loud). |
 | `onPalette(fn(n, {shell, app}))` → unsubscribe | Listen to every reprint. |
-| `applyColours(n)`, `setThemeColour(n)` | Low level: vars + #duo map; `<meta theme-color>` = deep. |
+| `applyColours(n)`, `setThemeColour(n)` | Low level: vars + #duo map; `<meta theme-color>` = paper in calm, deep in loud. |
 | `paletteStyle(n)` / `paletteVars(n)` | Inline vars for something printed in its own pair (`data-pal` + style). |
 | `getHue(key)`, `autoPalette(key, posterSrc)` | Auto colour: nearest pair to the poster's dominant hue, read on a canvas through the proxied image, cached in localStorage `intertitle-hues`. |
 | `contrast(a, b)`, `auditPalettes()` | WCAG contrast checks (`?audit` in the URL logs a table on reprint). |

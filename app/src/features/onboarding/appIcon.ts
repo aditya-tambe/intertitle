@@ -87,7 +87,7 @@ export function appIconSVG({ stroke = 1.25, gap = 1.25, variant = 'light', radiu
   const ink = adaptive ? ` class="i"` : ` stroke="${c.ink}"`
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">` +
-    `<title>Intertitle</title>${style}${tile}${door}` +
+    `<title>Love, Cinema</title>${style}${tile}${door}` +
     `<path${ink} d="${p.arch} ${p.ground}" fill="none" stroke-width="${n(stroke)}"/>` +
     `</svg>\n`
   )

@@ -3,12 +3,30 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#141F5C" />
+    <meta name="theme-color" content="#FBE38E" />
     <meta name="description" content="A film journal, printed for one." />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" sizes="any" />
     <link rel="apple-touch-icon" href="/apple-touch-icon-180x180.png" />
-    <title>Intertitle</title>
+    <!-- Home-screen install: full-screen app with this name (iOS reads these alongside the manifest). -->
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Love, Cinema" />
+    <!-- iOS: dark clock on the light paper (black-translucent would paint it white). The colour behind it is theme-color. -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <!-- iPhone launch screens: the icon tile on its own paper (npm run icons; AUDIT-PLAN D16). -->
+    <link rel="apple-touch-startup-image" media="screen and (device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/apple-splash-portrait-750x1334.png" />
+    <link rel="apple-touch-startup-image" media="screen and (device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/apple-splash-portrait-828x1792.png" />
+    <link rel="apple-touch-startup-image" media="screen and (device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/apple-splash-portrait-1125x2436.png" />
+    <link rel="apple-touch-startup-image" media="screen and (device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/apple-splash-portrait-1242x2688.png" />
+    <link rel="apple-touch-startup-image" media="screen and (device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/apple-splash-portrait-1170x2532.png" />
+    <link rel="apple-touch-startup-image" media="screen and (device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/apple-splash-portrait-1284x2778.png" />
+    <link rel="apple-touch-startup-image" media="screen and (device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/apple-splash-portrait-1179x2556.png" />
+    <link rel="apple-touch-startup-image" media="screen and (device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/apple-splash-portrait-1290x2796.png" />
+    <link rel="apple-touch-startup-image" media="screen and (device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/apple-splash-portrait-1206x2622.png" />
+    <link rel="apple-touch-startup-image" media="screen and (device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/apple-splash-portrait-1320x2868.png" />
+    <link rel="apple-touch-startup-image" media="screen and (device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/apple-splash-portrait-1260x2736.png" />
+    <title>Love, Cinema</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,100..900,0..100,0..1;1,9..144,100..900,0..100,0..1&family=Inter+Tight:wght@500;600;700;800&display=swap" />
@@ -19,9 +37,9 @@
         var r = document.documentElement, s = {};
         try { s = JSON.parse(localStorage.getItem('intertitle-settings') || '{}') || {}; } catch (e) {}
         var P = [
-          ['#FBE38E', '#2F4FC8', '#F0642F', '#141F5C', '#141F5C', '#F0642F'],
-          ['#E4EE78', '#241E58', '#FF6FA3', '#0B0926', '#0B0926', '#FF6FA3'],
-          ['#FBEBD3', '#BA1B2B', '#28A36C', '#45070F', '#45070F', '#28A36C'],
+          ['#FBE38E', '#2F4FC8', '#F0642F', '#141F5C', '#141F5C', '#141F5C'],
+          ['#E4EE78', '#241E58', '#FF6FA3', '#0B0926', '#0B0926', '#0B0926'],
+          ['#FBEBD3', '#BA1B2B', '#28A36C', '#45070F', '#45070F', '#45070F'],
           ['#ECE7DC', '#1D1C21', '#E3A52B', '#000000', '#000000', '#000000'],
           ['#FFCBB0', '#0F5849', '#F7D046', '#03261E', '#03261E', '#03261E']
         ];
@@ -34,7 +52,7 @@
         var m = s.motion === 'full' || s.motion === 'reduce' ? s.motion : 'system';
         r.classList.toggle('rm', m === 'reduce' || (m === 'system' && matchMedia('(prefers-reduced-motion: reduce)').matches));
         if (s.textScale === '115' || s.textScale === '130') r.dataset.textScale = s.textScale;
-        document.querySelector('meta[name="theme-color"]').setAttribute('content', p[3]);
+        document.querySelector('meta[name="theme-color"]').setAttribute('content', s.tone === 'loud' ? p[3] : p[0]);
       } catch (e) {}
     </script>
   </head>

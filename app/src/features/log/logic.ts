@@ -224,13 +224,13 @@ export function pushRecent(list: string[] | undefined, query: string, max = RECE
 
 /* ---------- Unit wording ---------------------------------------------------------- */
 
-/** "The whole show" · "Season 2 · all 10 episodes" · "S1·E2 · Half Loop" */
+/** "the whole show" · "season 2 · all 10 episodes" · "S1·E2 · Half Loop" */
 export function unitText(media: Pick<Media, 'type' | 'seasons'>, unit: Unit): string {
-  if (unit.kind === 'show') return media.type === 'tv' ? 'The whole show' : ''
+  if (unit.kind === 'show') return media.type === 'tv' ? 'the whole show' : ''
   const s = media.seasons?.find((x) => x.number === unit.season)
   if (unit.kind === 'season') {
     const n = s ? episodeCountOf(s) : 0
-    return `Season ${unit.season}${n ? ` · all ${n} episodes` : ''}`
+    return `season ${unit.season}${n ? ` · all ${n} episodes` : ''}`
   }
   const ep = s?.episodes?.find((e) => e.number === unit.episode)
   return `${unitLabel(unitFields(unit))}${ep?.name ? ` · ${ep.name}` : ''}`

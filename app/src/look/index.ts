@@ -10,7 +10,7 @@ export { PosterCard, PeelImg, Marks, type PosterCardProps, type PeelImgProps } f
 export { Stars, StarsInput, type StarsProps, type StarsInputProps } from './Stars'
 export { Seg, type SegOption, type SegProps } from './Seg'
 export { Icon, type IconName } from './Icon'
-export { fitGiant, fitGiants, fitBatch, pinBadge, pinBadges, twoLines } from './fit'
+export { fitGiant, fitGiants, fitBatch, fitMany, queueFit, pinBadge, pinBadges, twoLines } from './fit'
 export { queueBatchFit } from './fitQueue'
 export { usePinBadge, useFilmDay } from './hooks'
 export { STAR_PATH, starText, starWords, RATING_QUIPS, ratingFromDigit, snapRating } from './starText'

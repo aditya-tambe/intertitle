@@ -9,7 +9,7 @@ import { Link } from 'react-router'
 import type { Entry, Media } from '../../db/db'
 import { dayOf, MONTHS, parseLocalDate } from '../../lib/dates'
 import { detailPathForKey } from '../../lib/routes'
-import { plural, unitLabel } from '../../lib/text'
+import { mainTitle, plural, unitLabel } from '../../lib/text'
 import { backdropUrl, posterUrl } from '../../lib/tmdb'
 import { Icon } from '../../look/Icon'
 import { Marks } from '../../look/PosterCard'
@@ -153,7 +153,7 @@ function FeatRow({ e, m }: RowProps) {
           </span>
           <Badge text="★★★★★ ✶ ★★★★★ ✶ " className="alt feat-badge" len={250} />
           <Link className="dtitle feat-t" to={detailPathForKey(e.mediaKey)} data-key={e.mediaKey} draggable={false}>
-            <Giant text={twoLines(title)} as="span" fit={0.92} max={34} maxD={48} className="over knock" lazy label={title} />
+            <Giant text={twoLines(mainTitle(title, 30))} as="span" fit={0.92} max={34} maxD={48} className="over" lazy label={title} />
             <SrWhen e={e} m={m} />
             <span className="sr-only">, five stars</span>
           </Link>

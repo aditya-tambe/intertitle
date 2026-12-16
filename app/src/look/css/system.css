@@ -1,4 +1,4 @@
-/* Intertitle · print system: tokens, chrome, focus, toast, forced-colors. Loaded last.
+/* Love, Cinema · print system: tokens, chrome, focus, toast, forced-colors. Loaded last.
 
    HOUSE RULES (every stream):
    1. pop never carries meaning alone. it needs a keyline in var(--fg) or must sit inside a .sticker disc.
@@ -40,8 +40,11 @@ html[data-dir="reprint"][data-wipe="ttb"]::view-transition-new(squeegee) { anima
 @keyframes bead-ttb { from { transform: translateY(calc(-7vw - 3.5px)); } to { transform: translateY(calc(100vh + 7vw - 3.5px)); } }
 html.rm .squeegee { display: none; }
 
+
 /* ---------------- pop, keylined ---------------- */
-.marks .lk path, .stub-lk path { stroke: var(--fg); stroke-width: 1.5px; paint-order: stroke; }
+/* the keyline is drawn in screen pixels (non-scaling), so a 12px heart gets the same 1.5px ink edge as a 20px one.
+   paint-order puts the stroke under the fill: 3px stroke → 1.5px visible outside the pop. */
+.marks .lk path, .stub-lk path { stroke: var(--fg); stroke-width: 3px; vector-effect: non-scaling-stroke; stroke-linejoin: round; paint-order: stroke; }
 .rail-nav a[aria-current="page"]::after { box-shadow: 0 0 0 1.5px var(--paper); }
 .sp-pop, .m-count, .sk-1, .sr-like { color: var(--pop-on); }
 
@@ -53,8 +56,6 @@ html.rm .squeegee { display: none; }
 /* posterCard() writes an inline 9.5px on the poster sub-line; the floor wins */
 .pc .ps .meta { font-size: .6875rem !important; }
 .m-count .kick { letter-spacing: .08em; }
-/* no opacity on text */
-.tn-quip, .sx-count, .fh-kick, .cast-c, .chip .x { opacity: 1; }
 ::placeholder,
 .field input::placeholder, .lg-rev textarea::placeholder, .tagbox input::placeholder {
   opacity: 1; color: inherit;
@@ -74,7 +75,6 @@ kbd { background: var(--fg, var(--ink)); color: var(--bg, var(--paper)); border:
 .tab:focus-visible { outline-color: var(--ink); outline-offset: 2px; }
 .tab[aria-current]:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 .logbtn:focus-visible { outline: 3px solid var(--ink); outline-offset: 9px; }
-.logbtn:focus-visible .ring text { fill: var(--pop); }
 .logbtn:focus-visible .ring { animation-duration: 3s; }
 /* lift focused controls above the z-40 grain layer. z-index works on positioned elements and on flex/grid items;
    inline links in running text get position:relative (they are never absolutely placed) */
@@ -90,8 +90,6 @@ kbd { background: var(--fg, var(--ink)); color: var(--bg, var(--paper)); border:
 .logbtn .ring { z-index: 0; }
 .logbtn .logplus { z-index: 2; }
 .tab[aria-expanded="true"] { background: var(--ink); color: var(--paper); }
-.tab[data-open-search] { border: 0; padding: 0; background: transparent; color: inherit; cursor: pointer; }
-.tab[data-open-search][aria-expanded="true"] { background: var(--ink); color: var(--paper); }
 
 /* log ring: one celebratory whirl on top of the ambient spin (independent `rotate`, so they stack) */
 .logbtn.burst .ring { animation: spin 18s linear infinite, ringburst 1.2s cubic-bezier(.2, .8, .2, 1); }
@@ -135,7 +133,7 @@ html[data-shell="film"] .rail-pals-note { display: block; }
 .toast-act, .toast-undo {
   flex: none; min-height: 40px; padding: 0 14px; border: 0; border-radius: 999px;
   display: inline-flex; align-items: center; white-space: nowrap; cursor: pointer;
-  font: 800 11.5px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase;
+  font: 800 .7188rem/1 var(--sans); letter-spacing: .1em; text-transform: uppercase;
 }
 .toast-act { background: transparent; color: var(--paper); box-shadow: inset 0 0 0 2px var(--paper); }
 .toast-undo { background: var(--pop); color: var(--pop-on); }
@@ -152,7 +150,7 @@ html.rm .toast-bar { display: none; }
 }
 
 /* ---------------- settings: make it yours ---------------- */
-.set-head { display: flex; flex-direction: column; min-height: calc(.93 * (100vw - 12px) + 150px); }
+.set-head { display: flex; flex-direction: column; min-height: calc(.93 * (100vw - 12px) + 96px); }
 .set-head .hero-art { position: absolute; top: 56px; right: 0; width: 62%; aspect-ratio: 2 / 3; }
 .set-head .topbar { z-index: 20; }
 .set-head .giant { margin-top: 18px; }
@@ -191,3 +189,31 @@ html.rm .toast-bar { display: none; }
   :focus-visible { outline: 3px solid Highlight !important; }
   .giant .ch, .disp, .knock, .fh-type .giant { text-shadow: none !important; }
 }
+
+/* ---------------- 44px touch targets (audit A33) ----------------
+   Small controls keep their drawn size; an invisible ::after tops the hit area up to 44×44 (top/bottom % are the
+   control's own height, left/right % its width, so a control already 44px or more gets no extra area). */
+.seg button, .rchip button, .lg-change, .tagc button, .ob .sheet .tabs button { position: relative; }
+.seg button::after, .rchip button::after, .lg-change::after, .tagc button::after, .ob .sheet .tabs button::after {
+  content: ""; position: absolute;
+  top: min(0px, calc((100% - 44px) / 2)); bottom: min(0px, calc((100% - 44px) / 2));
+  left: min(0px, calc((100% - 44px) / 2)); right: min(0px, calc((100% - 44px) / 2));
+}
+
+/* ================= D17 · swipe from the left edge to go back (installed iPhone app; look/edgeBack.ts) ================= */
+.edge-back {
+  position: fixed; z-index: 500; left: 0; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -46px;
+  display: grid; place-items: center; border-radius: 50%;
+  background: var(--paper); color: var(--ink); border: 2px solid var(--ink);
+  transform: translateX(calc(var(--dx, 0px) * .8)) scale(.7); pointer-events: none; visibility: hidden;
+  transition: background-color .15s, color .15s, scale .15s;
+}
+.edge-back.on { visibility: visible; transform: translateX(calc(var(--dx, 0px) * .8)) scale(1); }
+.edge-back.go { background: var(--ink); color: var(--paper); }
+
+/* ================= D18 · long-press: chrome, headings and art don't select or open the image menu ================= */
+/* (reviews, notes and fields stay selectable) */
+.tabbar, .topbar, .minibar, .rail, .btn, .ibtn, .chip, .seg, .tab, .logbtn, .giant, h1, h2, .kick, .pc, .badge, .sticker {
+  -webkit-user-select: none; user-select: none;
+}
+img, svg { -webkit-touch-callout: none; -webkit-user-drag: none; }

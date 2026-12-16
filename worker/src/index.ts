@@ -1,5 +1,5 @@
 /**
- * Intertitle API Worker: a tiny server that sits between the app and TMDB.
+ * Love, Cinema API Worker: a tiny server that sits between the app and TMDB.
  *
  *   app  →  GET /tmdb/search/multi?query=ugetsu  →  this Worker
  *   Worker adds the secret TMDB key  →  api.themoviedb.org/3/search/multi?...
@@ -9,11 +9,21 @@
  * Images go through here too (GET /img/<size>/<file> → image.tmdb.org), because several
  * Indian ISPs block TMDB's domains outright. This Worker runs on Cloudflare's edge, so the
  * block never applies: the browser only ever talks to this origin.
+ *
+ * It also serves the built app itself (wrangler.toml [assets] → app/dist), so one deploy puts
+ * the app and its proxy on one URL: pages are static files, and /api/* reaches this code.
  */
 
 export interface Env {
   /** Either TMDB's long "API Read Access Token" or the short "API Key". Both work. */
   TMDB_TOKEN: string
+  /**
+   * Optional, for the daily keep-awake ping (scheduled() below): the sync project's URL and its public
+   * anon key, the same two values as the app's VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY. Set as
+   * secrets (npx wrangler secret put SUPABASE_URL / SUPABASE_ANON_KEY). Without them the ping does nothing.
+   */
+  SUPABASE_URL?: string
+  SUPABASE_ANON_KEY?: string
   /**
    * Comma-separated list of sites allowed to call this Worker from a browser,
    * e.g. "https://intertitle.pages.dev,https://*.intertitle.pages.dev".
@@ -66,13 +76,57 @@ function overLimit(ip: string, limit: number, now = Date.now()): number {
 
 const isLocalHost = (host: string) => host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host.endsWith('.localhost')
 
+/**
+ * Keep the sync project awake. Supabase pauses a free-plan project after about a week with no
+ * activity, and a paused project refuses every sign-in and sync (a Cloudflare 526 page) until
+ * someone restores it by hand. Once a day (wrangler.toml [triggers]) this asks the database for one
+ * row of `entries` as the anonymous role. The anon role has no read grant on it (by design), so
+ * Postgres answers "permission denied" (42501): an answer from the database itself, which counts as
+ * activity. It reads nothing and writes nothing.
+ */
+export async function keepAwake(env: Pick<Env, 'SUPABASE_URL' | 'SUPABASE_ANON_KEY'>, fetcher: typeof fetch = fetch): Promise<{ ok: boolean; status: number; note: string }> {
+  const base = (env.SUPABASE_URL ?? '').replace(/\/+$/, '')
+  const key = env.SUPABASE_ANON_KEY ?? ''
+  if (!base || !key) return { ok: false, status: 0, note: 'SUPABASE_URL or SUPABASE_ANON_KEY is not set' }
+  try {
+    const res = await fetcher(`${base}/rest/v1/entries?select=id&limit=1`, {
+      headers: { apikey: key, Authorization: `Bearer ${key}`, Accept: 'application/json' },
+    })
+    if (res.ok) return { ok: true, status: res.status, note: 'awake' }
+    // a paused project answers 526/540 with an HTML page; say so plainly in the log
+    if (res.status === 526 || res.status === 540) return { ok: false, status: res.status, note: 'paused: restore it in the Supabase dashboard' }
+    const body = (await res.json().catch(() => null)) as { code?: string } | null
+    if (body?.code === '42501') return { ok: true, status: res.status, note: 'awake (anon has no read access, as intended)' }
+    return { ok: false, status: res.status, note: `HTTP ${res.status}${body?.code ? ` (${body.code})` : ''}` }
+  } catch (e) {
+    return { ok: false, status: 0, note: `unreachable: ${(e as Error).message}` }
+  }
+}
+
 export default {
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(
+      keepAwake(env).then((r) => {
+        const line = `keep-awake ping: ${r.note} (${r.status})`
+        if (r.ok) console.log(line)
+        else console.error(line)
+      }),
+    )
+  },
+
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url)
+    // Deployed together with the app (wrangler.toml [assets]), the app calls /api/tmdb/* and
+    // /api/img/* on its own origin, exactly like the dev server. Strip the prefix; the bare
+    // /tmdb, /img and /health routes keep working for a separately hosted app.
+    if (url.pathname === '/api' || url.pathname.startsWith('/api/')) url.pathname = url.pathname.slice(4) || '/'
     const origin = request.headers.get('Origin') ?? ''
     const cors: Record<string, string> = originAllowed(origin, env.ALLOWED_ORIGINS ?? '')
       ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' }
       : {}
+    // The app's own pages: browsers send no Origin on a same-origin GET, but do send
+    // Sec-Fetch-Site (or an Origin equal to ours).
+    const sameOrigin = request.headers.get('Sec-Fetch-Site') === 'same-origin' || origin === url.origin
 
     if (request.method === 'OPTIONS') {
       return new Response(null, { headers: { ...cors, 'Access-Control-Allow-Methods': 'GET', 'Access-Control-Max-Age': '86400' } })
@@ -80,14 +134,13 @@ export default {
     if (request.method !== 'GET') return json({ error: 'Only GET is allowed' }, 405, cors)
 
     if (url.pathname === '/health') {
-      return json({ ok: true, tmdbKeySet: Boolean(env.TMDB_TOKEN), routes: ['/tmdb/*', '/img/<size>/<file>'] }, 200, cors)
+      return json({ ok: true, tmdbKeySet: Boolean(env.TMDB_TOKEN), keepAwakeSet: Boolean(env.SUPABASE_URL && env.SUPABASE_ANON_KEY), routes: ['/tmdb/*', '/img/<size>/<file>'] }, 200, cors)
     }
 
     if (url.pathname.startsWith('/img/')) return image(url, ctx)
 
-    if (!url.pathname.startsWith('/tmdb/')) return json({ error: 'Not found' }, 404, cors)
-    // CORS only stops browsers; this stops scripts that call without an allowed Origin.
-    if (env.REQUIRE_ORIGIN !== '0' && !cors['Access-Control-Allow-Origin'] && !isLocalHost(url.hostname)) {
+    if (!url.pathname.startsWith('/tmdb/')) return json({ error: 'Not found' }, 404, cors)    // CORS only stops browsers; this stops scripts that call without an allowed Origin.
+    if (env.REQUIRE_ORIGIN !== '0' && !cors['Access-Control-Allow-Origin'] && !sameOrigin && !isLocalHost(url.hostname)) {
       return json({ error: 'Origin not allowed' }, 403, cors)
     }
     const tmdbPath = url.pathname.slice('/tmdb'.length)

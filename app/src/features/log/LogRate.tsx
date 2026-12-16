@@ -176,9 +176,6 @@ export function LogRate(p: LogRateProps) {
           <div className="lg-rating">
             <StarsInput id="lg-stars" value={d.rating} onChange={p.setRating} digitKeys={mode !== 'ten'} label={mode === 'ten' ? 'Rating out of 10, drag or use arrow keys' : undefined} />
           </div>
-          <p className={`cap lg-clear${d.rating ? ' on' : ''}`} aria-hidden="true">
-            tap the same star to clear
-          </p>
           <p className="cap lg-quip" id="lg-quip">
             {RATING_QUIPS[d.rating]}
           </p>
@@ -285,7 +282,14 @@ export function LogRate(p: LogRateProps) {
           </button>
         ) : null}
         <button className="btn primary wide lg-go" type="button" ref={saveRef} aria-label={save.label} disabled={p.saving} onClick={p.onSave}>
-          <span className="ls-t">{save.text}</span>
+          <span className="ls-t">
+            {save.parts.map((p, n) => (
+              <span key={p.k} className={`ls-p ls-${p.k}`}>
+                {n ? ' · ' : ''}
+                {p.t}
+              </span>
+            ))}
+          </span>
           <span className="ls-k" aria-hidden="true">
             {isMac ? '⌘↵' : 'ctrl ↵'}
           </span>

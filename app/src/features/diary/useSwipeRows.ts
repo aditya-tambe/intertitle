@@ -18,6 +18,7 @@ export interface SwipeHandlers {
 }
 
 const OPEN_X = -150
+const NUDGE_KEY = 'intertitle-swipe-nudged'
 
 function snap(top: HTMLElement, x: number) {
   const from = top.style.transform || 'translateX(0px)'
@@ -156,7 +157,26 @@ export function useSwipeRows(root: RefObject<HTMLElement | null>, h: SwipeHandle
     el.addEventListener('pointerup', onEnd)
     el.addEventListener('pointercancel', onEnd)
     el.addEventListener('click', onClick, true)
+    // teach the swipe once by showing it, instead of a printed "swipe right to love, left to edit" (AUDIT-PLAN D11):
+    // on a touch screen, the first row slides open a little and back, the first time the diary has rows
+    let nudgeT = 0
+    try {
+      if (!localStorage.getItem(NUDGE_KEY) && matchMedia('(hover: none)').matches && animOK()) {
+        nudgeT = window.setTimeout(() => {
+          const top = el.querySelector<HTMLElement>('.swipe-row .sr-top')
+          if (!top || top.getBoundingClientRect().bottom > innerHeight || !top.animate) return
+          localStorage.setItem(NUDGE_KEY, '1')
+          top.animate(
+            [{ transform: 'translateX(0)' }, { transform: 'translateX(-72px)', offset: 0.35 }, { transform: 'translateX(-72px)', offset: 0.6 }, { transform: 'translateX(0)' }],
+            { duration: 1300, easing: 'cubic-bezier(.3, .7, .2, 1)' },
+          )
+        }, 1200)
+      }
+    } catch {
+      /* storage blocked: no nudge */
+    }
     return () => {
+      clearTimeout(nudgeT)
       el.removeEventListener('pointerdown', onDown)
       el.removeEventListener('pointermove', onMove)
       el.removeEventListener('pointerup', onEnd)

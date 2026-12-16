@@ -2,7 +2,7 @@
    columns' count, and the year card page's head. Everything else comes from look/css. */
 .stats-hero .st-years { margin-top: 18px; position: relative; z-index: 3; }
 .st-years .chip[aria-current="true"] { background: var(--fg); color: var(--bg); }
-.st-wd .col .meta { font-size: 11px; }
+.st-wd .col .meta { font-size: .6875rem; }
 .yc-head .cap { margin-top: 14px; }
 .yc-top .pgrid { margin-top: 4px; }
 @media (min-width: 900px) {

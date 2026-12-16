@@ -187,7 +187,7 @@ function writePaletteVars(n: PaletteIndex) {
   const root = document.documentElement
   const p = PALETTES[n]
   for (const k of PALETTE_KEYS) root.style.setProperty(cssVar(k), p[k])
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', p.deep)
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', current.tone === 'loud' ? p.deep : p.paper)
 }
 
 export function applySettings(s: Settings) {

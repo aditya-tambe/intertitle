@@ -83,7 +83,11 @@ export function PopMenuHost() {
     m.hidden = false
     // lib.js sectionMenu: headings make it taller; clamp after
     const W = innerWidth
-    const H = innerHeight
+    // a showing tab bar is the floor (E12): the menu opens above it, and CSS caps its height to fit (scale.css)
+    const bar = document.getElementById('tabbar')
+    const underSheet = !!document.getElementById('app')?.inert // a sheet or search covers the bar
+    const barTop = bar && !underSheet && getComputedStyle(bar).visibility !== 'hidden' ? bar.getBoundingClientRect().top : 0
+    const H = barTop > 0 && barTop < innerHeight ? barTop : innerHeight
     const r = m.getBoundingClientRect()
     const at = st.opts.at
     let x: number, y: number, ax: number, ay: number

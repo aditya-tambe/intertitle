@@ -85,7 +85,8 @@ export function Deck({ d }: { d: TodayData }) {
   const pinned = !!(pin && pin.pinned)
   const settled = d.ready && pinned && !session.live && !landing
   const shown = landing ?? hold ?? (pinned && pin ? pin.key : null)
-  const mark = shown && !landing ? '.' : '?'
+  // one "tonight" on the screen (AUDIT-PLAN D10): with tonight's pick printed above, the deck is its alternative
+  const heading = shown && !landing ? 'tonight.' : d.tonight ? 'something else?' : 'tonight?'
 
   const order = d.ready
     ? deckOrder({ watchlist: d.watchOrder, trending: d.trendingKeys, seen: d.seen, removed: session.removed, front: session.front, tonight: d.tonight?.key }).filter((k) => !!d.info(k)?.title)
@@ -468,20 +469,18 @@ export function Deck({ d }: { d: TodayData }) {
   /* ---------------- render ---------------- */
   const t0 = top[0] ? d.info(top[0]) : undefined
   const tonightTitle = shown ? d.info(shown)?.title : undefined
-  const label = settled ? `Tonight is sorted: ${tonightTitle ?? ''}.` : !top.length ? "Tonight suggestions: that's the lot." : `Tonight suggestions: ${t0?.title ?? ''}. Right arrow for tonight, left to skip, up if you've seen it.`
+  const label = settled ? `Tonight is sorted: ${tonightTitle ?? ''}.` : !top.length ? "Tonight suggestions: that's the lot." : `Tonight suggestions: ${t0?.title ?? ''}. Swipe or use the arrow keys: right for tonight, left to skip, up if you've seen it.`
   const stubInfo = shown ? d.info(shown) : undefined
 
   return (
     <section className="blk dark deck-blk" aria-labelledby="deck-h" ref={rootRef}>
       <div className="deck-grid">
         <div className="deck-copy">
-          <Giant as="h2" text={`tonight${mark}`} fit={0.98} max={230} id="deck-h" />
+          <Giant as="h2" text={heading} fit={0.98} max={230} id="deck-h" />
           <div className={`deck-stub${landing ? ' landing' : ''}`} id="deck-stub" hidden={!shown} data-key={shown ?? undefined}>
             {shown ? <StubInner k={shown} t={stubInfo} /> : null}
           </div>
-          <p className="cap deck-help">
-            right for tonight · left to skip · ↑ if you&rsquo;ve seen it<span className="dk-only"> (arrow keys work too)</span>
-          </p>
+          {/* the buttons under the cards say what each swipe does (D11); the keys are in the deck's label */}
         </div>
         <div className="deck-wrap">
           <div
@@ -534,18 +533,30 @@ export function Deck({ d }: { d: TodayData }) {
             ) : null}
           </div>
           <div className="deck-act">
-            <button className="ibtn big" type="button" data-deck="skip" aria-label="Not tonight" disabled={settled || !top.length} onClick={() => act('l')}>
-              <Icon name="x" />
-            </button>
-            <button className="ibtn" type="button" data-deck="undo" aria-label="Undo last swipe" onClick={() => void undo()}>
-              <Icon name="undo" />
-            </button>
-            <button className="btn ghost sm dk-seen" type="button" data-deck="seen" aria-label="Seen it: log it" disabled={settled || !top.length} onClick={() => act('u')}>
-              <span aria-hidden="true">↑</span> seen it
-            </button>
-            <button className="ibtn big fill" type="button" data-deck="tonight" aria-label="Tonight" disabled={settled || !top.length} onClick={() => act('r')}>
-              <Icon name="check" />
-            </button>
+            <span className="dk-a">
+              <button className="ibtn big" type="button" data-deck="skip" aria-label="Skip" disabled={settled || !top.length} onClick={() => act('l')}>
+                <Icon name="x" />
+              </button>
+              <span className="dk-l" aria-hidden="true">skip</span>
+            </span>
+            <span className="dk-a">
+              <button className="ibtn" type="button" data-deck="undo" aria-label="Undo last swipe" onClick={() => void undo()}>
+                <Icon name="undo" />
+              </button>
+              <span className="dk-l" aria-hidden="true">undo</span>
+            </span>
+            <span className="dk-a">
+              <button className="ibtn" type="button" data-deck="seen" aria-label="Seen it already: log" disabled={settled || !top.length} onClick={() => act('u')}>
+                <Icon name="plus" />
+              </button>
+              <span className="dk-l" aria-hidden="true">log</span>
+            </span>
+            <span className="dk-a">
+              <button className="ibtn big fill" type="button" data-deck="tonight" aria-label="Tonight" disabled={settled || !top.length} onClick={() => act('r')}>
+                <Icon name="check" />
+              </button>
+              <span className="dk-l" aria-hidden="true">tonight</span>
+            </span>
           </div>
         </div>
       </div>
