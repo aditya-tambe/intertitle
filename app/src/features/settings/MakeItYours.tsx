@@ -10,6 +10,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Topbar } from '../../components/Topbar'
 import { alive, db } from '../../db/db'
 import { useEntryCount } from '../../db/entries'
+import { deviceWord } from '../../lib/device'
 import { paths } from '../../lib/routes'
 import { posterUrl, useTrending } from '../../lib/tmdb'
 import { Giant, HeroArt } from '../../look/type'
@@ -34,7 +35,7 @@ const MOTION: Choice<MotionPref>[] = [
   { value: 'full', label: 'full show' },
 ]
 const motionCap = (m: MotionPref) =>
-  m === 'reduce' ? 'no spinning, no swooping. just cuts.' : m === 'full' ? 'everything moves.' : `your phone says ${rmq?.matches ? 'keep it still' : 'go for it'}.`
+  m === 'reduce' ? 'no spinning, no swooping. just cuts.' : m === 'full' ? 'everything moves.' : `your ${deviceWord()} says ${rmq?.matches ? 'keep it still' : 'go for it'}.`
 
 const TONE: Choice<Tone>[] = [
   { value: 'calm', label: 'calm' },

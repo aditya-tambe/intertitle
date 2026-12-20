@@ -59,7 +59,8 @@ export interface HeroProps {
 }
 
 export function Hero({ media, mediaKey, last, onList, trailer, shownPair, onCycle, morph, artRef }: HeroProps) {
-  const big = posterUrl(media.posterPath, 'w780') ?? posterUrl(media.backdropPath, 'w780')
+  // up to ~420px wide on desktop: sharp screens there need the 1280 print
+  const big = posterUrl(media.posterPath ?? media.backdropPath, window.innerWidth >= 1000 && window.devicePixelRatio > 1 ? 'w1280' : 'w780')
   // arrived by a poster morph: start with the poster's own pixels, swap to the big print once it has decoded
   const [src, setSrc] = useState<string | null>(morph?.src ?? null)
   useEffect(() => {
@@ -116,9 +117,10 @@ export function Hero({ media, mediaKey, last, onList, trailer, shownPair, onCycl
               {(media.title.match(/[\p{L}\p{N}]/u)?.[0] ?? '·').toLowerCase()}
             </span>
             <Img
-              className={`duo film-hero-img ${morph?.src ? 'ok no-fade' : 'fade'}`}
+              className={`film-hero-img ${morph?.src ? 'ok no-fade' : 'fade'}`}
               src={shown}
-              alt={`Screen-printed poster for ${media.title}`}
+              exact
+              alt={`Poster for ${media.title}`}
               style={morph ? { viewTransitionName: 'poster' } : undefined}
             />
           </span>
@@ -391,7 +393,7 @@ export function Cast({ cast }: { cast: CastCard[] }) {
             return (
               <div className="cast" role="listitem" key={`${c.id}-${c.name}`}>
                 <span className="shape circ cast-img">
-                  {src ? <Img className="duo fade" src={src} alt="" loading="lazy" /> : <span className="cast-i">{c.name[0]}</span>}
+                  {src ? <Img className="fade" src={src} alt="" loading="lazy" /> : <span className="cast-i">{c.name[0]}</span>}
                 </span>
                 <b className="cast-n">{c.name}</b>
                 <span className="meta cast-c">{c.character}</span>

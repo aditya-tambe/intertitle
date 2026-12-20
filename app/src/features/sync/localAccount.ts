@@ -10,6 +10,7 @@ import { alive, db } from '../../db/db'
 import { getMeta, setMeta, useMeta } from '../../db/meta'
 import { paths } from '../../lib/routes'
 import { requestPersistence } from '../../lib/storage'
+import { deviceWord } from '../../lib/device'
 import { plural } from '../../lib/text'
 import { toast } from '../../look/toastStore'
 import { isSyncConfigured } from './auth'
@@ -82,7 +83,7 @@ async function nudgeOnce(): Promise<void> {
   const due = dueNudge(acct, films, now)
   if (!due) return
   await setMeta(META_LOCAL_ACCOUNT, { ...acct, nudgedAt: now, nudged10: acct.nudged10 || due === '10' })
-  toast(`${plural(films, 'film')} logged, only on this phone. back ${films === 1 ? 'it' : 'them'} up?`, {
+  toast(`${plural(films, 'film')} logged, only on this ${deviceWord()}. back ${films === 1 ? 'it' : 'them'} up?`, {
     action: { label: 'back up →', href: paths.account },
     ms: 9000,
   })

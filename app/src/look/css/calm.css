@@ -33,19 +33,6 @@ html:where([data-tone="calm"]), :where(html[data-tone="calm"]) body, :where(html
 :where(html[data-tone="calm"]) .sx-panel .lk, :where(html[data-tone="calm"]) .sx-panel .sr-like { --pop: var(--pop-real); }
 
 /* ---------- 2. posters are content ---------- */
-:where(html[data-tone="calm"]) img.duo { filter: none; }
-:where(html[data-tone="calm"]) .pc img.duo, :where(html[data-tone="calm"]) .pcw img.duo, :where(html[data-tone="calm"]) .pcw .pc:focus-visible .peel img.duo.top, :where(html[data-tone="calm"]) .pcw .pc:active .peel img.duo.top { filter: none !important; }
-@media (hover: hover) { :where(html[data-tone="calm"]) .pcw .pc:hover .peel img.duo.top { filter: none !important; } }
-:where(html[data-tone="calm"]) .peel .top { clip-path: none !important; }
-:where(html[data-tone="calm"]) .peel .base { display: none; }
-:where(html[data-tone="calm"]) .hero-art img.duo, :where(html[data-tone="calm"]) .th-arch img.duo, :where(html[data-tone="calm"]) .yearcard img.duo { filter: var(--lv,) url(#duo); }
-:where(html[data-tone="calm"]) .film[data-pal] img.duo { filter: none; }
-:where(html[data-tone="calm"]) .fh-art img.duo { filter: var(--lv,) url(#duo); }
-:where(html[data-tone="calm"]) .film[data-pal="0"] .fh-art img.duo { filter: var(--lv,) url(#duo-0); }
-:where(html[data-tone="calm"]) .film[data-pal="1"] .fh-art img.duo { filter: var(--lv,) url(#duo-1); }
-:where(html[data-tone="calm"]) .film[data-pal="2"] .fh-art img.duo { filter: var(--lv,) url(#duo-2); }
-:where(html[data-tone="calm"]) .film[data-pal="3"] .fh-art img.duo { filter: var(--lv,) url(#duo-3); }
-:where(html[data-tone="calm"]) .film[data-pal="4"] .fh-art img.duo { filter: var(--lv,) url(#duo-4); }
 /* real posters need a quiet frame, not a coloured slab */
 :where(html[data-tone="calm"]) .pimg, :where(html[data-tone="calm"]) .dcard .pimg { background: var(--fg); }
 

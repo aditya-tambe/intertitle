@@ -116,7 +116,7 @@ function Row({ e, m }: RowProps) {
           <span className="kick dwd">{DAYS[d.getDay()]}</span>
         </span>
         <span className="dpw" aria-hidden="true">
-          <span className="shape dposter">{m?.posterPath ? <Img className="duo fade" src={posterUrl(m.posterPath, 'w185') ?? undefined} alt="" loading="lazy" /> : null}</span>
+          <span className="shape dposter">{m?.posterPath ? <Img className="fade" src={posterUrl(m.posterPath, 'w185') ?? undefined} alt="" loading="lazy" /> : null}</span>
           {e.rewatch ? <span className="sticker stk stamp">again.</span> : null}
         </span>
         <div className="dmain">
@@ -138,7 +138,7 @@ function Row({ e, m }: RowProps) {
 function FeatRow({ e, m }: RowProps) {
   const d = parseLocalDate(e.watchedOn)
   const title = m?.title ?? 'untitled'
-  const art = m?.backdropPath ? backdropUrl(m.backdropPath, 'w780') : posterUrl(m?.posterPath, 'w780')
+  const art = m?.backdropPath ? backdropUrl(m.backdropPath, 'w1280') : posterUrl(m?.posterPath, 'w780')
   const rev = reviewText(e)
   return (
     <li className="swipe-row feat" data-uid={e.id} data-key={e.mediaKey}>
@@ -146,7 +146,7 @@ function FeatRow({ e, m }: RowProps) {
       <div className="sr-top feat-top">
         <div className="feat-art">
           <span className={`shape feat-img${m?.backdropPath ? '' : ' is-poster'}`} aria-hidden="true">
-            {art ? <Img className="duo fade" src={art} alt="" loading="lazy" /> : null}
+            {art ? <Img className="fade" src={art} alt="" loading="lazy" /> : null}
           </span>
           <span className="disp dnum knock" aria-hidden="true">
             {pad2(d.getDate())}

@@ -21,7 +21,6 @@
 .th-archwrap { position: relative; z-index: 1; width: calc(100% - var(--archx)); margin-left: auto; margin-right: calc(var(--gut) * -1); transform: rotate(3deg); transform-origin: 40% 100%; }
 .th-arch { display: block; position: relative; aspect-ratio: 4 / 5; }
 .th-arch img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 28%; }
-@media (hover: hover) { .th-arch:hover img.duo { filter: none; } }
 .th-badge { left: -28px; bottom: 26px; top: auto; right: auto; width: 92px; height: 92px; }
 .th-shuffle {
   position: absolute; z-index: 4; top: 14px; left: calc(var(--archx) + 14px);
@@ -180,7 +179,6 @@
 /* a scrolling chip row fades out at the right edge, so a cut-off chip reads as "more this way" (A8) */
 .lg-quick, .lg-seasons { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
 .lg-quick .chip, .lg-tagsug .chip, .lg-seasons .chip { min-height: 44px; padding-inline: 14px; font-size: .6875rem; }
-.lg-otherw { position: relative; display: inline-flex; flex: none; }
 .lg-other svg { width: 16px; height: 16px; flex: none; }
 .lg-seasons .kick { flex: none; margin-right: 2px; }
 .lg-seasons .chip[hidden] { display: none; }

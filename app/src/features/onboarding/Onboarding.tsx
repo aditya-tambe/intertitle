@@ -11,13 +11,17 @@
  * Skip anywhere: the ≡ menu (start over / skip to the end / skip setup) and "skip setup" on the first card; skipping
  * lands on the account card when there is no account yet. Google sign-in leaves the page: the picks wait in
  * sessionStorage and the provider sends the browser back to the account card.
+ * Phones get one card per screen. A desktop window (≥1000 × 600) gets the same six steps as full-window slides in two
+ * columns (root class "wide", the last block of onboarding.css), with the steps named in the top bar and the export
+ * droppable anywhere. Anything in between keeps the phone card, framed on a dark ground.
  * The card track is the mockup's hand-rolled spring with drag + fling (imperative, no re-render per frame);
  * hidden tabs and reduced motion settle instantly.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent as RDragEvent, type FormEvent, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { paths } from '../../lib/routes'
+import { deviceWord } from '../../lib/device'
 import { plural } from '../../lib/text'
 import { backdropUrl, imageUrl, posterUrl, searchMovies, tmdb, useTrending, type MediaSummary } from '../../lib/tmdb'
 import { Badge, Giant } from '../../look/type'
@@ -49,13 +53,24 @@ import { ART, CLASSICS, interleave, LOGOS } from './snapshot'
 import './onboarding.css'
 
 const N = 6
+/** The import card. */
+const HISTORY = 3
 /** The account card: nothing after it opens until an account is chosen. */
 const ACCT = 4
 /** Card layouts hold from this height up; shorter screens get the card scaled down (layout()). */
 const DESIGN_H = 700
 /** A framed card (≥600px wide) is never shorter than this on screen: below it the stage scrolls instead. */
 const MIN_FRAMED_H = 560
-const STEP_NAMES =['hello', 'pick your colours', 'three films you love', 'bring your history', 'your account', 'done']
+/** From this window size up, each step is a full-window slide laid out for DESK_W × DESK_H and scaled to fit. */
+const WIDE_W = 1000
+const WIDE_H = 600
+const DESK_W = 1280
+const DESK_H = 800
+/** On a taller window a slide's content keeps to this height, centred. */
+const DESK_MAX_H = 900
+const STEP_NAMES = ['hello', 'pick your colours', 'three films you love', 'bring your history', 'your account', 'done']
+/** The same steps in the desktop top bar. */
+const STEP_TABS = ['hello', 'colours', 'three films', 'history', 'account', 'roll it']
 type SheetKind = 'import' | 'user' | 'local'
 const SHEET_OPENER: Record<SheetKind, string> = { import: 'btn-import', user: 'btn-user', local: 'btn-local' }
 
@@ -88,13 +103,14 @@ const quiet = () => reduce() || document.hidden
 
 /* ---------------- small bits ---------------- */
 
-function FadeImg({ src, alt = '', className = 'duo fade', loading }: { src: string | null; alt?: string; className?: string; loading?: 'lazy' }) {
+function FadeImg({ src, alt = '', className = 'fade', loading }: { src: string | null; alt?: string; className?: string; loading?: 'lazy' }) {
   const [ok, setOk] = useState(false)
   if (!src) return null
   return <img className={`${className}${ok ? ' ok' : ''}`} src={src} alt={alt} loading={loading} decoding="async" onLoad={() => setOk(true)} ref={(el) => void (el?.complete && el.naturalWidth && !ok && setOk(true))} />
 }
 
-function Bar({ step, onMenu }: { step: number; onMenu: (btn: HTMLButtonElement) => void }) {
+type BarProps = { step: number; onMenu: (btn: HTMLButtonElement) => void; onStep: (n: number) => void; last: number }
+function Bar({ step, onMenu, onStep, last }: BarProps) {
   return (
     <header className="bar">
       <span className="wordmark">Love, Cinema</span>
@@ -103,6 +119,14 @@ function Bar({ step, onMenu }: { step: number; onMenu: (btn: HTMLButtonElement) 
           <li key={j} className={j === step ? 'on' : j < step ? 'done' : undefined} />
         ))}
       </ol>
+      {/* desktop only */}
+      <nav className="steps" aria-label="Steps">
+        {STEP_TABS.map((name, j) => (
+          <button key={name} type="button" className={j < step ? 'done' : undefined} aria-current={j === step ? 'step' : undefined} disabled={j > last} onClick={() => onStep(j)}>
+            {name}
+          </button>
+        ))}
+      </nav>
       <button className="menu-btn" type="button" aria-label="Menu" aria-haspopup="menu" onClick={(e) => onMenu(e.currentTarget)}>
         <span />
         <span />
@@ -189,7 +213,8 @@ export function Onboarding() {
   const cards = useRef<(HTMLElement | null)[]>([])
 
   /* ---------- the track: layout, spring, render (imperative) ---------- */
-  const m = useRef({ cw: 375, ch: 812, gap: 14, step: 389, offset: 0, x: 0, v: 0, target: 0, running: false, lastT: 0, shrink: 0.05, watchdog: 0 as ReturnType<typeof setTimeout> | 0 })
+  const m = useRef({ cw: 375, ch: 812, gap: 14, step: 389, offset: 0, x: 0, v: 0, target: 0, running: false, lastT: 0, shrink: 0.05, wide: false, watchdog: 0 as ReturnType<typeof setTimeout> | 0 })
+  const [wide, setWide] = useState(false)
   const posFor = (n: number) => m.current.offset - n * m.current.step
 
   // Per frame, write transform/opacity straight onto the few moving parts of each card. (Setting custom
@@ -217,7 +242,7 @@ export function Onboarding() {
       move('.giant', -22)
       move('.art', 78)
       move('.badge', 110)
-      move('.marquee', 40, 'rotate(-4.5deg) ')
+      move('.marquee', 40, s.wide ? 'rotate(-2.5deg) ' : 'rotate(-4.5deg) ')
       for (const el of c.querySelectorAll<HTMLElement>('.dim')) el.style.opacity = (ad * 0.62).toFixed(3)
     })
   }, [])
@@ -230,12 +255,20 @@ export function Onboarding() {
     // scales it down to fit (.cin), instead of letting the top and bottom halves collide.
     // From 600px wide (tablets, landscape phones, desktop) the card keeps its phone shape on the dark ground;
     // when even that can't fit the height (a landscape phone), the stage scrolls.
-    const framed = W >= 600
+    const wide = W >= WIDE_W && H >= WIDE_H
+    const framed = !wide && W >= 600
     let z: number
     let iw: number
     let ih: number
     const pad = W >= 900 ? 96 : 48
-    if (framed) {
+    if (wide) {
+      s.cw = W
+      s.ch = H
+      z = clamp(Math.min(W / DESK_W, H / DESK_H), 0.8, 1.7)
+      iw = W / z
+      ih = H / z
+      s.gap = 0
+    } else if (framed) {
       s.ch = Math.round(Math.min(812, Math.max(MIN_FRAMED_H, H - pad)))
       z = Math.min(1, s.ch / DESIGN_H)
       ih = s.ch / z
@@ -250,11 +283,16 @@ export function Onboarding() {
       ih = H / z
       s.gap = 14
     }
+    s.wide = wide
+    setWide(wide)
+    lastPar.current = [] // the same position can need a different transform now
     s.step = s.cw + s.gap
     s.offset = (W - s.cw) / 2
     const root = rootRef.current
     if (root) {
       root.classList.toggle('framed', framed)
+      root.classList.toggle('wide', wide)
+      root.style.setProperty('--ty', `${Math.max(0, (ih - DESK_MAX_H) / 2).toFixed(2)}px`)
       root.classList.toggle('tall', framed && s.ch + pad > H)
       root.style.setProperty('--ocw', `${s.cw}px`)
       root.style.setProperty('--och', `${s.ch}px`)
@@ -654,7 +692,7 @@ export function Onboarding() {
     const r1 = p.img.getBoundingClientRect()
     const r2 = slot.getBoundingClientRect()
     const c = p.img.cloneNode() as HTMLImageElement
-    c.className = 'ob-flyer duo'
+    c.className = 'ob-flyer'
     c.removeAttribute('loading')
     Object.assign(c.style, { left: `${r1.left}px`, top: `${r1.top}px`, width: `${r1.width}px`, height: `${r1.height}px` })
     document.body.append(c)
@@ -722,6 +760,27 @@ export function Onboarding() {
     if (now.s !== 'ready') return
     setFound(now.read.found)
     void startImport()
+  }
+  // desktop: drop the export anywhere. Any file dropped here is caught, or the browser would leave for it.
+  const [dropping, setDropping] = useState(false)
+  const hasFiles = (e: RDragEvent) => [...e.dataTransfer.types].includes('Files')
+  const onDragOver = (e: RDragEvent) => {
+    if (!hasFiles(e)) return
+    e.preventDefault()
+    setDropping(true)
+  }
+  const onDragLeave = (e: RDragEvent) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false)
+  }
+  const onDrop = (e: RDragEvent) => {
+    if (!hasFiles(e)) return
+    e.preventDefault()
+    setDropping(false)
+    const files = [...e.dataTransfer.files]
+    const s = getImportState().s
+    if (!files.length || s === 'reading' || s === 'running' || s === 'done') return
+    go(HISTORY)
+    void onFiles(files)
   }
   const paused = useRatePause(st.s === 'running')
   const importing = st.s === 'reading' || st.s === 'running' || st.s === 'done' || (asked && st.s === 'error')
@@ -813,6 +872,7 @@ export function Onboarding() {
       setBusy(null)
     }
   }
+  const device = deviceWord()
   const who = rt.user ? (rt.user.username ?? rt.user.email ?? 'you') : (local?.name ?? '')
   const showChoices = configured && !rt.user && (!local || choosing)
 
@@ -828,7 +888,7 @@ export function Onboarding() {
   })
 
   return (
-    <div className="ob" ref={rootRef}>
+    <div className="ob" ref={rootRef} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
       <p className="desk-hint" aria-hidden="true">
         <b>Love, Cinema</b> · setting up <span>drag, fling, or use ← →</span>
       </p>
@@ -848,13 +908,13 @@ export function Onboarding() {
           {/* 1 · HELLO */}
           <section className={`card light c1${i === 0 ? ' is-active' : ''}`} aria-label="Step 1 of 6: hello" {...card(0)}>
             <div className="cin">
-            <Bar step={0} onMenu={onMenu} />
-            <Giant as="h1" text="wait." fit={0.98} max={300} />
+            <Bar step={0} onMenu={onMenu} onStep={go} last={hasAccount ? N - 1 : ACCT} />
+            <Giant as="h1" text="wait." fit={0.98} max={300} maxD={420} />
             <div className="art art-arch">
               <div className="art-in">
                 <div className="arch-shadow" />
                 <div className="arch">
-                  <FadeImg src={backdropUrl(ART.arch, 'w1280')} alt="Screen-printed still from In the Mood for Love" />
+                  <FadeImg src={backdropUrl(ART.arch, 'w1280')} alt="Still from In the Mood for Love" />
                 </div>
               </div>
             </div>
@@ -878,13 +938,13 @@ export function Onboarding() {
           {/* 2 · COLOURS */}
           <section className={`card dark c2${i === 1 ? ' is-active' : ''}`} aria-label="Step 2 of 6: pick your colours" {...card(1)}>
             <div className="cin">
-            <Bar step={1} onMenu={onMenu} />
+            <Bar step={1} onMenu={onMenu} onStep={go} last={hasAccount ? N - 1 : ACCT} />
             <Giant as="h2" text="mood?" fit={0.86} max={300} />
             <div className="art art-circle">
               <div className="art-in">
                 <div className="circle-ring" />
                 <div className="circle">
-                  <FadeImg src={backdropUrl(ART.circle, 'w1280')} alt="Screen-printed still from Spirited Away" />
+                  <FadeImg src={backdropUrl(ART.circle, 'w1280')} alt="Still from Spirited Away, tinted in your two colours" />
                 </div>
               </div>
             </div>
@@ -934,8 +994,8 @@ export function Onboarding() {
           {/* 3 · THREE FILMS */}
           <section className={`card light c3${i === 2 ? ' is-active' : ''}`} aria-label="Step 3 of 6: three films you love" {...card(2)}>
             <div className="cin">
-            <Bar step={2} onMenu={onMenu} />
-            <Giant as="h2" text="three." fit={0.94} max={300} />
+            <Bar step={2} onMenu={onMenu} onStep={go} last={hasAccount ? N - 1 : ACCT} />
+            <Giant as="h2" text="three." fit={0.94} max={300} maxD={184} />
             <p className="caption">three films you'd defend in a car park at 2am. no pressure.</p>
             <div className="slots">
               {[0, 1, 2].map((k) => {
@@ -1008,7 +1068,7 @@ export function Onboarding() {
                       }}
                     >
                       <span className="pimg">
-                        <img className="duo" alt="" loading="lazy" src={posterUrl(f.posterPath, 'w342') ?? undefined} />
+                        <img alt="" loading="lazy" src={posterUrl(f.posterPath, 'w342') ?? undefined} />
                       </span>
                       <span className="pt" aria-hidden="true">
                         {f.title}
@@ -1035,14 +1095,14 @@ export function Onboarding() {
           {/* 4 · HISTORY */}
           <section className={`card dark c4${i === 3 ? ' is-active' : ''}`} aria-label="Step 4 of 6: bring your history" {...card(3)}>
             <div className="cin">
-            <Bar step={3} onMenu={onMenu} />
-            <Giant as="h2" text="any|exes?" fit={0.8} max={300} />
+            <Bar step={3} onMenu={onMenu} onStep={go} last={hasAccount ? N - 1 : ACCT} />
+            <Giant as="h2" text="any|exes?" fit={0.8} max={300} maxD={180} />
             <div className="art art-strip">
               <div className="art-in">
                 <div className="strip">
                   {ART.strip.map((p, k) => (
                     <div className="frame" key={p}>
-                      <FadeImg src={backdropUrl(p, 'w780')} alt={`Screen-printed still from 12 Angry Men, frame ${k + 1}`} />
+                      <FadeImg src={backdropUrl(p, 'w780')} alt={`Still from 12 Angry Men, frame ${k + 1}`} />
                     </div>
                   ))}
                 </div>
@@ -1054,9 +1114,14 @@ export function Onboarding() {
               <br />
               bring your letterboxd history: every rating, rewatch and half-star.
             </p>
-            <div className="import">
+            <div className={`import${dropping ? ' over' : ''}`}>
               {showChoice ? (
                 <div className="import-choice">
+                  {/* desktop only */}
+                  <div className="drop">
+                    <p className="drop-t">{dropping ? 'let go.' : 'drop it here.'}</p>
+                    <p className="drop-s">the .zip from letterboxd → settings → data → export your data.</p>
+                  </div>
                   {st.s === 'error' && (
                     <p className="ob-err" role="alert">
                       {st.message}
@@ -1151,8 +1216,8 @@ export function Onboarding() {
           {/* 5 · ACCOUNT */}
           <section className={`card light c6${i === ACCT ? ' is-active' : ''}`} aria-label="Step 5 of 6: your account" {...card(ACCT)}>
             <div className="cin">
-            <Bar step={ACCT} onMenu={onMenu} />
-            <Giant as="h2" text="whose|diary?" fit={0.9} max={300} />
+            <Bar step={ACCT} onMenu={onMenu} onStep={go} last={hasAccount ? N - 1 : ACCT} />
+            <Giant as="h2" text="whose|diary?" fit={0.9} max={300} maxD={166} />
             <div className="art art-ticket" aria-hidden="true">
               <div className="art-in">
                 <div className="ticket">
@@ -1180,7 +1245,7 @@ export function Onboarding() {
                   <p className="acct-who">
                     <span className="acct-ck" aria-hidden="true">✓</span> {local.name}
                   </p>
-                  <p className="acct-cap">kept on this phone only. back it up any time in settings → account.</p>
+                  <p className="acct-cap">kept on this {device} only. back it up any time in settings → account.</p>
                   {configured && (
                     <button className="btn ghost wide" type="button" onClick={() => setChoosing(true)}>
                       sign in instead
@@ -1191,7 +1256,7 @@ export function Onboarding() {
                 <>
                   <p className="acct-cap" hidden={choosing}>
                     {configured
-                      ? 'sign in and your diary follows you to every device. or keep it on this phone: just a name, nothing leaves.'
+                      ? `sign in and your diary follows you to every device. or keep it on this ${device}: just a name, nothing leaves.`
                       : "sync isn't set up on this copy, so your diary stays on this device. what should we call you?"}
                   </p>
                   {shownErr && (
@@ -1199,7 +1264,7 @@ export function Onboarding() {
                       {shownErr}
                     </p>
                   )}
-                  {!online && configured && <p className="ob-err">you're offline. signing in needs a connection; this phone works now.</p>}
+                  {!online && configured && <p className="ob-err">you're offline. signing in needs a connection; this {device} works now.</p>}
                   {showChoices && (
                     <>
                       <button className="btn primary wide" type="button" onClick={() => void google()} disabled={!online || busy != null || importBusy}>
@@ -1231,7 +1296,7 @@ export function Onboarding() {
                     }}
                     disabled={busy != null}
                   >
-                    keep it on this phone
+                    keep it on this {device}
                   </button>
                   {choosing && (
                     <button className="btn ghost wide" type="button" onClick={() => setChoosing(false)}>
@@ -1309,7 +1374,7 @@ export function Onboarding() {
               <>
                 <div className="sheet-scrim" onClick={() => closeSheet()} />
                 <form className={`sheet${sheet === 'out' ? ' out' : ''}`} role="dialog" aria-modal="true" aria-labelledby="local-title" onSubmit={(e) => void submitLocal(e)} noValidate>
-                  <p className="sheet-k">only on this phone · no sign-up</p>
+                  <p className="sheet-k">only on this {device} · no sign-up</p>
                   <h3 id="local-title">what do we call you?</h3>
                   <label className="ob-field">
                     <span>your name</span>
@@ -1329,8 +1394,8 @@ export function Onboarding() {
                     <small id="local-msg">{lErr ?? 'it stays on this device. nothing is sent anywhere.'}</small>
                   </label>
                   <p className="sheet-note">
-                    one copy means one risk: a lost phone or cleared browser takes the diary with it. sign in later from settings → account and it's backed up.
-                    {needsHomeScreen() ? ' on iphone, add intertitle to your home screen (share → add to home screen) so safari keeps it.' : ''}
+                    one copy means one risk: a lost {device} or cleared browser takes the diary with it. sign in later from settings → account and it's backed up.
+                    {needsHomeScreen() ? ' on iphone, add love, cinema to your home screen (share → add to home screen) so safari keeps it.' : ''}
                   </p>
                   <button className="btn primary wide inv" type="submit" disabled={busy != null}>
                     {busy === 'local' ? 'saving…' : "that's me"}
@@ -1352,20 +1417,20 @@ export function Onboarding() {
           {/* 6 · DONE */}
           <section className={`card dark c5${i === N - 1 ? ' is-active' : ''}`} aria-label="Step 6 of 6: done" {...card(N - 1)}>
             <div className="cin">
-            <Bar step={N - 1} onMenu={onMenu} />
-            <Giant as="h2" text="roll|it." fit={0.9} max={300} />
+            <Bar step={N - 1} onMenu={onMenu} onStep={go} last={hasAccount ? N - 1 : ACCT} />
+            <Giant as="h2" text="roll|it." fit={0.9} max={300} maxD={230} />
             <div className="art art-fan">
               <div className="art-in">
                 {shown.slice(0, 3).map((p, k) => (
                   <div className="fan-p" key={p.key} style={{ ['--fx' as string]: FAN[k][0], ['--fy' as string]: FAN[k][1], ['--fr' as string]: FAN[k][2], ['--k' as string]: k }}>
-                    <FadeImg src={posterUrl(p.posterPath, 'w342')} alt={`Screen-printed poster for ${p.title}`} />
+                    <FadeImg src={posterUrl(p.posterPath, 'w342')} alt={`Poster for ${p.title}`} />
                   </div>
                 ))}
               </div>
             </div>
             <div className="marquee" aria-hidden="true">
               <div className="mq-track">
-                {[0, 1, 2, 3].flatMap((r) => shown.map((p) => <MqItem key={`${r}-${p.key}`} film={p} enabled={i >= 3} />))}
+                {Array.from({ length: wide ? 2 * Math.ceil(9 / shown.length) : 4 }, (_, r) => r).flatMap((r) => shown.map((p) => <MqItem key={`${r}-${p.key}`} film={p} enabled={i >= 3} />))}
               </div>
             </div>
             <p className="sr-only">{picks.length ? `your three: ${picks.map((p) => p.title).join(', ')}.` : ''}</p>

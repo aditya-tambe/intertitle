@@ -1,6 +1,6 @@
 /**
- * Log sheet, step 2 (mockup log.js rateHTML): the rating moment. The giant numeral overprints the printed poster;
- * when (smart default, three chips + a date picker); TV: whole show / season / episode; five punched stars (or the
+ * Log sheet, step 2 (mockup log.js rateHTML): the rating moment. The giant numeral overprints the poster;
+ * when (smart default, three chips + a calendar); TV: whole show / season / episode; five punched stars (or the
  * 1–10 scale reading of them, or just the heart, per settings.rating); love + rewatch; review + spoilers; tags;
  * one save button that says what will happen. The state lives in LogSheet; this only draws it.
  */
@@ -17,6 +17,7 @@ import { RATING_QUIPS } from '../../look/starText'
 import { SPRING, animOK, haptic, press } from '../../look/motion'
 import { isMac } from '../../look/toastStore'
 import { cleanTag, dateWord, dayChips, numText, saveText, type Draft } from './draft'
+import { DatePicker } from './DatePicker'
 import { TvPicker } from './TvPicker'
 import { radioKeys, rove } from './radio'
 import type { Unit } from './logic'
@@ -72,7 +73,8 @@ export function LogRate(p: LogRateProps) {
   const allTags = useAllTags()
   const [moreTags, setMoreTags] = useState(false)
   const [tagText, setTagText] = useState('')
-  const dateRef = useRef<HTMLInputElement>(null)
+  const [cal, setCal] = useState(false)
+  const otherRef = useRef<HTMLButtonElement>(null)
   const saveRef = useRef<HTMLButtonElement>(null)
 
   /* the date row */
@@ -84,15 +86,9 @@ export function LogRate(p: LogRateProps) {
     press(el ?? null)
     haptic(5)
   }
-  const openPicker = () => {
-    const inp = dateRef.current
-    if (!inp) return
-    try {
-      inp.showPicker()
-    } catch {
-      inp.focus()
-      inp.click()
-    }
+  const closeCal = () => {
+    setCal(false)
+    otherRef.current?.focus({ preventScroll: true })
   }
 
   /* the save button grows with your answers, and bounces when it does */
@@ -123,7 +119,7 @@ export function LogRate(p: LogRateProps) {
     <div className="lg-step lg-rate">
       <div className="lg-film">
         <div className="lg-pcell">
-          <span className="shape lg-poster">{poster ? <Img className="duo fade" src={poster} alt="" /> : null}</span>
+          <span className="shape lg-poster">{poster ? <Img className="fade" src={poster} alt="" /> : null}</span>
           <span className="lg-num disp knock" aria-hidden="true">
             {numText(d.rating, mode, liked)}
           </span>
@@ -144,30 +140,43 @@ export function LogRate(p: LogRateProps) {
 
       <div className="lg-quick" role="radiogroup" aria-label="When did you watch it?" onKeyDown={radioKeys}>
         {chips.map(([iso, label], i) => (
-          <button className="chip" type="button" role="radio" data-dk={'ABC'[i]} key={iso} aria-checked={d.date === iso} tabIndex={rove(d.date === iso, i, true)} onClick={(e) => setDate(iso, e.currentTarget)}>
+          <button className="chip" type="button" role="radio" data-dk={'ABC'[i]} key={iso} aria-checked={d.date === iso} tabIndex={rove(d.date === iso, i, true)} onClick={(e) => {
+              setCal(false)
+              setDate(iso, e.currentTarget)
+            }}>
             {label}
           </button>
         ))}
-        <span className="lg-otherw">
-          <button className="chip lg-other" type="button" role="radio" aria-haspopup="dialog" aria-checked={custom} tabIndex={custom ? 0 : -1} aria-label={custom ? `Other date: ${dateWord(d.date)}` : 'Other date'} onClick={openPicker}>
-            {CAL}
-            <span>{custom ? dateWord(d.date) : 'other'}</span>
-          </button>
-          <input
-            type="date"
-            ref={dateRef}
-            className="lg-date"
-            value={d.date}
-            max={today()}
-            min="1895-12-28"
-            tabIndex={-1}
-            aria-hidden="true"
-            onChange={(e) => {
-              if (e.target.value) setDate(e.target.value, e.target.previousElementSibling)
-            }}
-          />
-        </span>
+        <button
+          className="chip lg-other"
+          type="button"
+          role="radio"
+          ref={otherRef}
+          aria-haspopup="dialog"
+          aria-expanded={cal}
+          aria-controls={cal ? 'lg-cal' : undefined}
+          aria-checked={custom}
+          tabIndex={custom ? 0 : -1}
+          aria-label={custom ? `Other date: ${dateWord(d.date)}` : 'Other date'}
+          onClick={() => setCal((c) => !c)}
+        >
+          {CAL}
+          <span>{custom ? dateWord(d.date) : 'other'}</span>
+        </button>
       </div>
+      {cal ? (
+        <DatePicker
+          id="lg-cal"
+          value={d.date}
+          min="1895-12-28"
+          max={today()}
+          onPick={(iso) => {
+            setDate(iso, otherRef.current)
+            closeCal()
+          }}
+          onClose={closeCal}
+        />
+      ) : null}
 
       {isTv ? <TvPicker mediaKey={d.key} media={media} unit={unit} onUnit={(u) => update({ unit: u })} entries={p.entries} /> : null}
 

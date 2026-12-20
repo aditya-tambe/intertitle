@@ -123,7 +123,8 @@ img.no-fade { transition: none; }
 
 /* ================= pills: tab bar, rail, segmented controls ================= */
 .tabbar .tab-pill {
-  position: absolute; z-index: 0; left: 0; top: 50%; height: 54px; margin-top: -27px; width: var(--w, 0px);
+  /* centred on the tabs, not on the whole bar: the bar also holds the home-indicator strip (--sab) */
+  position: absolute; z-index: 0; left: 0; top: calc((var(--tabh) - 54px) / 2); height: 54px; width: var(--w, 0px);
   border-radius: 999px; background: var(--ink); pointer-events: none;
   transform: translateX(var(--x, 0px));
   transition: transform 420ms var(--spring), width 420ms var(--spring);
@@ -163,26 +164,7 @@ img.no-fade { transition: none; }
 
 /* ================= M5 · patch helpers need no CSS (WAAPI) ================= */
 
-/* ================= M6 · posters: print-peel colour reveal ================= */
-.peel { position: relative; }
-.peel .base { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
-.peel:not(.peel-ready) .base { visibility: hidden; }
-.peel .top { position: relative; clip-path: inset(0 0 0 0); transition: clip-path var(--t-ui) var(--soft), opacity .6s ease; }
-.peel .top.no-fade { transition: clip-path var(--t-ui) var(--soft); }
-/* the top print keeps its duotone on hover/press (base.css used to hard-cut the filter off); the peel reveals colour */
-.film[data-pal="0"], .yearcard[data-pal="0"] { --duo-f: url(#duo-0); }
-.film[data-pal="1"], .yearcard[data-pal="1"] { --duo-f: url(#duo-1); }
-.film[data-pal="2"], .yearcard[data-pal="2"] { --duo-f: url(#duo-2); }
-.film[data-pal="3"], .yearcard[data-pal="3"] { --duo-f: url(#duo-3); }
-.film[data-pal="4"], .yearcard[data-pal="4"] { --duo-f: url(#duo-4); }
-.pcw .pc:focus-visible .peel img.duo.top, .pcw .pc:active .peel img.duo.top { filter: var(--lv,) var(--duo-f, url(#duo)); }
-@media (hover: hover) { .pcw .pc:hover .peel img.duo.top { filter: var(--lv,) var(--duo-f, url(#duo)); } }
-@media (hover: hover) {
-  .pcw:hover .peel-ready .top, .pc:focus-visible .peel-ready .top,
-  .peel-host:hover .peel-ready .top, .peel.peel-ready:hover .top { clip-path: inset(0 0 100% 0); }
-}
-.peel-ready.peeking .top { clip-path: inset(0 0 100% 0); }
-
+/* ================= M6 · posters ================= */
 /* corner fold: the quick-menu trigger on hover devices; touch uses long-press */
 @media (hover: none) { .pcw .pmore { display: none; } }
 [data-own-menu] .pcw .pmore[data-fold] { display: none; }   /* screens with their own menu skip the global fold */
@@ -221,7 +203,7 @@ html.rm .enter .giant .ch, html.rm .giant.enter .ch, html.rm .badge.enter,
 html.rm .quick-rise .giant .ch, html.rm .giant.quick-rise .ch, html.rm .quick-rise .badge, html.rm .badge.quick-rise,
 html.rm #popmenu button, html.rm .fh-art { animation: none !important; }
 html.rm .armed .ch, html.rm .badge.armed { transform: none; }
-html.rm .tab-pill, html.rm .rail-pill, html.rm .seg.has-pill .seg-pill, html.rm .peel .top, html.rm .pcw .pmore,
+html.rm .tab-pill, html.rm .rail-pill, html.rm .seg.has-pill .seg-pill, html.rm .pcw .pmore,
 html.rm .tabbar .tab, html.rm .rail-nav a, html.rm .seg.has-pill button { transition: none !important; }
 
 /* ================= phase 6 · arrive at once, answer every touch (AUDIT-PLAN D19–D22) =================
@@ -256,10 +238,9 @@ html.rm .tabbar .tab, html.rm .rail-nav a, html.rm .seg.has-pill button { transi
 html.rm .tab[aria-current="page"] svg, html.rm .tab.got svg, html.rm .tab.got::after { animation: none !important; }
 html.rm .tab.got::after { display: none; }
 
-/* D21: a poster that's still loading is a halftone plate in the pairing (it was a grey from no palette), and it
-   arrives with a short fade, so a loading grid still looks printed */
-.pc .pimg { background: radial-gradient(circle, var(--fg) 0 1px, transparent 1.7px) 0 0 / 7px 7px, var(--bg); box-shadow: inset 0 0 0 2px var(--fg); }
-:where(html[data-tone="calm"]) .pc .pimg { background: radial-gradient(circle, var(--bg) 0 1px, transparent 1.7px) 0 0 / 7px 7px, var(--fg); box-shadow: none; }
+/* D21: a poster that's still loading is a flat plate in the pairing (it was a grey from no palette), and it
+   arrives with a short fade */
+.pc .pimg { background: color-mix(in srgb, var(--fg) 18%, var(--bg)); }
 img.fade { transition: opacity .22s ease, filter .4s; }
 /* E13: art the browser already holds is shown at once (Img adds .no-fade); only loading art fades */
 img.fade.no-fade { transition: none; }

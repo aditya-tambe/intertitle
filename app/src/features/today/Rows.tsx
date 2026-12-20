@@ -79,10 +79,10 @@ function Frame({ e, d }: { e: Entry; d: TodayData }) {
   const title = t?.title ?? '…'
   const day = parseLocalDate(e.watchedOn)
   const stars = (e.rating ?? 0) / 2
-  const src = backdropUrl(t?.backdropPath, 'w780') ?? posterUrl(t?.posterPath, 'w500')
+  const src = backdropUrl(t?.backdropPath, 'w1280') ?? posterUrl(t?.posterPath, 'w500')
   return (
     <Link role="listitem" className="frame" to={detailPathForKey(e.mediaKey)} data-key={e.mediaKey} aria-label={`${title}, ${fmtDay(e.watchedOn, d.fd)}, ${starWords(stars)}`}>
-      <span className="fr-img shape">{src ? <Img className="duo fade" src={src} alt="" loading="lazy" /> : null}</span>
+      <span className="fr-img shape">{src ? <Img className="fade" src={src} alt="" loading="lazy" /> : null}</span>
       <span className="fr-cap">
         <b>
           {DAYS[day.getDay()]} {day.getDate()}

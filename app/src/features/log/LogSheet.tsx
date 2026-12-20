@@ -446,7 +446,7 @@ function LogFlow({ target, open, shown, onClose }: { target: Target; open: boole
     if (!sheet || !scrim) return
     type G = { id: number; x0: number; y0: number; y: number; eng: boolean; s: [number, number][] }
     let g: G | null = null
-    const EXCL = '.lg-stars, textarea, input, select, .tagbox, .chips, .lg-quick, .lg-seasons, .lg-wgrid, .lg-list, button, a, label'
+    const EXCL = '.lg-stars, textarea, input, select, .tagbox, .chips, .lg-quick, .cal, .lg-seasons, .lg-wgrid, .lg-list, button, a, label'
     const engage = () => {
       if (!g) return
       g.eng = true
@@ -553,7 +553,7 @@ function LogFlow({ target, open, shown, onClose }: { target: Target; open: boole
       const src = hidePosters ? null : posterUrl(media?.posterPath, 'w500')
       print = (
         <>
-          {src ? <Img className="duo fade lp-img" src={src} alt="" /> : null}
+          {src ? <Img className="fade lp-img" src={src} alt="" /> : null}
           <Giant key={title} text={`${lines(title.toLowerCase())}.`} as="p" fit={0.92} max={72} className="over knock lp-t" />
           <span className="lg-num lp-num disp knock" aria-hidden="true">
             {numText(draft.rating, mode, draft.liked)}
@@ -564,7 +564,7 @@ function LogFlow({ target, open, shown, onClose }: { target: Target; open: boole
       const src = hidePosters ? null : posterUrl(tonightMedia?.posterPath, 'w500')
       print = (
         <>
-          {src ? <Img className="duo fade lp-img" src={src} alt="" /> : null}
+          {src ? <Img className="fade lp-img" src={src} alt="" /> : null}
           <Giant text="what did|you|watch?" as="p" fit={0.92} max={72} className="over knock lp-t" />
         </>
       )

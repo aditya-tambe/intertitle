@@ -28,6 +28,7 @@ describe('dayChips + dateWord', () => {
     ])
     expect(dateWord('2026-12-04', now)).toBe('last night')
     expect(dateWord('2026-11-04', now)).toBe('wed 4 nov')
+    expect(dateWord('2025-12-14', now)).toBe('sun 14 dec 2025')
   })
   it('says today before 5pm', () => {
     expect(dayChips(at('2026-12-05T10:00'))[0][1]).toBe('today')

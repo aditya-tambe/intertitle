@@ -44,7 +44,7 @@ export function DiaryRow({ entry, media }: { entry: Entry; media: Media }) {
   const src = posterUrl(media.posterPath, 'w185')
   return (
     <Link className="drow" to={detailPathForKey(entry.mediaKey)} data-key={entry.mediaKey} aria-label={`${media.title}${media.year ? `, ${media.year}` : ''}, logged ${fmtDay(entry.watchedOn)}`}>
-      <span className="shape dthumb">{src ? <Img className="duo fade" src={src} alt="" loading="lazy" /> : null}</span>
+      <span className="shape dthumb">{src ? <Img className="fade" src={src} alt="" loading="lazy" /> : null}</span>
       <span className="dmain">
         <b className="disp h4">{media.title}</b>
         <span className="meta">
@@ -77,7 +77,7 @@ export function PersonRow({ p, onPick }: { p: PersonRowData; onPick: (p: PersonR
     <button className="sx-person" type="button" data-person={p.name} data-pid={p.id ?? ''} aria-label={`Show films with ${p.name}`} onClick={() => onPick(p)}>
       <span className="sxp-face circ">
         {src ? (
-          <Img className="duo fade" src={src} alt="" />
+          <Img className="fade" src={src} alt="" />
         ) : (
           <b aria-hidden="true">{initials(p.name)}</b>
         )}
@@ -105,13 +105,13 @@ export function TopCard({ hit, details, mine, onLog }: TopCardProps) {
   const isTv = hit.type === 'tv'
   const year = hit.year ?? details?.year
   const meta = isTv ? [year, tvMeta(details)] : [year, fmtRuntime(details?.runtime), details?.directors?.[0]]
-  const art = backdropUrl(hit.backdropPath ?? details?.backdropPath, 'w780') ?? posterUrl(hit.posterPath, 'w780')
+  const art = backdropUrl(hit.backdropPath ?? details?.backdropPath, 'w1280') ?? posterUrl(hit.posterPath, 'w780')
   const poster = posterUrl(hit.posterPath ?? details?.posterPath, 'w342')
   return (
     <article className="tile light sx-topcard" data-key={hit.key}>
       <Link className="stc-link" to={detailPathForKey(hit.key)} data-key={hit.key} aria-label={`Top result: ${hit.title}${year ? `, ${year}` : ''}`}>
-        <span className="stc-art shape">{art ? <Img className="duo fade" src={art} alt="" /> : null}</span>
-        <span className="stc-poster shape">{poster ? <Img className="duo fade" src={poster} alt="" /> : null}</span>
+        <span className="stc-art shape">{art ? <Img className="fade" src={art} alt="" /> : null}</span>
+        <span className="stc-poster shape">{poster ? <Img className="fade" src={poster} alt="" /> : null}</span>
         <span className="kick stc-k">top result{isTv ? ' · series' : ''}</span>
         <span className="disp stc-t">{hit.title}</span>
         <span className="meta stc-m">
@@ -145,10 +145,10 @@ function tvMeta(m?: Media): string {
 
 export function MoodTile({ mood, i, onPick }: { mood: (typeof MOODS)[number]; i: number; onPick: (genre: number) => void }) {
   const [a, b] = mood.word.split('|')
-  const src = backdropUrl(mood.art, 'w780')
+  const src = backdropUrl(mood.art, 'w1280')
   return (
     <button type="button" className={`mood tile ${i % 2 ? 'light' : 'deepbg'}`} data-mood={mood.genre} style={{ ['--i' as string]: i }} onClick={() => onPick(mood.genre)}>
-      <span className={`mood-art shape ${mood.shape}`}>{src ? <Img className="duo fade" src={src} alt="" loading="lazy" /> : null}</span>
+      <span className={`mood-art shape ${mood.shape}`}>{src ? <Img className="fade" src={src} alt="" loading="lazy" /> : null}</span>
       <span className="mood-w disp knock">
         {a}
         {b ? (

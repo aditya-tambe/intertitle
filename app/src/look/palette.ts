@@ -30,28 +30,12 @@ const toSet = (n: number): ColourSet => {
   return Object.fromEntries(PALETTE_KEYS.map((k) => [k, hex2rgb(p[k])])) as ColourSet
 }
 
-/* ---------------- duotone maps ---------------- */
-/** The six bands the duotone filter maps luminance into (deep, ink, ink, pop, paper, paper). */
-const bandsOf = (c: ColourSet): RGB[] => [c.deep, c.ink, c.ink, c.pop, c.paper, c.paper]
-/** tableValues for the R, G and B feFuncs of a pair. */
-export function duoTables(n: number): [string, string, string] {
-  const bands = bandsOf(toSet(n))
-  return [0, 1, 2].map((ch) => bands.map((b) => (b[ch] / 255).toFixed(4)).join(' ')) as [string, string, string]
-}
-function writeLiveMap(c: ColourSet) {
-  const map = document.querySelector('.duo-map[data-pal="live"]')
-  if (!map) return
-  const bands = bandsOf(c)
-  map.querySelectorAll('feFuncR, feFuncG, feFuncB').forEach((f, ch) => f.setAttribute('tableValues', bands.map((b) => (b[ch] / 255).toFixed(4)).join(' ')))
-}
-
-/** Writes the root tokens, the live #duo filter and the flat floods. The fixed #duo-0..4 maps are never touched. */
+/** Writes the root tokens and the flat floods. */
 export function applyColours(n: number) {
   if (!hasDOM) return
   const c = toSet(n)
   const r = root()
   for (const k of PALETTE_KEYS) r.style.setProperty(cssVar(k), rgbStr(c[k]))
-  writeLiveMap(c)
   document.querySelectorAll<SVGElement>('.flood').forEach((f) => {
     const k = f.dataset.k as PaletteKey | undefined
     if (k && c[k]) f.setAttribute('flood-color', rgbStr(c[k]))
@@ -197,7 +181,7 @@ registerPaletteApplier((n, prev) => {
   }
   notify(n)
   setThemeColour(n)
-  // the very first apply (boot) and anything before the duo filters exist land instantly
+  // the very first apply (boot) and anything before the filters exist land instantly
   reprint(n, how?.origin ?? null, !booted || prev === null || (how?.instant ?? false))
 })
 

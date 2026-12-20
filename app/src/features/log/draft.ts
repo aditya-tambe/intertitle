@@ -59,13 +59,13 @@ export function dayChips(now: Date = new Date()): [LocalDate, string][] {
   ]
 }
 
-/** The date in words: a chip's label, else "tue 4 nov". */
+/** The date in words: a chip's label, else "tue 4 nov" (with the year when it isn't this one). */
 export function dateWord(date: LocalDate, now: Date = new Date()): string {
   const hit = dayChips(now).find(([iso]) => iso === date)
   if (hit) return hit[1]
   if (!isValidLocalDate(date)) return date
   const d = parseLocalDate(date)
-  return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3).toLowerCase()}`
+  return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3).toLowerCase()}${d.getFullYear() === now.getFullYear() ? '' : ` ${d.getFullYear()}`}`
 }
 
 /** The giant numeral over the poster: "4½." / "9." (ten) / "♥." (like) / "hm." */

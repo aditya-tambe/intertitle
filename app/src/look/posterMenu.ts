@@ -47,45 +47,29 @@ export async function quickMenu(pc: Element, at: Element | { x: number; y: numbe
   )
 }
 
-const peelOf = (el: Element) => {
-  const w = el.closest('.pcw')
-  return (w && w.querySelector('.peel')) || el.querySelector('.peel') || (el.matches('.peel') ? el : null)
-}
-
 /** Install the listeners. Returns an uninstall function. */
 export function installPosterMenu(getDeps: () => PosterMenuDeps): () => void {
   const SEL = '.pc[data-key]'
   let t = 0
-  let tp = 0
-  let start: { x: number; y: number; el: Element; pim: Element | null } | null = null
+  let start: { x: number; y: number; el: Element } | null = null
   let fired = false
 
   const cancel = () => {
     clearTimeout(t)
-    clearTimeout(tp)
-    if (start) {
-      start.el.classList.remove('pressing')
-      start.pim?.classList.remove('peeking')
-    }
+    start?.el.classList.remove('pressing')
     start = null
   }
   const onDown = (e: PointerEvent) => {
     const el = e.target instanceof Element ? e.target.closest(SEL) : null
     if (!el || e.button !== 0) return
     fired = false
-    const pim = peelOf(el)
-    start = { x: e.clientX, y: e.clientY, el, pim }
+    start = { x: e.clientX, y: e.clientY, el }
     el.classList.add('pressing')
-    clearTimeout(tp)
-    tp = window.setTimeout(() => {
-      if (start?.pim) start.pim.classList.add('peeking')
-    }, 180)
     clearTimeout(t)
     const pt = { x: e.clientX, y: e.clientY }
     t = window.setTimeout(() => {
       fired = true
       el.classList.remove('pressing')
-      start?.pim?.classList.remove('peeking')
       if (ownMenu(el) || menuOpen()) return // a screen's own long-press menu got there first
       void quickMenu(el, pt, getDeps())
     }, 480)
@@ -124,17 +108,6 @@ export function installPosterMenu(getDeps: () => PosterMenuDeps): () => void {
     haptic(6)
     void quickMenu(pc, pc, getDeps())
   }
-  /* lazily slide the colour still under the print, once per card (PeelImg listens for 'peelprep') */
-  const peelTrigger = (e: Event) => {
-    const tg = e.target
-    if (!(tg instanceof Element)) return
-    const h = tg.closest('.pcw, .peel-host, .peel') as HTMLElement | null
-    if (!h || h.dataset.peel) return
-    h.dataset.peel = '1'
-    const list = h.matches('.peel') ? [h] : [...h.querySelectorAll('.peel')]
-    list.forEach((p) => p.dispatchEvent(new Event('peelprep')))
-  }
-
   document.addEventListener('pointerdown', onDown)
   document.addEventListener('pointermove', onMove)
   document.addEventListener('pointerup', cancel)
@@ -143,9 +116,6 @@ export function installPosterMenu(getDeps: () => PosterMenuDeps): () => void {
   document.addEventListener('contextmenu', onContext)
   document.addEventListener('click', onFold)
   document.addEventListener('keydown', onKey)
-  document.addEventListener('pointerover', peelTrigger, { passive: true })
-  document.addEventListener('focusin', peelTrigger)
-  document.addEventListener('pointerdown', peelTrigger, { passive: true, capture: true })
   return () => {
     cancel()
     document.removeEventListener('pointerdown', onDown)
@@ -156,8 +126,5 @@ export function installPosterMenu(getDeps: () => PosterMenuDeps): () => void {
     document.removeEventListener('contextmenu', onContext)
     document.removeEventListener('click', onFold)
     document.removeEventListener('keydown', onKey)
-    document.removeEventListener('pointerover', peelTrigger)
-    document.removeEventListener('focusin', peelTrigger)
-    document.removeEventListener('pointerdown', peelTrigger, { capture: true })
   }
 }

@@ -85,8 +85,11 @@
   .toast { text-transform: none; letter-spacing: 0; font-size: .8125rem; }
   .toast-act, .toast-undo { text-transform: lowercase; letter-spacing: .01em; font-weight: 700; font-size: .8125rem; }
 
-  /* E4: loud's "a very good year" badge sits above the title's right end, off the letters */
-  .page .st-yr .dot .st-badge { left: auto; right: 0; top: -74px; bottom: auto; width: 64px; height: 64px; }
+  /* E4: loud's "a very good year" badge is for desktop only */
+  .page .st-yr .dot .st-badge { display: none; }
+  /* the fan of posters stays clear of the search and account buttons */
+  .shelf-head .giant.has-art { margin-top: 64px; }
+  .page .shelf-head .giant.has-art .hero-art { width: 40%; right: -2%; }
 
   /* E6: a focused field thickens its own border instead of drawing a second ring round it */
   .field:focus-within { box-shadow: inset 0 0 0 1px var(--fg); }

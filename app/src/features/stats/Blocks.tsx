@@ -78,7 +78,7 @@ export function Directors({ dirs, posters }: { dirs: Ranked[]; posters: Map<stri
         return (
           <li className={`dir r${rk}`} key={d.name}>
             <span className="shape circ dir-coin" aria-hidden="true">
-              {src ? <Img className={face ? 'fade' : 'duo fade'} src={src} alt="" loading="lazy" style={face ? undefined : { filter: 'var(--lv,) url(#duo)' }} /> : <span className="coin-i">{d.name[0]?.toLowerCase()}</span>}
+              {src ? <Img className="fade" src={src} alt="" loading="lazy" /> : <span className="coin-i">{d.name[0]?.toLowerCase()}</span>}
             </span>
             <Giant text={desk ? twoLines(d.name.toLowerCase(), 13) : d.name.toLowerCase()} as="span" fit={0.9} max={DIR_SIZES[rk]} maxD={DIR_SIZES_D[rk]} className="dir-n" label={d.name} />
             <span className="kick dir-c">
@@ -104,7 +104,7 @@ export function DecadeStrip({ decades, posters }: { decades: DecadeCount[]; post
     frames.push(
       <div className="dec-f" role="listitem" aria-label={`${d}s: ${plural(c, 'title')}`} style={{ ['--r' as string]: (c / max).toFixed(3) }} key={d}>
         <span className="shape dec-img" aria-hidden="true">
-          {top?.posterPath ? <Img className="duo fade" src={posterUrl(top.posterPath, 'w342') ?? undefined} alt="" loading="lazy" /> : null}
+          {top?.posterPath ? <Img className="fade" src={posterUrl(top.posterPath, 'w342') ?? undefined} alt="" loading="lazy" /> : null}
         </span>
         <span className="kick dec-c" aria-hidden="true">
           {d}s · {c}

@@ -7,6 +7,7 @@
 import { MetaKeys, useMeta } from '../../db/meta'
 import { usePendingCount } from '../../db/outbox'
 import { formatClock } from '../../lib/dates'
+import { deviceWord } from '../../lib/device'
 import { useOnline } from '../../lib/useOnline'
 import { useState } from 'react'
 import { useSyncRuntime, type EnginePhase } from './store'
@@ -73,7 +74,7 @@ export function useSyncStatus(): SyncStatus {
 export function syncAnnouncement(s: SyncStatus): string | null {
   switch (s.state) {
     case 'offline':
-      return 'Sync: on this phone, offline'
+      return `Sync: on this ${deviceWord()}, offline`
     case 'error':
       return 'Sync paused'
     case 'syncing':
@@ -83,7 +84,7 @@ export function syncAnnouncement(s: SyncStatus): string | null {
     case 'idle':
       return s.refused ? `Sync: ${s.refused} not synced` : 'Synced'
     default:
-      return 'On this phone'
+      return `On this ${deviceWord()}`
   }
 }
 
@@ -103,17 +104,17 @@ export function useSyncAnnouncement(s: SyncStatus): string {
 export function syncLine(s: SyncStatus): string {
   switch (s.state) {
     case 'offline':
-      return 'On this phone · Offline'
+      return `On this ${deviceWord()} · Offline`
     case 'error':
       return 'Sync paused'
     case 'syncing':
-      return 'On this phone · Syncing'
+      return `On this ${deviceWord()} · Syncing`
     case 'pending':
-      return `On this phone · ${s.pending} waiting`
+      return `On this ${deviceWord()} · ${s.pending} waiting`
     case 'idle':
-      if (s.refused) return `On this phone · ${s.refused} not synced`
-      return s.lastSyncedAt ? `On this phone · Synced ${formatClock(s.lastSyncedAt)}` : 'On this phone · Synced'
+      if (s.refused) return `On this ${deviceWord()} · ${s.refused} not synced`
+      return s.lastSyncedAt ? `On this ${deviceWord()} · Synced ${formatClock(s.lastSyncedAt)}` : `On this ${deviceWord()} · Synced`
     default:
-      return 'On this phone'
+      return `On this ${deviceWord()}`
   }
 }

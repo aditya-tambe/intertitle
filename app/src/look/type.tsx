@@ -1,9 +1,10 @@
 /**
- * Print primitives: Giant (glyph-split giant headings), Badge (rotating sticker), Sticker, HeroArt (duotone
+ * Print primitives: Giant (glyph-split giant headings), Badge (rotating sticker), Sticker, HeroArt (film
  * cut-outs), Img. Ported from mockups/e-app/js/core.js giant / badge / heroArt and lib.js heroArt (fan).
  * They emit the mockup's exact markup and class names, so look.css styles them.
  */
-import { useCallback, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ImgHTMLAttributes, type ReactNode, type Ref } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ImgHTMLAttributes, type ReactNode, type Ref } from 'react'
+import { fitImageUrl } from '../lib/tmdb'
 import { queueFit } from './fit'
 import { queueBatchFit } from './fitQueue'
 import { glyphs } from './glyphs'
@@ -117,6 +118,18 @@ export interface BadgeProps {
 export function Badge({ text, className = '', len = 272, pin, pinDx, pinDy, style, ref }: BadgeProps) {
   const rid = useId()
   const id = `bd${rid.replace(/[^a-zA-Z0-9_-]/g, '')}`
+  // Chrome lays the ring text out flat, off the badge, the first time (its path isn't ready yet), and only a later
+  // font load would correct it. Once that first frame is done, link the path again.
+  const ring = useRef<SVGTextPathElement>(null)
+  useEffect(() => {
+    let raf = requestAnimationFrame(() => {
+      raf = requestAnimationFrame(() => {
+        ring.current?.removeAttribute('href')
+        ring.current?.setAttribute('href', `#${id}`)
+      })
+    })
+    return () => cancelAnimationFrame(raf)
+  }, [id])
   return (
     <div ref={ref} className={`badge${className ? ` ${className}` : ''}`} aria-hidden="true" data-pin={pin} data-pin-dx={pinDx} data-pin-dy={pinDy} style={style}>
       <svg viewBox="0 0 120 120">
@@ -125,7 +138,7 @@ export function Badge({ text, className = '', len = 272, pin, pinDx, pinDy, styl
         </defs>
         <circle cx="60" cy="60" r="58" className="badge-bg" />
         <text className="badge-txt">
-          <textPath href={`#${id}`} textLength={len}>
+          <textPath ref={ring} href={`#${id}`} textLength={len}>
             {text}
           </textPath>
         </text>
@@ -169,14 +182,21 @@ export function Sticker({ children, as = 'span', className = '', tilt, style, ..
 }
 
 /* ---------------- Img ---------------- */
-export type ImgProps = Omit<ImgHTMLAttributes<HTMLImageElement>, 'crossOrigin'> & { ref?: Ref<HTMLImageElement> }
+export type ImgProps = Omit<ImgHTMLAttributes<HTMLImageElement>, 'crossOrigin'> & {
+  ref?: Ref<HTMLImageElement>
+  /** Load exactly `src` (a morph that must start on the pixels already on screen) instead of the size that fits. */
+  exact?: boolean
+}
 /**
  * An <img> that fades in once loaded (class "fade" → "ok") and always loads as CORS (crossOrigin="anonymous"),
  * which the proxy allows and canvas reads need. Keeps "ok" across re-renders, unlike a bare <img className="fade">.
+ * It measures its box before the first paint and asks TMDB for the size that is sharp there (fitImageUrl), so the
+ * size in `src` is only the fallback: if the fitted one won't load (offline, say), `src` itself is tried.
  * An image the browser already holds (you were on this page a moment ago) is shown at once, with no fade
- * (AUDIT-PLAN E13): only art that is really still loading prints as the halftone plate first.
+ * (AUDIT-PLAN E13): only art that is really still loading shows its plate first.
  */
-export function Img({ className = '', onLoad, src, ref, ...rest }: ImgProps) {
+export function Img({ className = '', onLoad, onError, src, exact = false, ref, ...rest }: ImgProps) {
+  const [fit, setFit] = useState<{ src: string; url: string } | null>(null)
   const [ok, setOk] = useState<string | null>(null)
   const [instant, setInstant] = useState(false)
   const own = useRef<HTMLImageElement | null>(null)
@@ -188,23 +208,34 @@ export function Img({ className = '', onLoad, src, ref, ...rest }: ImgProps) {
     },
     [ref],
   )
+  // no src until it's measured (same frame, before paint), so only one size is ever fetched
+  const url = exact ? src : fit && fit.src === src ? fit.url : undefined
   useLayoutEffect(() => {
     const el = own.current
-    const cached = !!el && typeof src === 'string' && el.complete && el.naturalWidth > 0
+    if (exact || !src || !el) return
+    setFit({ src, url: fitImageUrl(src, el.offsetWidth, el.offsetHeight, window.devicePixelRatio) })
+  }, [src, exact])
+  useLayoutEffect(() => {
+    const el = own.current
+    const cached = !!el && !!url && el.complete && el.naturalWidth > 0
     setInstant(cached)
-    if (cached) setOk(src as string)
-  }, [src])
-  const loaded = ok !== null && ok === src
+    if (cached) setOk(url)
+  }, [url])
+  const loaded = !!url && ok === url
   return (
     <img
       ref={setRef}
-      src={src}
+      src={url}
       crossOrigin="anonymous"
       decoding="async"
       className={`${className}${loaded ? ' ok' : ''}${loaded && instant ? ' no-fade' : ''}`}
       onLoad={(e) => {
-        setOk(typeof src === 'string' ? src : null)
+        setOk(url ?? null)
         onLoad?.(e)
+      }}
+      onError={(e) => {
+        if (src && url !== src) setFit({ src, url: src })
+        else onError?.(e)
       }}
       {...rest}
     />
@@ -251,23 +282,14 @@ function Fan({ list, bleed, tilt, w, wD, className }: { list: string[]; bleed: H
     >
       {imgs.map((s, i) => (
         <span className="ha-i" style={{ ['--k' as string]: i }} key={s}>
-          <img
-            className="duo"
-            src={s}
-            alt=""
-            loading="eager"
-            decoding="async"
-            crossOrigin="anonymous"
-            style={{ filter: 'var(--lv,) url(#duo)' }}
-            onError={() => setFailed((f) => new Set(f).add(s))}
-          />
+          <Img src={s} alt="" loading="eager" onError={() => setFailed((f) => new Set(f).add(s))} />
         </span>
       ))}
     </div>
   )
 }
 
-/** Duotone hero art that overlaps the giant type and bleeds off an edge of its block. Decorative (aria-hidden). */
+/** Hero art that overlaps the giant type and bleeds off an edge of its block. Decorative (aria-hidden). */
 export function HeroArt({ src, shape = 'rect', bleed = '', tilt = 0, sticker, alt = '', w, wD, className = '', shapeClass = false }: HeroArtProps) {
   const list = (Array.isArray(src) ? src : [src]).filter((s): s is string => !!s)
   if (!list.length) return null
@@ -279,7 +301,7 @@ export function HeroArt({ src, shape = 'rect', bleed = '', tilt = 0, sticker, al
   return (
     <figure className={cls} style={vars} aria-hidden="true">
       <span className="ha-shadow" />
-      <Img className="duo fade" src={list[0]} alt={alt} />
+      <Img className="fade" src={list[0]} alt={alt} />
       {sticker ? <Badge text={sticker} className="ha-sticker" /> : null}
     </figure>
   )

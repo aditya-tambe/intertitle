@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, daysBetween, formatStampDate, groupByMonth, isFuture, isValidLocalDate, watchedPhrase, weekStartOf } from './dates'
+import { addDays, addMonths, daysBetween, formatStampDate, groupByMonth, isFuture, isValidLocalDate, monthCells, watchedPhrase, weekStartOf } from './dates'
 import { coverSpec, fitSpineTitle, hash, layoutShelf, nbHyphen, rowSpecs } from './covers'
 import { fold, matchesQuery, normTitle, titleSimilarity, unitLabel } from './text'
 import { countryFromLocale } from './region'
 import { detailPathForKey } from './routes'
+import { fitImageUrl } from './tmdb'
 
 describe('dates', () => {
   it('validates and adds', () => {
@@ -93,5 +94,40 @@ describe('nbHyphen', () => {
     expect(nbHyphen('Cléo from 5 to 7')).toBe(`Cléo from 5${NB}to${NB}7`)
     expect(nbHyphen('2 or 3 Things I Know About Her')).toBe(`2${NB}or${NB}3 Things I Know About Her`)
     expect(nbHyphen('Spider-Man')).toBe('Spider‑Man')
+  })
+})
+
+describe('calendar maths', () => {
+  it('moves by month, landing on the last day of a shorter one', () => {
+    expect(addMonths('2026-01-31', 1)).toBe('2026-02-28')
+    expect(addMonths('2024-01-31', 1)).toBe('2024-02-29')
+    expect(addMonths('2026-01-15', -1)).toBe('2025-12-15')
+    expect(addMonths('2026-12-20', 12)).toBe('2027-12-20')
+  })
+  it('lays a month out under the right weekdays', () => {
+    // 1 Dec 2026 is a Tuesday
+    const mon = monthCells(2026, 11, 'mon')
+    expect(mon.slice(0, 2)).toEqual([null, '2026-12-01'])
+    expect(mon.filter(Boolean)).toHaveLength(31)
+    expect(monthCells(2026, 11, 'sun').slice(0, 3)).toEqual([null, null, '2026-12-01'])
+    expect(monthCells(2026, 1, 'sun')[0]).toBe('2026-02-01')
+  })
+})
+
+describe('fitImageUrl', () => {
+  const p = '/api/img/w342/abc.jpg'
+  it('picks the smallest size that is sharp on the screen', () => {
+    expect(fitImageUrl(p, 107, 160, 3)).toBe('/api/img/w342/abc.jpg')
+    expect(fitImageUrl(p, 107, 160, 1)).toBe('/api/img/w185/abc.jpg')
+    expect(fitImageUrl(p, 278, 417, 3)).toBe('/api/img/w780/abc.jpg')
+    expect(fitImageUrl(p, 900, 1350, 2)).toBe('/api/img/w1280/abc.jpg')
+  })
+  it('covers the box: a 16:9 still in a tall arch needs its height', () => {
+    expect(fitImageUrl('/api/img/w1280/s.jpg', 100, 100, 3)).toBe('/api/img/w780/s.jpg')
+    expect(fitImageUrl('/api/img/w1280/s.jpg', 375, 225, 3)).toBe('/api/img/w1280/s.jpg')
+  })
+  it('keeps the size when the box is not laid out, or the URL has none', () => {
+    expect(fitImageUrl(p, 0, 0, 3)).toBe(p)
+    expect(fitImageUrl('/icon.svg', 100, 100, 3)).toBe('/icon.svg')
   })
 })

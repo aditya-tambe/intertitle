@@ -292,7 +292,7 @@ export function Diary() {
     if (!entries || !media) return null
     const e = entries.find((x) => media.get(x.mediaKey)?.backdropPath) ?? entries.find((x) => media.get(x.mediaKey)?.posterPath)
     const m = e ? media.get(e.mediaKey) : undefined
-    return m ? (m.backdropPath ? backdropUrl(m.backdropPath, 'w780') : posterUrl(m.posterPath, 'w780')) : null
+    return m ? (m.backdropPath ? backdropUrl(m.backdropPath, 'w1280') : posterUrl(m.posterPath, 'w780')) : null
   }, [entries, media])
   const rewatches = all.filter((e) => e.rewatch).length
   const fives = all.filter((e) => e.rating === 10).length

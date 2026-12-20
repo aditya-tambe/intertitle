@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { useMeta } from '../../db/meta'
 import { pendingCount } from '../../db/outbox'
 import { formatClock, formatFullDate, toLocalDate, today } from '../../lib/dates'
+import { deviceWord } from '../../lib/device'
 import { plural } from '../../lib/text'
 import { useOnline } from '../../lib/useOnline'
 import { Seg } from '../../look/Seg'
@@ -123,9 +124,9 @@ function SignedOut({ authError, local }: { authError: string | null; local: Loca
       {local ? (
         <>
           <p className="set-p">
-            {local.name}, your diary lives only on this device. a lost phone or a cleared browser would take it with it. sign in and everything here uploads to your account, then stays in step on every device.
+            {local.name}, your diary lives only on this device. a lost {deviceWord()} or a cleared browser would take it with it. sign in and everything here uploads to your account, then stays in step on every device.
           </p>
-          {needsHomeScreen() && <p className="set-p">on iphone, until you sign in: add intertitle to your home screen (share → add to home screen) so safari doesn't clear it after a week away.</p>}
+          {needsHomeScreen() && <p className="set-p">on iphone, until you sign in: add love, cinema to your home screen (share → add to home screen) so safari doesn't clear it after a week away.</p>}
         </>
       ) : (
         <p className="set-p">sync your diary, shelf and watchlist between devices. logging still works offline; changes wait here until you're back.</p>

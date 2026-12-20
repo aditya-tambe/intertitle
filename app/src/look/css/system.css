@@ -76,7 +76,7 @@ kbd { background: var(--fg, var(--ink)); color: var(--bg, var(--paper)); border:
 .tab[aria-current]:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 .logbtn:focus-visible { outline: 3px solid var(--ink); outline-offset: 9px; }
 .logbtn:focus-visible .ring { animation-duration: 3s; }
-/* lift focused controls above the z-40 grain layer. z-index works on positioned elements and on flex/grid items;
+/* lift focused controls above their neighbours, so the ring is never cut. z-index works on positioned elements and on flex/grid items;
    inline links in running text get position:relative (they are never absolutely placed) */
 .blk :is(a, button, input, select, textarea, [tabindex]):focus-visible:not(.badge) { z-index: 41; }
 .blk :is(p, li, h2, h3, span) > a:focus-visible { position: relative; }
@@ -177,7 +177,6 @@ html.rm .toast-bar { display: none; }
 
 /* ---------------- forced colours (Windows High Contrast) ---------------- */
 @media (forced-colors: active) {
-  img.duo, .duo { filter: none !important; }
   .blk, .tabbar, .rail, .tile, .toast, .pop-menu, .sticker { border: 2px solid CanvasText; forced-color-adjust: auto; }
   .grain .blk::after, .grain .grainy::after, .squeegee, .ha-shadow, .tab-pill, .rail-pill { display: none !important; }
   .badge { display: none; }

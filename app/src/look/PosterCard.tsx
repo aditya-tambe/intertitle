@@ -1,12 +1,10 @@
 /**
- * PosterCard and PeelImg: ui.js posterCard() / peelImg() markup, as React.
- * A poster that links to its film page. The duotone print sits on top; on hover / focus / a held press it peels up
- * to reveal the full-colour still, which is only fetched (from cache) the first time the card is touched.
- * Calm shows the real poster (no duotone, no peel); the markup is the same.
+ * PosterCard and PosterImg: ui.js posterCard() markup, as React.
+ * A poster, in its own colours, that links to its film page.
  * Every .pc[data-key] gets the global poster quick menu (long-press, right-click, '.', the ⋯ corner fold) unless it
  * sits inside [data-own-menu].
  */
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
+import { type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { posterUrl, type PosterSize } from '../lib/tmdb'
 import { detailPathForKey } from '../lib/routes'
@@ -16,13 +14,10 @@ import { Img } from './type'
 import { Stars } from './Stars'
 import { wob } from './motion'
 
-/* ---------------- PeelImg ---------------- */
-export interface PeelImgProps {
-  /** A full URL (posterUrl / backdropUrl / imageUrl from lib/tmdb, proxied), or… */
+/* ---------------- PosterImg ---------------- */
+export interface PosterImgProps {
+  /** A full URL (posterUrl / backdropUrl / imageUrl from lib/tmdb, proxied). */
   src?: string | null
-  /** …a TMDB image path, sized with `size`. */
-  path?: string | null
-  size?: PosterSize
   className?: string
   alt?: string
   /** Inner content after the image (a flag, a stamp). */
@@ -31,34 +26,12 @@ export interface PeelImgProps {
   loading?: 'lazy' | 'eager'
 }
 
-/** The peel structure for any art: `<span class="pimg peel"><img class="duo fade top"></span>`. Wrap in .pcw or .peel-host for the hover peel. */
-export function PeelImg({ src, path, size = 'w342', className = '', alt = '', children, loading = 'lazy' }: PeelImgProps) {
-  const url = src ?? posterUrl(path, size)
-  const ref = useRef<HTMLSpanElement>(null)
-  const [prep, setPrep] = useState(false)
-  const [ready, setReady] = useState(false)
-  useEffect(() => {
-    const el = ref.current
-    if (!el || prep) return
-    const on = () => setPrep(true)
-    el.addEventListener('peelprep', on)
-    return () => el.removeEventListener('peelprep', on)
-  }, [prep])
-  if (!url) return null
+/** A poster on its plate: `<span class="pimg"><img class="fade"></span>`. */
+export function PosterImg({ src, className = '', alt = '', children, loading = 'lazy' }: PosterImgProps) {
+  if (!src) return null
   return (
-    <span ref={ref} className={`pimg peel${ready ? ' peel-ready' : ''}${className ? ` ${className}` : ''}`}>
-      {prep ? (
-        <img
-          className="base"
-          alt=""
-          aria-hidden="true"
-          decoding="async"
-          crossOrigin="anonymous"
-          src={url}
-          onLoad={() => setTimeout(() => setReady(true), 60)} // decode() can stall in throttled tabs
-        />
-      ) : null}
-      <Img className="duo fade top" src={url} alt={alt} loading={loading} />
+    <span className={`pimg${className ? ` ${className}` : ''}`}>
+      <Img className="fade" src={src} alt={alt} loading={loading} />
       {children}
     </span>
   )
@@ -126,9 +99,9 @@ export function PosterCard({ mediaKey, title, year, posterPath, src, size = 'w34
   const url = settings.posters === 'hide' ? null : (src ?? posterUrl(posterPath, size))
   const label = `${title}${year ? `, ${year}` : ''}${isTv ? ', series' : ''}${stars ? `, rated ${stars} of 5` : ''}`
   const art = url ? (
-    <PeelImg src={url} loading={loading}>
+    <PosterImg src={url} loading={loading}>
       {flag ? <span className="flag">{flag}</span> : null}
-    </PeelImg>
+    </PosterImg>
   ) : (
     <span className="pimg">
       <span className="noart">{title}</span>

@@ -135,7 +135,7 @@ export function LogPick({ onPick }: LogPickProps) {
             return (
               <div role="listitem" key={r.key} style={{ display: 'contents' }}>
                 <button type="button" className="lg-row" data-pick={r.key} onClick={() => pick(r)}>
-                  <span className="shape lg-thumb">{src ? <Img className="duo fade" src={src} alt="" /> : null}</span>
+                  <span className="shape lg-thumb">{src ? <Img className="fade" src={src} alt="" /> : null}</span>
                   <span className="lg-rt">
                     <b className="disp h4">{r.title}</b>
                     <span className="meta">{[r.year, r.type === 'tv' ? 'series' : 'film'].filter(Boolean).join(' · ')}</span>

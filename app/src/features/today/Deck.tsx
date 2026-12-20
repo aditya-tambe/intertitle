@@ -574,7 +574,7 @@ function DeckCard({ k, pos, t }: { k: string; pos: number; t: TitleInfo | undefi
       style={{ ['--pos' as string]: String(pos), ['--w' as string]: `${wob(id, 4).toFixed(2)}deg`, zIndex: 10 - pos }}
       aria-hidden={pos ? 'true' : 'false'}
     >
-      <div className="dc-art shape">{src ? <Img className="duo fade" src={src} alt="" draggable={false} /> : null}</div>
+      <div className="dc-art shape">{src ? <Img className="fade" src={src} alt="" draggable={false} /> : null}</div>
       <div className="dc-band">
         <p className="disp h4">{t?.title}</p>
         <p className="meta">{t ? cardMeta(t) : ''}</p>
@@ -596,7 +596,7 @@ function StubInner({ k, t }: { k: string; t: TitleInfo | undefined }) {
   const src = posterUrl(t?.posterPath, 'w185')
   return (
     <>
-      <span className="shape ds-img">{src ? <Img className="duo fade" src={src} alt="" /> : null}</span>
+      <span className="shape ds-img">{src ? <Img className="fade" src={src} alt="" /> : null}</span>
       <Link className="ds-txt" to={detailPathForKey(k)}>
         <span className="disp ds-t">{t?.title ?? '…'}.</span>
         <span className="meta">{t ? metaFor(t) : ''}</span>

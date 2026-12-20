@@ -6,7 +6,7 @@
 
 /* type + art */
 export { Giant, Badge, Sticker, Img, HeroArt, type GiantProps, type BadgeProps, type StickerProps, type ImgProps, type HeroArtProps, type HeroShape } from './type'
-export { PosterCard, PeelImg, Marks, type PosterCardProps, type PeelImgProps } from './PosterCard'
+export { PosterCard, PosterImg, Marks, type PosterCardProps, type PosterImgProps } from './PosterCard'
 export { Stars, StarsInput, type StarsProps, type StarsInputProps } from './Stars'
 export { Seg, type SegOption, type SegProps } from './Seg'
 export { Icon, type IconName } from './Icon'
