@@ -10,6 +10,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Topbar } from '../../components/Topbar'
 import { alive, db } from '../../db/db'
 import { useEntryCount } from '../../db/entries'
+import { deviceWord } from '../../lib/device'
 import { paths } from '../../lib/routes'
 import { posterUrl, useTrending } from '../../lib/tmdb'
 import { Giant, HeroArt } from '../../look/type'
@@ -18,7 +19,7 @@ import { animOK, announce, haptic } from '../../look/motion'
 import { PALETTES, setPalette } from '../../look/palette'
 import { toast } from '../../look/toastStore'
 import { useSettings, type MotionPref, type Settings as Prefs, type Tone } from '../../settings/settings'
-import { isSyncConfigured, useSyncRuntime, useSyncStatus } from '../sync'
+import { isSyncConfigured, useLocalAccount, useSyncRuntime, useSyncStatus } from '../sync'
 import { downloadLetterboxdCsv } from '../data/exporter'
 import { pickFiles, useImportState } from '../data/importState'
 import { IMPORT_ACCEPT } from '../data/importUi'
@@ -34,7 +35,7 @@ const MOTION: Choice<MotionPref>[] = [
   { value: 'full', label: 'full show' },
 ]
 const motionCap = (m: MotionPref) =>
-  m === 'reduce' ? 'no spinning, no swooping. just cuts.' : m === 'full' ? 'everything moves.' : `your phone says ${rmq?.matches ? 'keep it still' : 'go for it'}.`
+  m === 'reduce' ? 'no spinning, no swooping. just cuts.' : m === 'full' ? 'everything moves.' : `your ${deviceWord()} says ${rmq?.matches ? 'keep it still' : 'go for it'}.`
 
 const TONE: Choice<Tone>[] = [
   { value: 'calm', label: 'calm' },
@@ -307,11 +308,14 @@ function More() {
   const rt = useSyncRuntime()
   const status = useSyncStatus()
   const configured = isSyncConfigured()
+  const local = useLocalAccount()
   const acct = !configured
     ? "sync isn't set up on this copy."
     : rt.user
       ? `signed in as ${rt.user.username ?? rt.user.email ?? 'you'}${status.pending ? ` · ${status.pending} waiting` : ''}.`
-      : 'sign in to keep two copies in step.'
+      : local
+        ? `${local.name}'s diary is only on this device. back it up.`
+        : 'sign in to keep two copies in step.'
   return (
     <section className="blk light set-more" aria-labelledby="mr-h">
       <h2 className="disp sec-t" id="mr-h">

@@ -80,7 +80,7 @@ function LastNight({ entry, label, d }: { entry: Entry; label: 'today' | 'last n
   const p = posterUrl(t?.posterPath, 'w185')
   return (
     <div className="th-stub">
-      <span className="shape ts-img">{p ? <Img className="duo fade" src={p} alt="" /> : null}</span>
+      <span className="shape ts-img">{p ? <Img className="fade" src={p} alt="" /> : null}</span>
       <Link className="ts-main" to={detailPathForKey(entry.mediaKey)}>
         <span className="kick">{word}.</span>
         <span className="disp ts-t">{t?.title ?? '…'}.</span>
@@ -139,7 +139,7 @@ function Pick({ d }: { d: TodayData }) {
 
   const t = d.info(tn.key)
   const title = t?.title ?? '…'
-  const art = backdropUrl(t?.backdropPath, 'w780') ?? posterUrl(t?.posterPath, 'w780')
+  const art = backdropUrl(t?.backdropPath, 'w1280') ?? posterUrl(t?.posterPath, 'w780')
   const next = nextCandidate(d.candidates, tn.key)
 
   const shuffle = () => {
@@ -162,7 +162,7 @@ function Pick({ d }: { d: TodayData }) {
     <div className="th-pick" data-key={tn.key}>
       <div className="th-archwrap" ref={wrapRef}>
         <Link className="th-arch shape arch" to={detailPathForKey(tn.key)}>
-          {art ? <Img key={art} className="duo fade" src={art} alt={`Screen-printed poster for ${title}`} /> : <span className="sr-only">{title}</span>}
+          {art ? <Img key={art} className="fade" src={art} alt={`Poster for ${title}`} /> : <span className="sr-only">{title}</span>}
         </Link>
         <Badge text="tonight's pick ✶ tonight's pick ✶ " className="alt th-badge" />
       </div>
@@ -182,7 +182,7 @@ function Pick({ d }: { d: TodayData }) {
           <p className="cap th-done">done and dusted. ✶</p>
         ) : (
           <button className="btn primary sm" type="button" data-open-log={tn.key}>
-            watched it? log it <Icon name="check" />
+            log <Icon name="plus" />
           </button>
         )}
       </div>

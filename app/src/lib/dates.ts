@@ -43,6 +43,22 @@ export function addDays(s: LocalDate, n: number): LocalDate {
   return toLocalDate(d)
 }
 
+/** The same day `n` months on, or that month's last day if it's shorter (31 Jan + 1 → 28 Feb). */
+export function addMonths(s: LocalDate, n: number): LocalDate {
+  const t = yearOf(s) * 12 + monthOf(s) + n
+  const y = Math.floor(t / 12)
+  const m = t - y * 12
+  return toLocalDate(new Date(y, m, Math.min(dayOf(s), new Date(y, m + 1, 0).getDate())))
+}
+
+/** A month's days for a seven-column grid, with a null for each column before the 1st. */
+export function monthCells(year: number, month: number, start: WeekStart = 'mon'): (LocalDate | null)[] {
+  const dow = new Date(year, month, 1).getDay()
+  const lead = start === 'mon' ? (dow + 6) % 7 : dow
+  const n = new Date(year, month + 1, 0).getDate()
+  return [...Array<null>(lead).fill(null), ...Array.from({ length: n }, (_, i) => toLocalDate(new Date(year, month, i + 1)))]
+}
+
 /** Whole days from a to b (b − a). */
 export function daysBetween(a: LocalDate, b: LocalDate): number {
   const ms = parseLocalDate(b).getTime() - parseLocalDate(a).getTime()

@@ -108,6 +108,12 @@ describe('where to watch', () => {
     expect(out[0].providers.map((x) => x.id)).toEqual([1, 2, 3])
     expect(providerSections(undefined)).toEqual([])
   })
+
+  it('merges plan variants and channel resellers into one provider (audit A24)', () => {
+    const p = (id: number, name: string) => ({ id, name, logoPath: null, priority: id })
+    const out = providerSections({ region: 'US', link: null, flatrate: [p(1, 'Netflix'), p(2, 'Netflix Standard with Ads'), p(3, 'Starz Amazon Channel'), p(4, 'Starz'), p(5, 'Hulu (No Ads)')], free: [], ads: [], rent: [], buy: [] })
+    expect(out[0].providers.map((x) => x.name)).toEqual(['netflix', 'starz', 'hulu'])
+  })
 })
 
 describe('tv progress', () => {
@@ -227,6 +233,8 @@ describe('v2 film page helpers', () => {
     expect(wrapTitle('The Grand Budapest Hotel')).toBe('The Grand|Budapest|Hotel.')
     expect(wrapTitle('Who Framed Roger Rabbit?')).toBe('Who Framed|Roger Rabbit.')
     expect(wrapTitle('a b c d e f g h i j k l m n o p q r s t u v w x y z a b c d e f g h i j k l m n o p').split('|').length).toBeLessThanOrEqual(5)
+    expect(wrapTitle('Dr. Strangelove or: How I Learned to Stop Worrying and Love the Bomb')).toBe('Dr.|Strangelove.')
+    expect(wrapTitle('one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen')).toMatch(/…$/)
   })
   it('splits a synopsis into quote and body', async () => {
     const { splitSynopsis } = await import('./logic')

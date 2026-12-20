@@ -62,10 +62,22 @@ export function hideToast() {
 
 export const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '')
 
-/** The log ring whirls once when something gets logged. */
+/** The diary tab takes the new entry: its icon jumps and a dot lands on it (AUDIT-PLAN D20). */
+function diaryGot() {
+  const t = document.querySelector<HTMLElement & { _gotT?: number }>('.tabbar .tab[data-tab="diary"]')
+  if (!t) return
+  t.classList.remove('got')
+  void t.offsetWidth
+  t.classList.add('got')
+  clearTimeout(t._gotT)
+  t._gotT = window.setTimeout(() => t.classList.remove('got'), 1400)
+}
+
+/** The log ring whirls once when something gets logged, and the diary tab catches it. */
 export function ringSpin() {
   const b = document.querySelector<HTMLElement & { _burstT?: number }>('.logbtn')
   if (!b || !animOK()) return
+  diaryGot()
   b.classList.remove('burst')
   void b.offsetWidth
   b.classList.add('burst')

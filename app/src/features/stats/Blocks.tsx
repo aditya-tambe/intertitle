@@ -9,6 +9,7 @@ import { useQueries } from '@tanstack/react-query'
 import type { Media } from '../../db/db'
 import { imageUrl, posterUrl, tmdb } from '../../lib/tmdb'
 import { plural } from '../../lib/text'
+import { useMediaQuery } from '../../lib/useMedia'
 import type { WeekStart } from '../../lib/dates'
 import { fitGiant, twoLines } from '../../look/fit'
 import { wob } from '../../look/motion'
@@ -63,19 +64,23 @@ export function Directors({ dirs, posters }: { dirs: Ranked[]; posters: Map<stri
     })),
   })
   const counts = [...new Set(top.map((d) => d.count))].sort((a, b) => b - a)
+  // everyone tied (often one film each): no one is the leader, so nobody gets the giant size
+  const tied = counts.length === 1
+  // a phone prints each name on one line, fitted to the row (two-line names read as two people, E7)
+  const desk = useMediaQuery('(min-width: 1000px)')
   return (
     <ol className="dirs" role="list">
       {top.map((d, i) => {
-        const rk = Math.min(4, counts.indexOf(d.count))
+        const rk = tied ? 3 : Math.min(4, counts.indexOf(d.count))
         const face = people[i]?.data ? imageUrl(people[i].data, 'w185') : null
         const poster = posters.get(d.name)
         const src = face ?? (poster ? posterUrl(poster.posterPath, 'w185') : null)
         return (
           <li className={`dir r${rk}`} key={d.name}>
             <span className="shape circ dir-coin" aria-hidden="true">
-              {src ? <Img className={face ? 'fade' : 'duo fade'} src={src} alt="" loading="lazy" style={face ? undefined : { filter: 'url(#duo)' }} /> : <span className="coin-i">{d.name[0]?.toLowerCase()}</span>}
+              {src ? <Img className="fade" src={src} alt="" loading="lazy" /> : <span className="coin-i">{d.name[0]?.toLowerCase()}</span>}
             </span>
-            <Giant text={twoLines(d.name.toLowerCase(), 13)} as="span" fit={0.9} max={DIR_SIZES[rk]} maxD={DIR_SIZES_D[rk]} className="dir-n" label={d.name} />
+            <Giant text={desk ? twoLines(d.name.toLowerCase(), 13) : d.name.toLowerCase()} as="span" fit={0.9} max={DIR_SIZES[rk]} maxD={DIR_SIZES_D[rk]} className="dir-n" label={d.name} />
             <span className="kick dir-c">
               <span className="sr-only">, </span>
               {plural(d.count, 'film')}
@@ -90,29 +95,16 @@ export function Directors({ dirs, posters }: { dirs: Ranked[]; posters: Map<stri
 /* ---------------- decades ---------------- */
 export function DecadeStrip({ decades, posters }: { decades: DecadeCount[]; posters: Map<number, Media> }) {
   if (!decades.length) return <p className="cap">no decades yet.</p>
-  const map = new Map(decades.map((d) => [d.decade, d.count]))
-  const lo = Math.min(...map.keys())
-  const hi = Math.max(...map.keys())
-  const max = Math.max(1, ...map.values())
+  // only decades with something in them (an empty decade printed as a blank frame read as a missing poster)
+  const list = decades.filter((d) => d.count > 0).sort((a, b) => a.decade - b.decade)
+  const max = Math.max(1, ...list.map((d) => d.count))
   const frames = []
-  for (let d = lo; d <= hi; d += 10) {
-    const c = map.get(d) ?? 0
-    if (!c) {
-      frames.push(
-        <div className="dec-f gap" role="listitem" aria-label={`${d}s: no titles`} key={d}>
-          <span className="dec-img" aria-hidden="true" />
-          <span className="kick dec-c" aria-hidden="true">
-            {d}s · 0
-          </span>
-        </div>,
-      )
-      continue
-    }
+  for (const { decade: d, count: c } of list) {
     const top = posters.get(d)
     frames.push(
       <div className="dec-f" role="listitem" aria-label={`${d}s: ${plural(c, 'title')}`} style={{ ['--r' as string]: (c / max).toFixed(3) }} key={d}>
         <span className="shape dec-img" aria-hidden="true">
-          {top?.posterPath ? <Img className="duo fade" src={posterUrl(top.posterPath, 'w342') ?? undefined} alt="" loading="lazy" /> : null}
+          {top?.posterPath ? <Img className="fade" src={posterUrl(top.posterPath, 'w342') ?? undefined} alt="" loading="lazy" /> : null}
         </span>
         <span className="kick dec-c" aria-hidden="true">
           {d}s · {c}
@@ -140,7 +132,7 @@ export function Genres({ genres }: { genres: Ranked[] }) {
           className={`sticker sk-${i % 4}`}
           role="listitem"
           aria-label={`${genreWord(g.name)}, ${plural(g.count, 'title')}`}
-          style={{ ['--s' as string]: (0.55 + 0.45 * (g.count / maxG)).toFixed(3), ['--r' as string]: `${wob(i * 13 + 5, 9).toFixed(1)}deg`, ['--i' as string]: i }}
+          style={{ ['--s' as string]: (0.55 + 0.45 * (g.count / maxG)).toFixed(3), ['--len' as string]: Math.max(...genreWord(g.name).split(' ').map((w) => w.length)), ['--r' as string]: `${wob(i * 13 + 5, 9).toFixed(1)}deg`, ['--i' as string]: i }}
           key={g.name}
         >
           <b className="disp" aria-hidden="true">

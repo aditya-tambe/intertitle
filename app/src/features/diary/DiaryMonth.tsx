@@ -9,7 +9,7 @@ import { Link } from 'react-router'
 import type { Entry, Media } from '../../db/db'
 import { dayOf, MONTHS, parseLocalDate } from '../../lib/dates'
 import { detailPathForKey } from '../../lib/routes'
-import { plural, unitLabel } from '../../lib/text'
+import { mainTitle, plural, unitLabel } from '../../lib/text'
 import { backdropUrl, posterUrl } from '../../lib/tmdb'
 import { Icon } from '../../look/Icon'
 import { Marks } from '../../look/PosterCard'
@@ -116,7 +116,7 @@ function Row({ e, m }: RowProps) {
           <span className="kick dwd">{DAYS[d.getDay()]}</span>
         </span>
         <span className="dpw" aria-hidden="true">
-          <span className="shape dposter">{m?.posterPath ? <Img className="duo fade" src={posterUrl(m.posterPath, 'w185') ?? undefined} alt="" loading="lazy" /> : null}</span>
+          <span className="shape dposter">{m?.posterPath ? <Img className="fade" src={posterUrl(m.posterPath, 'w185') ?? undefined} alt="" loading="lazy" /> : null}</span>
           {e.rewatch ? <span className="sticker stk stamp">again.</span> : null}
         </span>
         <div className="dmain">
@@ -138,7 +138,7 @@ function Row({ e, m }: RowProps) {
 function FeatRow({ e, m }: RowProps) {
   const d = parseLocalDate(e.watchedOn)
   const title = m?.title ?? 'untitled'
-  const art = m?.backdropPath ? backdropUrl(m.backdropPath, 'w780') : posterUrl(m?.posterPath, 'w780')
+  const art = m?.backdropPath ? backdropUrl(m.backdropPath, 'w1280') : posterUrl(m?.posterPath, 'w780')
   const rev = reviewText(e)
   return (
     <li className="swipe-row feat" data-uid={e.id} data-key={e.mediaKey}>
@@ -146,14 +146,14 @@ function FeatRow({ e, m }: RowProps) {
       <div className="sr-top feat-top">
         <div className="feat-art">
           <span className={`shape feat-img${m?.backdropPath ? '' : ' is-poster'}`} aria-hidden="true">
-            {art ? <Img className="duo fade" src={art} alt="" loading="lazy" /> : null}
+            {art ? <Img className="fade" src={art} alt="" loading="lazy" /> : null}
           </span>
           <span className="disp dnum knock" aria-hidden="true">
             {pad2(d.getDate())}
           </span>
           <Badge text="★★★★★ ✶ ★★★★★ ✶ " className="alt feat-badge" len={250} />
           <Link className="dtitle feat-t" to={detailPathForKey(e.mediaKey)} data-key={e.mediaKey} draggable={false}>
-            <Giant text={twoLines(title)} as="span" fit={0.92} max={34} maxD={48} className="over knock" lazy label={title} />
+            <Giant text={twoLines(mainTitle(title, 30))} as="span" fit={0.92} max={34} maxD={48} className="over" lazy label={title} />
             <SrWhen e={e} m={m} />
             <span className="sr-only">, five stars</span>
           </Link>

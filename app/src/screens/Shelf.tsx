@@ -1,16 +1,15 @@
 /**
  * Shelf (mockup e-app/js/shelf.js): "watched." and "want." as in-place tabs under the giant, a fan of your three
- * best-rated posters, and "your year →". Watched is posters or spines with one sort/filter sticker; want is the
+ * best-rated posters (your year has its own tab now). Watched is posters or spines with one sort/filter sticker; want is the
  * watchlist (tonight's pick first). ?want opens the want tab; switching tabs keeps the URL in step (replace).
  * Long-press / right-click / ⋯ / '.' on a card opens the shelf's own menu (the bodies carry data-own-menu).
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { Topbar } from '../components/Topbar'
 import { setMeta } from '../db/meta'
 import { useMediaMap } from '../db/media'
 import { useWatchlist } from '../db/watchlist'
-import { paths } from '../lib/routes'
 import { plural } from '../features/stats/year'
 import { posterUrl } from '../lib/tmdb'
 import { Giant, HeroArt } from '../look/type'
@@ -123,9 +122,6 @@ export function Shelf() {
     <div className="page">
       <section className={`blk light shelf-head${hasArt ? ' has-art' : ''}`}>
         <Topbar />
-        <Link className="kick sh-year" to={paths.stats}>
-          your year <span aria-hidden="true">→</span>
-        </Link>
         <Giant text="shelf." fit={hasArt ? 0.74 : 0.97} max={300} className={`over knock${hasArt ? ' has-art' : ''}`}>
           {hasArt ? <HeroArt src={top3} shape="fan" bleed="right" w="52%" wD="34%" /> : null}
         </Giant>
@@ -159,9 +155,10 @@ export function Shelf() {
             </button>
           ))}
         </div>
-        {items && wl ? (
+        {items && wl && (watchedN > 0 || wantN > 0) ? (
+          // an empty shelf says so in its own empty state below; no "0 titles" line up here
           <p className="cap rise sh-cap" style={{ ['--i' as string]: 2 }}>
-            {plural(watchedN, 'title')} watched, one copy each. {plural(wantN, 'title')} waiting.
+            {watchedN > 0 ? `${plural(watchedN, 'title')} watched, one copy each.` : 'nothing watched yet.'} {wantN > 0 ? `${plural(wantN, 'title')} waiting.` : 'nothing waiting.'}
           </p>
         ) : null}
       </section>

@@ -1,4 +1,4 @@
-# src/look: the Intertitle v2 look
+# src/look: the Love, Cinema v2 look
 
 Everything visual in v2 comes from the e-app mockup (`public/mockups/e-app`, "loud") with f-calm's
 `calm.css` on top ("calm", the default). The mockup CSS is ported nearly verbatim, so **screens emit the
@@ -63,8 +63,8 @@ Head classes the CSS knows: `today-hero`, `diary-head`, `shelf-head`, `stats-her
 ### Calm vs loud
 
 `<html data-tone="calm|loud">` (settings.tone, default calm). **Copy is the same in both** (write calm copy:
-lowercase, dry). Loud only changes CSS (uppercase caps, rounder blocks, louder motion, rotating badges, duotone
-posters) and one behaviour: **a film/show page reprints the whole shell in its own pair** (calm keeps the
+lowercase, dry). Loud only changes CSS (uppercase caps, rounder blocks, louder motion, rotating badges)
+ and one behaviour: **a film/show page reprints the whole shell in its own pair** (calm keeps the
 app's pair and prints only the `.film` element). `useFilmPrint` handles both; nothing else branches on tone.
 `calm.css` is scoped with `:where(html[data-tone="calm"]) …` so it adds no specificity. The calm minibar
 (sticky page title) is mounted by the Layout and reads `.page .giant` itself.
@@ -87,14 +87,15 @@ Five two-ink pairs: `PALETTES[0..4]` = matinee, night bus, technicolor, last ree
 | `printShell(n \| null, { animate, origin })` | Loud film pages: print the whole shell in `n`; `null` hands it back. Use `useFilmPrint` instead. |
 | `shellPalette()`, `shownPalette()`, `filmPrintsShell()` | What's printed now / whether film pages reprint (loud). |
 | `onPalette(fn(n, {shell, app}))` → unsubscribe | Listen to every reprint. |
-| `applyColours(n)`, `setThemeColour(n)` | Low level: vars + #duo map; `<meta theme-color>` = deep. |
+| `applyColours(n)`, `setThemeColour(n)` | Low level: vars + the flat floods; `<meta theme-color>` = paper in calm, deep in loud. |
 | `paletteStyle(n)` / `paletteVars(n)` | Inline vars for something printed in its own pair (`data-pal` + style). |
 | `getHue(key)`, `autoPalette(key, posterSrc)` | Auto colour: nearest pair to the poster's dominant hue, read on a canvas through the proxied image, cached in localStorage `intertitle-hues`. |
 | `contrast(a, b)`, `auditPalettes()` | WCAG contrast checks (`?audit` in the URL logs a table on reprint). |
 
 The reprint uses a view transition (`ownTransition` flag so page-move code leaves it alone) with a 1.4s
 watchdog fallback; without view transitions or with motion off it's instant.
-`<DuoFilters/>` (rendered once by main.tsx) holds `#duo` (live) and `#duo-0..4`; `img.duo` uses them.
+`<DuoFilters/>` (rendered once by main.tsx) holds `#flat-paper` and `#flat-ink`, for title logos. Film art has no filter. Posters
+and every other piece of film art print in their own colours, above the paper grain.
 
 ### Film pages
 
@@ -118,10 +119,10 @@ See `src/features/detail/FilmPage.tsx` for a working example.
 | `<Giant text>` | `text` (required; `\|` breaks lines), `as` h1\|h2\|p\|span (h1), `fit` share of width (.96), `max` px cap (320), `maxD` desktop cap, `lazy` (batched fit for long lists), `className`, `id`, `dot` (content inside the final "." e.g. a badge), `label` (sr text), `children` (extra markup inside, e.g. hero art), `style`, `ref`. Splits into per-letter spans and fits itself on mount, on resize and when fonts load. |
 | `<Badge text>` | Rotating ring sticker. `className` (`alt` = pop), `len` (272), `pin` (selector of a giant, pins to its final period), `pinDx`, `pinDy`. Decorative. Hook form: `usePinBadge(badgeRef, giantRef, {dx,dy}, deps)`; imperative: `pinBadge`, `pinBadges`. |
 | `<Sticker>` | Tilted label chip. `as` span\|button, `tilt` deg, aria props, `onClick`. |
-| `<Img>` | `<img>` that fades in (`fade` → `ok`) and always loads CORS (needed for canvas reads). |
-| `<HeroArt src>` | Duotone art overlapping the giant. `src` (url or list), `shape` arch\|circle\|rect\|fan, `bleed` right\|left\|top\|bottom, `tilt`, `sticker` text, `w`/`wD`, `shapeClass`. |
+| `<Img>` | `<img>` that fades in (`fade` → `ok`), always loads CORS, and asks TMDB for the size that's sharp in its box on this screen (`fitImageUrl`). Use `backdropUrl(path, 'w1280')` for wide stills. `exact` loads `src` as is. |
+| `<HeroArt src>` | Art overlapping the giant. `src` (url or list), `shape` arch\|circle\|rect\|fan, `bleed` right\|left\|top\|bottom, `tilt`, `sticker` text, `w`/`wD`, `shapeClass`. |
 | `<PosterCard mediaKey title>` | Exact mockup `.pcw > .pc` markup. `year`, `posterPath` or `src`, `size` (w342), `stars` 0–5, `liked`, `rewatch`, `sub`, `flag`, `tag` 'a'\|'button', `to`, `onClick`, `menu`+`onMenu` (screen-owned menu; wrap in `[data-own-menu]`), `className`, `loading`. Links to the film/show page; long-press / right-click / ⋯ / '.' open the global quick menu. |
-| `<PeelImg>` | The peel-able poster image used inside cards (`src` or `path`+`size`). |
+| `<PosterImg>` | The poster on its plate used inside cards (`src`). |
 | `<Stars rating>` | Display, 0–5 in halves. `size` lg\|xl\|40. |
 | `<StarsInput value onChange>` | Half-star slider (`.lg-stars`): drag, tap-to-clear, arrows, Home/End, digit keys (`digitKeys`). `id`, `label`. Entries store 1–10; divide by 2. |
 | `<Seg options value onChange label>` | Segmented control with sliding pill. |

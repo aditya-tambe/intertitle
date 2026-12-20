@@ -1,6 +1,6 @@
 /**
  * The year card (mockup stats.js cardFace / reprint): a 9:16 printed card in its own pair with a fan of the year's
- * best posters (duotone in the card's pair), the log count, a line and the footer numbers, plus the rotating
+ * best posters (in their own colours), the log count, a line and the footer numbers, plus the rotating
  * "my year in film" badge. "reprint ↻" wipes the next pair in from the button; "share it" draws the same card as a
  * 1080×1920 PNG (programme.ts) and shares it as a file, or downloads it.
  */
@@ -9,7 +9,7 @@ import type { Media } from '../../db/db'
 import { posterUrl } from '../../lib/tmdb'
 import { useSettings } from '../../settings/settings'
 import { PALETTES, paletteStyle } from '../../look/palettes'
-import { Badge } from '../../look/type'
+import { Badge, Img } from '../../look/type'
 import { Icon } from '../../look/Icon'
 import { animOK, boing, haptic } from '../../look/motion'
 import { toast } from '../../look/toastStore'
@@ -26,16 +26,21 @@ export interface CardData {
   films: { title: string; rating: number | null; liked: boolean; year?: number }[]
 }
 
-function Face({ d, pal }: { d: CardData; pal: number }) {
+function Face({ d }: { d: CardData }) {
   return (
     <>
-      <span className="yc-mark">Intertitle</span>
+      <span className="yc-mark">Love, Cinema</span>
       <span className="disp yc-y">{d.label}.</span>
       <div className="yc-art" aria-hidden="true">
         <span className="yc-fan">
           {d.fan.slice(0, 4).map((m, i) => (
             <span className="shape yc-p" style={{ ['--k' as string]: i }} key={m.key}>
-              <img src={posterUrl(m.posterPath, 'w342') ?? undefined} alt="" decoding="async" crossOrigin="anonymous" style={{ filter: `url(#duo-${pal})` }} />
+              <Img
+                src={posterUrl(m.posterPath, 'w342') ?? undefined}
+                alt=""
+                // a poster that won't load drops out of the fan instead of leaving an empty card
+                onError={(e) => e.currentTarget.parentElement?.setAttribute('hidden', '')}
+              />
             </span>
           ))}
         </span>
@@ -128,11 +133,11 @@ export function YearCardBlock({ d, shareName, children }: { d: CardData; shareNa
       <div className="yc-wrap">
         <figure className="yearcard dark" id="yearcard" data-pal={pal} style={paletteStyle(pal)} aria-label={`Year card: ${d.logs} logs in ${d.label}`} ref={cardRef}>
           <div className="yc-inner grainy">
-            <Face d={d} pal={pal} />
+            <Face d={d} />
           </div>
           {next != null ? (
             <div className="yc-inner grainy yc-clone dark" style={paletteStyle(next)} ref={cloneRef} aria-hidden="true">
-              <Face d={d} pal={next} />
+              <Face d={d} />
             </div>
           ) : null}
           <Badge text="my year in film ✶ my year in film ✶ " className="alt yc-badge" />

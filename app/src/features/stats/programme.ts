@@ -1,7 +1,7 @@
 /**
  * The shareable 9:16 year card (v2): a 1080×1920 PNG drawn on a canvas in the card's two-ink pair, the same
  * print as the on-screen card (features/stats/YearCardFace.tsx): wordmark, the giant year, a fan of the top
- * posters screen-printed through the pair's duotone bands, the log count, the line, the top films as credits,
+ * posters in their own colours, the log count, the line, the top films as credits,
  * the "my year in film" badge and the footer numbers. Posters load through the image proxy in CORS mode
  * (Access-Control-Allow-Origin: *), so the canvas stays readable; a poster that fails prints as a flat ink
  * panel with its initial instead. Browser only (except the small pure helpers at the top, which are tested).
@@ -49,12 +49,6 @@ export interface ShareCardInput {
   rating: RatingMode
 }
 
-type RGB = [number, number, number]
-const rgb = (h: string): RGB => {
-  const n = parseInt(h.slice(1), 16)
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
-}
-
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((res) => {
     const img = new Image()
@@ -73,37 +67,13 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
   })
 }
 
-/** Screen-print an image into the pair's six bands (the #duo-n filter, in pixels). Null if the canvas is tainted. */
-function duotone(img: HTMLImageElement, w: number, h: number, n: number): HTMLCanvasElement | null {
-  const c = document.createElement('canvas')
-  c.width = w
-  c.height = h
-  const x = c.getContext('2d')
-  if (!x) return null
-  // cover-fit
+/** Draw an image to fill w × h at 0,0 (object-fit: cover). */
+function cover(x: CanvasRenderingContext2D, img: HTMLImageElement, w: number, h: number) {
   const s = Math.max(w / img.naturalWidth, h / img.naturalHeight)
   const dw = img.naturalWidth * s
   const dh = img.naturalHeight * s
+  x.imageSmoothingQuality = 'high'
   x.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh)
-  let data: ImageData
-  try {
-    data = x.getImageData(0, 0, w, h)
-  } catch {
-    return null
-  }
-  const p = PALETTES[n] ?? PALETTES[0]
-  const bands: RGB[] = [p.deep, p.ink, p.ink, p.pop, p.paper, p.paper].map(rgb)
-  const d = data.data
-  for (let i = 0; i < d.length; i += 4) {
-    const g = 0.3 * d[i] + 0.55 * d[i + 1] + 0.15 * d[i + 2]
-    const v = Math.min(1, Math.max(0, (1.45 * g) / 255 - 0.2))
-    const b = bands[Math.min(5, Math.floor(v * 6))]
-    d[i] = b[0]
-    d[i + 1] = b[1]
-    d[i + 2] = b[2]
-  }
-  x.putImageData(data, 0, 0)
-  return c
 }
 
 function roundRect(x: CanvasRenderingContext2D, l: number, t: number, w: number, h: number, r: number) {
@@ -199,7 +169,7 @@ export async function renderShareCard(input: ShareCardInput): Promise<Blob> {
   x.fillStyle = fg
   x.font = `800 30px ${SANS}`
   x.letterSpacing = '8px'
-  x.fillText('INTERTITLE', pad, pad + 26)
+  x.fillText('LOVE, CINEMA', pad, pad + 26)
   x.letterSpacing = '0px'
 
   // the year
@@ -218,7 +188,7 @@ export async function renderShareCard(input: ShareCardInput): Promise<Blob> {
   // the fan
   const pw = 340
   const ph = 510
-  const posters = await Promise.all(input.fan.slice(0, 4).map((path) => (path ? loadImage(posterUrl(path, 'w500') ?? '') : Promise.resolve(null))))
+  const posters = await Promise.all(input.fan.slice(0, 4).map((path) => (path ? loadImage(posterUrl(path, 'w780') ?? '') : Promise.resolve(null))))
   posters.forEach((img, k) => {
     x.save()
     const left = pad - 10 + k * 236
@@ -231,8 +201,7 @@ export async function renderShareCard(input: ShareCardInput): Promise<Blob> {
     x.fill()
     roundRect(x, 0, 0, pw, ph, 28)
     x.clip()
-    const printed = img ? duotone(img, pw, ph, input.palette) : null
-    if (printed) x.drawImage(printed, 0, 0)
+    if (img) cover(x, img, pw, ph)
     else {
       x.fillStyle = p.deep
       x.fillRect(0, 0, pw, ph)

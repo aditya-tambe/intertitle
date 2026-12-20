@@ -3,7 +3,9 @@
  * settings.ts validates against it and index.html's pre-paint script carries a copy of the hexes:
  * change a pair here AND there.
  *
- * popOn: text/icons on a pop fill. popEdge: pop marks under 24px sitting straight on paper/ink with no disc or keyline.
+ * popOn: text/icons on a pop fill. popEdge: pop marks under 24px sitting straight on paper with no disc or keyline.
+ * A mark that small has to reach 3:1 on its own, which no pop does on paper, so popEdge is the deep ink in every pair
+ * (look/contrast.test.ts holds the table).
  */
 export interface Palette {
   name: string
@@ -17,10 +19,10 @@ export interface Palette {
 }
 
 export const PALETTES: readonly Palette[] = [
-  { name: 'matinee', blurb: 'butter & cobalt', paper: '#FBE38E', ink: '#2F4FC8', pop: '#F0642F', deep: '#141F5C', popOn: '#141F5C', popEdge: '#F0642F' },
-  { name: 'night bus', blurb: 'sodium & midnight', paper: '#E4EE78', ink: '#241E58', pop: '#FF6FA3', deep: '#0B0926', popOn: '#0B0926', popEdge: '#FF6FA3' },
+  { name: 'matinee', blurb: 'butter & cobalt', paper: '#FBE38E', ink: '#2F4FC8', pop: '#F0642F', deep: '#141F5C', popOn: '#141F5C', popEdge: '#141F5C' },
+  { name: 'night bus', blurb: 'sodium & midnight', paper: '#E4EE78', ink: '#241E58', pop: '#FF6FA3', deep: '#0B0926', popOn: '#0B0926', popEdge: '#0B0926' },
   /* OWNER DECISION: technicolor green lifted #1F8B5B → #28A36C so text on pop buttons reads (deep on pop 3.80 → 5.07). */
-  { name: 'technicolor', blurb: 'cream & lipstick', paper: '#FBEBD3', ink: '#BA1B2B', pop: '#28A36C', deep: '#45070F', popOn: '#45070F', popEdge: '#28A36C' },
+  { name: 'technicolor', blurb: 'cream & lipstick', paper: '#FBEBD3', ink: '#BA1B2B', pop: '#28A36C', deep: '#45070F', popOn: '#45070F', popEdge: '#45070F' },
   { name: 'last reel', blurb: 'silver & soot', paper: '#ECE7DC', ink: '#1D1C21', pop: '#E3A52B', deep: '#000000', popOn: '#000000', popEdge: '#000000' },
   { name: 'drive-in', blurb: 'peach & pine', paper: '#FFCBB0', ink: '#0F5849', pop: '#F7D046', deep: '#03261E', popOn: '#03261E', popEdge: '#03261E' },
 ]

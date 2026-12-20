@@ -292,7 +292,7 @@ export function Diary() {
     if (!entries || !media) return null
     const e = entries.find((x) => media.get(x.mediaKey)?.backdropPath) ?? entries.find((x) => media.get(x.mediaKey)?.posterPath)
     const m = e ? media.get(e.mediaKey) : undefined
-    return m ? (m.backdropPath ? backdropUrl(m.backdropPath, 'w780') : posterUrl(m.posterPath, 'w780')) : null
+    return m ? (m.backdropPath ? backdropUrl(m.backdropPath, 'w1280') : posterUrl(m.posterPath, 'w780')) : null
   }, [entries, media])
   const rewatches = all.filter((e) => e.rewatch).length
   const fives = all.filter((e) => e.rating === 10).length
@@ -315,12 +315,6 @@ export function Diary() {
         {entries ? (
           <p className="cap rise d-quip" style={{ ['--i' as string]: 1 }}>
             {quip}
-            {all.length ? (
-              <>
-                <br />
-                swipe right to love, left to edit.
-              </>
-            ) : null}
           </p>
         ) : null}
         {all.length ? (
@@ -350,10 +344,11 @@ export function Diary() {
         ) : null}
       </section>
 
-      {months.slice(0, shown).map((g, i) => (
+      {/* the rows wait for their titles and posters (a tick after the entries), so no "untitled" flashes (E10) */}
+      {(media ? months.slice(0, shown) : []).map((g, i) => (
         <DiaryMonth key={g.key} g={g} index={i} feats={feats} media={media} wide={wide} thisYear={thisYear} sig={sigs[i]} />
       ))}
-      {more ? <div ref={sentinel} className="d-more" aria-hidden="true" /> : null}
+      {more && media ? <div ref={sentinel} className="d-more" aria-hidden="true" /> : null}
 
       {entries && !all.length ? (
         <section className="blk dark d-empty">

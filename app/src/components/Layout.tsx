@@ -83,6 +83,31 @@ const scrolls = new Map<string, number>()
 let currentScrollKey = ''
 let firstPage = true
 
+/** A page whose rows arrive a moment after it mounts (the diary waits for its titles) can't scroll back to where
+ * you were yet: try again as it grows, until it's tall enough, you touch it, or a second and a half has passed. */
+function restoreWhenTall(main: HTMLElement, view: HTMLElement, want: number) {
+  let done = false
+  const stop = () => {
+    if (done) return
+    done = true
+    ro.disconnect()
+    clearTimeout(t)
+    main.removeEventListener('touchstart', stop)
+    main.removeEventListener('wheel', stop)
+    main.removeEventListener('keydown', stop)
+  }
+  const ro = new ResizeObserver(() => {
+    if (main.scrollHeight - main.clientHeight < want - 2) return
+    main.scrollTop = want
+    stop()
+  })
+  ro.observe(view)
+  const t = setTimeout(stop, 1500)
+  main.addEventListener('touchstart', stop, { passive: true })
+  main.addEventListener('wheel', stop, { passive: true })
+  main.addEventListener('keydown', stop)
+}
+
 function PageMounted({ loc, push }: { loc: ScreenLoc; push: boolean }) {
   useLayoutEffect(() => {
     const main = document.getElementById('main')
@@ -94,9 +119,11 @@ function PageMounted({ loc, push }: { loc: ScreenLoc; push: boolean }) {
     currentScrollKey = key
     fitGiants(view)
     settleImages(view)
-    main.scrollTop = name === 'film' && push ? 0 : (scrolls.get(key) ?? 0)
+    const want = name === 'film' && push ? 0 : (scrolls.get(key) ?? 0)
+    main.scrollTop = want
+    if (want > 2 && main.scrollTop < want - 2) restoreWhenTall(main, view, want)
     runEntrance(main, view, entranceFor(name === 'film' ? loc.pathname : name))
-    document.title = `${SECTION_TITLES[loc.pathname] ?? TITLES[name] ?? name} · Intertitle`
+    document.title = `${SECTION_TITLES[loc.pathname] ?? TITLES[name] ?? name} · Love, Cinema`
     if (firstPage) {
       firstPage = false
       preloadScreens()
@@ -147,6 +174,10 @@ export function Layout() {
   useLayoutEffect(() => {
     noteDisplayed(screenLoc.pathname, !!overlay)
   })
+  // phones hide the tab bar on film and show pages (scale.css, AUDIT-PLAN E2)
+  useLayoutEffect(() => {
+    document.documentElement.dataset.screen = screen
+  }, [screen])
   useEffect(() => setOverlayCheck(() => overlayRef.current !== null), [])
 
   /* ---- the overlay API ---- */

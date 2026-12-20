@@ -19,7 +19,9 @@ const LICENCES: [string, string][] = [
 
 export function AboutPage() {
   const count = useEntryCount()
-  const api = import.meta.env.VITE_API_URL || '/api'
+  // a relative /api is this site's own proxy; a full URL names the host it lives on
+  const apiUrl = import.meta.env.VITE_API_URL || ''
+  const api = /^https?:\/\//.test(apiUrl) ? `a small proxy at ${new URL(apiUrl).host}` : 'a small proxy on this site'
   return (
     <>
       <SubHead title="about." cap="a film and tv diary, printed for one. no ads, no tracking, no followers." />
@@ -30,7 +32,9 @@ export function AboutPage() {
         <dl className="set-dl">
           <div>
             <dt>version</dt>
-            <dd>{__APP_VERSION__}</dd>
+            <dd>
+              {__APP_VERSION__} · built {__APP_BUILT__}
+            </dd>
           </div>
           <div>
             <dt>your diary</dt>

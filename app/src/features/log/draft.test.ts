@@ -28,6 +28,7 @@ describe('dayChips + dateWord', () => {
     ])
     expect(dateWord('2026-12-04', now)).toBe('last night')
     expect(dateWord('2026-11-04', now)).toBe('wed 4 nov')
+    expect(dateWord('2025-12-14', now)).toBe('sun 14 dec 2025')
   })
   it('says today before 5pm', () => {
     expect(dayChips(at('2026-12-05T10:00'))[0][1]).toBe('today')
@@ -44,11 +45,11 @@ describe('numText + saveText', () => {
   })
   it('grows with the answers', () => {
     const now = at('2026-12-05T10:00')
-    expect(saveText({ rating: 0, liked: false, date: '2026-12-04' }, { now }).text).toBe('log it')
-    expect(saveText({ rating: 4, liked: false, date: '2026-12-04' }, { now }).text).toBe('log it · ★★★★ · last night')
-    expect(saveText({ rating: 4, liked: false, date: '2026-12-04', unit: { kind: 'episode', season: 2, episode: 3 } }, { now, edit: true }).text).toBe('save it · ★★★★ · s2 e3 · last night')
-    expect(saveText({ rating: 3.5, liked: false, date: '2026-12-04' }, { now, mode: 'ten' }).text).toBe('log it · 7/10 · last night')
-    expect(saveText({ rating: 4, liked: false, date: '2026-12-04' }, { now }).label).toBe('Log it: four stars, last night')
+    expect(saveText({ rating: 0, liked: false, date: '2026-12-04' }, { now }).text).toBe('log')
+    expect(saveText({ rating: 4, liked: false, date: '2026-12-04' }, { now }).text).toBe('log · ★★★★ · last night')
+    expect(saveText({ rating: 4, liked: false, date: '2026-12-04', unit: { kind: 'episode', season: 2, episode: 3 } }, { now, edit: true }).text).toBe('save · ★★★★ · s2 e3 · last night')
+    expect(saveText({ rating: 3.5, liked: false, date: '2026-12-04' }, { now, mode: 'ten' }).text).toBe('log · 7/10 · last night')
+    expect(saveText({ rating: 4, liked: false, date: '2026-12-04' }, { now }).label).toBe('Log: four stars, last night')
   })
 })
 

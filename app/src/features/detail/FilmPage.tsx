@@ -1,7 +1,7 @@
 /**
  * /film/:tmdbId and /show/:tmdbId (mockup e-app/js/film.js). The page arrives printed in the film's own pair
  * (your pick for it, else auto colour from the poster; calm prints only the page, loud reprints the whole shell
- * and hands it back on leave), giant title over a duotone poster, then "you." (your verdict), about (synopsis +
+ * and hands it back on leave), giant title over the poster, then "you." (your verdict), about (synopsis +
  * where to watch), seasons (shows), cast, more like this. The log ring / rail / L log this title while it's up.
  */
 import { useEffect, useRef, useState } from 'react'
@@ -61,7 +61,7 @@ function FilmRoute({ type, id }: { type: MediaType; id: number }) {
 
   useEffect(() => {
     if (!media) return
-    document.title = `${media.title}${media.year ? ` (${media.year})` : ''} · Intertitle`
+    document.title = `${media.title}${media.year ? ` (${media.year})` : ''} · Love, Cinema`
   }, [media])
 
   if (!media && error === 'missing') return <NotInArchive type={type} />
@@ -145,7 +145,7 @@ function Loading({ mediaKey, error, morph, onRetry }: { mediaKey: string; error:
             <div className="fh-art">
               <span className="fh-shadow" aria-hidden="true" />
               <span className="shape fh-shape">
-                <Img className="duo film-hero-img ok no-fade" src={morph.src} alt="" style={{ viewTransitionName: 'poster' }} />
+                <Img className="film-hero-img ok no-fade" src={morph.src} exact alt="" style={{ viewTransitionName: 'poster' }} />
               </span>
             </div>
           ) : null}

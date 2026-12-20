@@ -1,4 +1,4 @@
-# Intertitle: the app
+# Love, Cinema: the app
 
 The PWA itself. Setup, deploy and the why are in the [root README](../README.md).
 

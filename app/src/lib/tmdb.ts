@@ -70,7 +70,7 @@ export async function tmdb<T>(path: string, params: Record<string, string | numb
 
 /* ---------- Images ---------------------------------------------------------- */
 
-export type PosterSize = 'w92' | 'w154' | 'w185' | 'w342' | 'w500' | 'w780' | 'original'
+export type PosterSize = 'w92' | 'w154' | 'w185' | 'w342' | 'w500' | 'w780' | 'w1280' | 'original'
 export type BackdropSize = 'w300' | 'w780' | 'w1280' | 'original'
 export type LogoSize = 'w45' | 'w92' | 'w154' | 'w185' | 'original'
 
@@ -134,15 +134,22 @@ export function useImageCors(): { crossOrigin: 'anonymous'; attempt: number; ret
   return { crossOrigin: 'anonymous', attempt, retry }
 }
 
-/** The poster size to request for a rendered CSS width (2× for retina). */
-export function posterSizeFor(cssWidth: number): PosterSize {
-  const px = cssWidth * 2
-  if (px <= 92) return 'w92'
-  if (px <= 154) return 'w154'
-  if (px <= 185) return 'w185'
-  if (px <= 342) return 'w342'
-  if (px <= 500) return 'w500'
-  return 'w780'
+const TALL = [185, 342, 500, 780, 1280]
+const WIDE = [300, 780, 1280]
+
+/**
+ * The same image at the smallest size that is still sharp in a box of `w` × `h` CSS px (object-fit: cover) on this
+ * screen. A URL asked for at w300 or w1280 is a 16:9 still; anything else is a 2:3 poster or portrait. Up to 7%
+ * short counts as sharp. A box that isn't laid out yet (0 px) keeps the size it was given.
+ */
+export function fitImageUrl(url: string, w: number, h: number, dpr = 1): string {
+  const m = /\/w(\d+)\/(?=[^/]+$)/.exec(url)
+  if (!m || !(w > 0)) return url
+  const wide = m[1] === '300' || m[1] === '1280'
+  const need = Math.max(w, h * (wide ? 16 / 9 : 2 / 3)) * Math.min(3, Math.max(1, dpr)) * 0.93
+  const sizes = wide ? WIDE : TALL
+  const size = sizes.find((s) => s >= need) ?? sizes[sizes.length - 1]
+  return url.replace(m[0], `/w${size}/`)
 }
 
 /* ---------- Normalised types ------------------------------------------------- */
