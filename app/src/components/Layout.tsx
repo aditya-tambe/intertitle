@@ -28,6 +28,10 @@ import { installPosterMenu } from '../look/posterMenu'
 import { closeMenu } from '../look/menuStore'
 import { SearchOverlay } from '../features/search/SearchOverlay'
 import { LogSheet } from '../features/log/LogSheet'
+import { gateFor } from '../features/onboarding/logic'
+import { META_SIGNED_OUT, META_SYNC_USER } from '../features/sync/auth'
+import { META_LOCAL_ACCOUNT } from '../features/sync/localAccount'
+import { useSyncRuntime } from '../features/sync/store'
 import { TabBar } from './TabBar'
 import { Rail } from './Rail'
 import { usePullToSearch, useShortcuts } from './shortcuts'
@@ -64,15 +68,21 @@ function preloadScreens() {
 const TITLES: Record<string, string> = { today: 'today', diary: 'diary', shelf: 'shelf', stats: 'your year', settings: 'make it yours', film: 'film', other: 'not found' }
 const SECTION_TITLES: Record<string, string> = { '/settings/account': 'account', '/settings/data': 'your data', '/settings/about': 'about' }
 
-/** 'show' = redirect to onboarding; 'ok' = carry on; undefined = still checking. */
-function useOnboardingGate(): 'show' | 'ok' | undefined {
-  return useLiveQuery(async () => {
-    const done = await db.meta.get(MetaKeys.onboardingDone)
-    if (done?.value) return 'ok' as const
-    // existing archives (from before onboarding existed) never get sent back to it
-    const any = await db.entries.filter(alive).first()
-    return any ? ('ok' as const) : ('show' as const)
+/**
+ * 'show' = redirect to onboarding; 'account' = redirect to its account card; 'ok' = carry on; undefined = still
+ * checking. An account is a signed-in user, a name on this device, or having signed out here on purpose.
+ */
+function useOnboardingGate(): ReturnType<typeof gateFor> | undefined {
+  const { user, authReady } = useSyncRuntime()
+  const g = useLiveQuery(async () => {
+    const [done, local, syncUser, signedOut] = await db.meta.bulkGet([MetaKeys.onboardingDone, META_LOCAL_ACCOUNT, META_SYNC_USER, META_SIGNED_OUT])
+    const hasEntries = !!done?.value || !!(await db.entries.filter(alive).first())
+    return { done: !!done?.value, hasEntries, hasAccount: !!(local?.value || syncUser?.value || signedOut?.value) }
   }, [])
+  if (!g) return undefined
+  const gate = gateFor({ ...g, hasAccount: g.hasAccount || !!user })
+  // the stored sign-in (or a return from Google) may still be loading: don't ask for an account yet
+  return gate === 'account' && !authReady ? undefined : gate
 }
 
 type ScreenLoc = Pick<Location, 'pathname' | 'search' | 'hash'> & { key?: string; state?: unknown }
@@ -296,18 +306,19 @@ export function Layout() {
     return () => document.removeEventListener('visibilitychange', on)
   }, [])
 
-  /* ---- ?log=1 (the manifest's "Log a film" shortcut) opens the log sheet; first runs too ---- */
+  /* ---- ?log=1 (the manifest's "Log a film" shortcut) opens the log sheet, after the welcome on a first run ---- */
   const wantsLog = params.get('log') === '1'
-  const shortcutVisit = useRef(wantsLog)
   useEffect(() => {
-    if (!wantsLog || gate === undefined) return
+    if (!wantsLog || gate !== 'ok') return
     const next = new URLSearchParams(params)
     next.delete('log')
     setParams(next, { replace: true })
     navigate('/log', { state: { bg: { pathname: '/', search: '', hash: '', key: 'shortcut', state: null } } satisfies OverlayState, viewTransition: false })
   }, [wantsLog, gate, params, setParams, navigate])
 
-  if (gate === 'show' && !wantsLog && !shortcutVisit.current) return <Navigate to={paths.welcome} replace state={{ from: location.pathname }} />
+  if (gate === 'show' || gate === 'account') {
+    return <Navigate to={gate === 'account' ? `${paths.welcome}?step=5` : paths.welcome} replace state={{ from: location.pathname + location.search + location.hash }} />
+  }
 
   const push = navType === 'PUSH'
   return (

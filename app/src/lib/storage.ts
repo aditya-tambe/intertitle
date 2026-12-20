@@ -49,7 +49,7 @@ export function reportStorageError(err: unknown): boolean {
 }
 
 /** Runtime caches that are safe to drop (all re-fetchable from TMDB). 'tmdb-images' is a retired opaque cache. */
-const DROPPABLE = ['tmdb-images', 'tmdb-images-cors', 'tmdb-api']
+const DROPPABLE = ['tmdb-images', 'tmdb-images-cors', 'tmdb-img-proxy', 'tmdb-api']
 
 export async function freeRuntimeCaches(names = DROPPABLE): Promise<void> {
   if (typeof caches === 'undefined') return

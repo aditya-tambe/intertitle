@@ -4,13 +4,14 @@
  * (db/backup.ts PREFERENCE_META), like the other first-run answers.
  *
  * A local diary has one copy, so this module also nudges toward a backup: after 10 logged films, then at most
- * once a week. A nudge is a toast that opens settings → account (sign in, and the diary uploads).
+ * once a week. A nudge is a toast that opens settings → account (sign in, and the diary uploads), or the
+ * backup file on settings → data when this copy has no sync.
  */
 import { alive, db } from '../../db/db'
 import { getMeta, setMeta, useMeta } from '../../db/meta'
 import { paths } from '../../lib/routes'
 import { requestPersistence } from '../../lib/storage'
-import { deviceWord } from '../../lib/device'
+import { deviceWord, isIOS } from '../../lib/device'
 import { plural } from '../../lib/text'
 import { toast } from '../../look/toastStore'
 import { isSyncConfigured } from './auth'
@@ -59,9 +60,8 @@ export async function setLocalAccount(raw: string): Promise<LocalAccount> {
 /** iPhone / iPad Safari, not opened from the home screen: the only place a 7-day purge still applies. */
 export function needsHomeScreen(): boolean {
   if (typeof navigator === 'undefined') return false
-  const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
   const standalone = (navigator as Navigator & { standalone?: boolean }).standalone === true || matchMedia('(display-mode: standalone)').matches
-  return ios && !standalone
+  return isIOS() && !standalone
 }
 
 const DAY = 24 * 60 * 60 * 1000
@@ -74,8 +74,9 @@ export function dueNudge(acct: LocalAccount, films: number, now: number): '10' |
   return null
 }
 
-async function nudgeOnce(): Promise<void> {
-  if (!isSyncConfigured() || getRuntime().user) return
+/** Show the nudge that is due, if any (exported for tests). */
+export async function nudgeOnce(): Promise<void> {
+  if (getRuntime().user) return
   const acct = await getLocalAccount()
   if (!acct) return
   const films = await db.entries.filter(alive).count()
@@ -84,7 +85,7 @@ async function nudgeOnce(): Promise<void> {
   if (!due) return
   await setMeta(META_LOCAL_ACCOUNT, { ...acct, nudgedAt: now, nudged10: acct.nudged10 || due === '10' })
   toast(`${plural(films, 'film')} logged, only on this ${deviceWord()}. back ${films === 1 ? 'it' : 'them'} up?`, {
-    action: { label: 'back up →', href: paths.account },
+    action: { label: 'back up →', href: isSyncConfigured() ? paths.account : `${paths.data}#backup` },
     ms: 9000,
   })
 }

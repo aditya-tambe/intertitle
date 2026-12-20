@@ -183,6 +183,42 @@ Only your diary entries and watchlist sync. Film and show details come from TMDB
 
 ---
 
+## Backups
+
+Supabase's free plan keeps no backups. `backup.mjs` saves every account, diary and watchlist to a file on your computer, and can put back anything that goes missing.
+
+The files hold everyone's diary, email address and password hash. Keep them private: `supabase/backups/` is git-ignored, and they must never go in the repository, which is public.
+
+### Set it up once
+
+1. In the Supabase dashboard press **Connect**, choose **Session pooler**, and copy the connection string. Replace `[YOUR-PASSWORD]` in it with your database password. (Forgotten it? Reset it under **Project Settings → Database**. The app doesn't use it, so nothing breaks.)
+2. Copy `supabase/.env.example` to `supabase/.env` and paste the string after `SUPABASE_DB_URL=`.
+3. In the `supabase/` folder, run `npm.cmd install`.
+
+### Save a backup
+
+```powershell
+npm.cmd run backup
+```
+
+It writes `supabase/backups/love-cinema-<time>.json.gz`, prints how many rows it saved, and keeps the newest 30. To save somewhere else, such as a synced private folder, set `BACKUP_DIR` in `supabase/.env`.
+
+To run it every day at 20:00 (the computer has to be on), run this from the `supabase/` folder after one backup by hand:
+
+```powershell
+schtasks /Create /SC DAILY /ST 20:00 /TN "Love Cinema backup" /TR "cmd /c cd /d $PWD && node backup.mjs save >> backups\log.txt 2>&1"
+```
+
+### Put a backup back
+
+```powershell
+npm.cmd run restore -- backups/<file>
+```
+
+That changes nothing: it says what is missing from the database. Add `--yes` to put the missing rows back. A restore only adds rows; it never changes or deletes one. For a new, empty project, run the SQL in step 2 first.
+
+---
+
 ## Troubleshooting
 
 | You see | Fix |

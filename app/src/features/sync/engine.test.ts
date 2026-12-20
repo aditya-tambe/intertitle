@@ -4,6 +4,7 @@
  * Dexie runs on fake-indexeddb (src/test/setup.ts).
  */
 import { beforeEach, describe, expect, it } from 'vitest'
+import { eraseLocalData } from '../../db/backup'
 import { db, type Entry, type SyncedTable, type WatchlistItem } from '../../db/db'
 import { deleteEntry, logEntries, logEntry, updateEntry } from '../../db/entries'
 import { getMeta, MetaKeys, setMeta } from '../../db/meta'
@@ -312,6 +313,23 @@ describe('first sign-in', () => {
     await db.meta.delete('sync.userId')
     expect(await prepareForUser('A')).toBe(true)
     expect(new Set((await readOutbox()).map((o) => o.rowKey))).toEqual(new Set(['a1', 'movie:7']))
+  })
+})
+
+describe('erasing this device while signed in', () => {
+  it("brings the account's copy back without uploading it again", async () => {
+    const e = await logEntry({ mediaKey: 'movie:1', rating: 8 })
+    await prepareForUser(USER)
+    await syncOnce(server, USER)
+    const before = server.upserts.length
+    await eraseLocalData()
+    expect(await db.entries.count()).toBe(0)
+    // the cursor is gone, so everything comes down; the device is still this account's, so nothing is re-seeded
+    await syncOnce(server, USER)
+    expect((await db.entries.get(e.id))?.rating).toBe(8)
+    expect(await prepareForUser(USER)).toBe(false)
+    await syncOnce(server, USER)
+    expect(server.upserts.length).toBe(before)
   })
 })
 

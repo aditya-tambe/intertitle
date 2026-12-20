@@ -3,7 +3,7 @@ import { getMeta, MetaKeys } from '../../db/meta'
 import { resetDb } from '../../test/db'
 import { THEMES } from '../../lib/editions'
 import { appIconSVG, FAVICON_SVG_OPTIONS, ICON_GEOMETRY, iconPaths, LOGO_SVG_OPTIONS } from './appIcon'
-import { completeOnboarding, edgeStep, finishTarget, LOVED_SEEDS_KEY, parseStep, previewMode, safeReturnPath, saveLovedSeeds, togglePick } from './logic'
+import { completeOnboarding, edgeStep, finishTarget, gateFor, LOVED_SEEDS_KEY, parseStep, previewMode, safeReturnPath, saveLovedSeeds, togglePick } from './logic'
 import { db } from '../../db/db'
 import logoSvg from '../../../public/logo.svg?raw'
 import faviconSvg from '../../../public/icon.svg?raw'
@@ -41,6 +41,24 @@ describe('finishTarget', () => {
     expect(safeReturnPath(42)).toBe('/')
     expect(safeReturnPath(undefined)).toBe('/')
     expect(safeReturnPath('/welcomed')).toBe('/welcomed')
+    // the gate passes the whole address, so a deep link and the "log a film" shortcut survive the welcome
+    expect(safeReturnPath('/diary?tag=cinema#m-2026-11')).toBe('/diary?tag=cinema#m-2026-11')
+    expect(safeReturnPath('/?log=1')).toBe('/?log=1')
+  })
+})
+
+describe('gateFor', () => {
+  it('a new reader gets the whole welcome', () => {
+    expect(gateFor({ done: false, hasEntries: false, hasAccount: false })).toBe('show')
+    expect(gateFor({ done: false, hasEntries: false, hasAccount: true })).toBe('show')
+  })
+  it('a diary without an account gets only the account card', () => {
+    expect(gateFor({ done: false, hasEntries: true, hasAccount: false })).toBe('account')
+    expect(gateFor({ done: true, hasEntries: false, hasAccount: false })).toBe('account')
+  })
+  it('everyone else carries on', () => {
+    expect(gateFor({ done: true, hasEntries: false, hasAccount: true })).toBe('ok')
+    expect(gateFor({ done: false, hasEntries: true, hasAccount: true })).toBe('ok')
   })
 })
 

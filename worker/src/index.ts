@@ -31,7 +31,7 @@ export interface Env {
    */
   ALLOWED_ORIGINS: string
   /**
-   * "1" (the default in wrangler.toml): refuse /tmdb/* requests whose Origin is
+   * "1" (the default in wrangler.toml): refuse /tmdb/* and /img/* requests whose Origin is
    * not on ALLOWED_ORIGINS, including requests with no Origin at all (curl,
    * scripts). Requests to localhost are always let through, because the Vite
    * dev proxy calls the local Worker without an Origin. "0" turns it off.
@@ -39,6 +39,8 @@ export interface Env {
   REQUIRE_ORIGIN?: string
   /** Upstream (cache-miss) requests per minute per IP before 429. Default 600. */
   RATE_LIMIT_PER_MIN?: string
+  /** The same for images, counted separately: one screen can hold a hundred posters. Default 3000. */
+  IMG_RATE_LIMIT_PER_MIN?: string
 }
 
 // Only read-only TMDB endpoints the app actually needs. Anything else is refused.
@@ -137,12 +139,18 @@ export default {
       return json({ ok: true, tmdbKeySet: Boolean(env.TMDB_TOKEN), keepAwakeSet: Boolean(env.SUPABASE_URL && env.SUPABASE_ANON_KEY), routes: ['/tmdb/*', '/img/<size>/<file>'] }, 200, cors)
     }
 
-    if (url.pathname.startsWith('/img/')) return image(url, ctx)
+    const ip = request.headers.get('CF-Connecting-IP') ?? 'local'
+    const known = env.REQUIRE_ORIGIN === '0' || Boolean(cors['Access-Control-Allow-Origin']) || sameOrigin || isLocalHost(url.hostname)
 
-    if (!url.pathname.startsWith('/tmdb/')) return json({ error: 'Not found' }, 404, cors)    // CORS only stops browsers; this stops scripts that call without an allowed Origin.
-    if (env.REQUIRE_ORIGIN !== '0' && !cors['Access-Control-Allow-Origin'] && !sameOrigin && !isLocalHost(url.hostname)) {
-      return json({ error: 'Origin not allowed' }, 403, cors)
+    if (url.pathname.startsWith('/img/')) {
+      // A plain <img> sends no Origin, and older Safari no Sec-Fetch-Site: there the Referer says whose page it is.
+      if (!known && !refererAllowed(request, url.origin, env.ALLOWED_ORIGINS ?? '')) return json({ error: 'Origin not allowed' }, 403, {})
+      return image(url, ctx, () => overLimit(`img ${ip}`, positive(env.IMG_RATE_LIMIT_PER_MIN, 3000)))
     }
+
+    if (!url.pathname.startsWith('/tmdb/')) return json({ error: 'Not found' }, 404, cors)
+    // CORS only stops browsers; this stops scripts that call without an allowed Origin.
+    if (!known) return json({ error: 'Origin not allowed' }, 403, cors)
     const tmdbPath = url.pathname.slice('/tmdb'.length)
     if (!ALLOWED_PATHS.test(tmdbPath)) return json({ error: 'Endpoint not allowed' }, 403, cors)
     if (!env.TMDB_TOKEN) return json({ error: 'TMDB_TOKEN is not set. Add it to worker/.dev.vars' }, 500, cors)
@@ -153,8 +161,7 @@ export default {
     const hit = await cache.match(cacheKey)
     if (hit) return withHeaders(hit, cors)
 
-    const limit = Number(env.RATE_LIMIT_PER_MIN) > 0 ? Number(env.RATE_LIMIT_PER_MIN) : 600
-    const wait = overLimit(request.headers.get('CF-Connecting-IP') ?? 'local', limit)
+    const wait = overLimit(ip, positive(env.RATE_LIMIT_PER_MIN, 600))
     if (wait) return json({ error: 'Too many requests' }, 429, { ...cors, 'Retry-After': String(wait) })
 
     const res = await upstreamApi(tmdbPath, url.searchParams, env.TMDB_TOKEN)
@@ -195,10 +202,10 @@ async function upstreamApi(path: string, params: URLSearchParams, token: string)
 
 /**
  * GET /img/<size>/<file>: a poster, backdrop or profile picture from image.tmdb.org, cached at the
- * edge for 30 days. Images need no key and carry no personal data, so there is no Origin check; any
- * page may draw them on a canvas (the year card's share image does), hence Allow-Origin: *.
+ * edge for 30 days. The caller has checked that the request comes from the app; Allow-Origin is * because the app
+ * draws posters on a canvas (the year card's share image). `limit` runs only on a cache miss: seconds to wait, or 0.
  */
-async function image(url: URL, ctx: ExecutionContext): Promise<Response> {
+async function image(url: URL, ctx: ExecutionContext, limit: () => number): Promise<Response> {
   const rest = url.pathname.slice('/img/'.length)
   const slash = rest.indexOf('/')
   const size = slash > 0 ? rest.slice(0, slash) : ''
@@ -209,6 +216,8 @@ async function image(url: URL, ctx: ExecutionContext): Promise<Response> {
   const cacheKey = new Request(`https://img.cache${url.pathname}`, { method: 'GET' })
   const hit = await cache.match(cacheKey)
   if (hit) return hit
+  const wait = limit()
+  if (wait) return json({ error: 'Too many requests' }, 429, { ...open, 'Retry-After': String(wait) })
   let res: Response
   try {
     res = await fetch(`https://image.tmdb.org/t/p/${size}${file}`, { cf: { cacheEverything: true, cacheTtl: 30 * DAY } } as RequestInit)
@@ -227,6 +236,18 @@ async function image(url: URL, ctx: ExecutionContext): Promise<Response> {
   ctx.waitUntil(cache.put(cacheKey, out.clone()))
   return out
 }
+
+/** Does the Referer name a page of this site, or of one on ALLOWED_ORIGINS? */
+function refererAllowed(request: Request, self: string, list: string): boolean {
+  try {
+    const from = new URL(request.headers.get('Referer') ?? '').origin
+    return from === self || originAllowed(from, list)
+  } catch {
+    return false // none, or not a URL
+  }
+}
+
+const positive = (v: string | undefined, fallback: number) => (Number(v) > 0 ? Number(v) : fallback)
 
 /** Exact match, or a "scheme://*.domain" entry matching any subdomain of domain. */
 function originAllowed(origin: string, list: string): boolean {

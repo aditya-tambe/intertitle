@@ -76,7 +76,7 @@ const SHEET_OPENER: Record<SheetKind, string> = { import: 'btn-import', user: 'b
 
 /* Google sign-in leaves the page; what was picked so far waits here for the way back (read once per load). */
 const RESUME_KEY = 'intertitle-ob-resume'
-type Resume = { picks: MediaSummary[]; fresh: boolean }
+type Resume = { picks: MediaSummary[]; fresh: boolean; from?: string }
 let resumed: Resume | null | undefined
 function takeResume(): Resume | null {
   if (resumed !== undefined) return resumed
@@ -85,7 +85,7 @@ function takeResume(): Resume | null {
     const raw = sessionStorage.getItem(RESUME_KEY)
     sessionStorage.removeItem(RESUME_KEY)
     const v = raw ? (JSON.parse(raw) as Resume) : null
-    if (v && Array.isArray(v.picks)) resumed = { picks: v.picks.slice(0, MAX_SEEDS), fresh: !!v.fresh }
+    if (v && Array.isArray(v.picks)) resumed = { picks: v.picks.slice(0, MAX_SEEDS), fresh: !!v.fresh, from: v.from }
   } catch {
     /* private mode or bad JSON: start clean */
   }
@@ -187,7 +187,8 @@ function MqItem({ film, enabled }: { film: MediaSummary; enabled: boolean }) {
 export function Onboarding() {
   const navigate = useNavigate()
   const location = useLocation()
-  const from = (location.state as { from?: unknown } | null)?.from
+  // where the gate interrupted (a deep link, the "log a film" shortcut): finishing goes back there
+  const [from] = useState(() => safeReturnPath((location.state as { from?: unknown } | null)?.from ?? takeResume()?.from))
   // a deep link never lands past the account card (it shows who is signed in, or asks)
   const startStep = clamp((parseInt(new URLSearchParams(location.search).get('step') ?? '', 10) || 1) - 1, 0, ACCT)
   const [settings] = useSettings()
@@ -600,7 +601,7 @@ export function Onboarding() {
     [picks, navigate, go],
   )
   // skipping still needs an account: with none, it skips to the account card
-  const skip = () => void finish(safeReturnPath(from))
+  const skip = () => void finish(from)
 
   const onMenu = (btn: HTMLButtonElement) =>
     openMenu(
@@ -823,7 +824,7 @@ export function Onboarding() {
     setAcctErr(null)
     setBusy('google')
     try {
-      sessionStorage.setItem(RESUME_KEY, JSON.stringify({ picks, fresh } satisfies Resume))
+      sessionStorage.setItem(RESUME_KEY, JSON.stringify({ picks, fresh, from } satisfies Resume))
     } catch {
       /* the picks are also saved below */
     }
@@ -1442,7 +1443,7 @@ export function Onboarding() {
             </p>
             <nav className="nav" aria-label="Step navigation">
               <Back />
-              <button className="btn primary" type="button" onClick={() => void finish(paths.today)}>
+              <button className="btn primary" type="button" onClick={() => void finish(from)}>
                 open my diary <span className="arr" aria-hidden="true">→</span>
               </button>
             </nav>
