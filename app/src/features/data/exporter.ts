@@ -5,7 +5,7 @@
 import { db } from '../../db/db'
 import { exportBackup } from '../../db/backup'
 import { getMeta, MetaKeys, setMeta } from '../../db/meta'
-import { downloadText, fileStamp } from '../../lib/files'
+import { fileStamp, saveText } from '../../lib/files'
 import { IMPORTED_IDS_KEY } from './importer'
 import { exportableEntries, toLetterboxdCsv, type ExportOptions } from './letterboxd'
 
@@ -33,22 +33,22 @@ export async function previewLetterboxdExport(choice: LetterboxdExportChoice): P
   return { count: films.length, skippedTv, fromLetterboxd }
 }
 
-/** Build and download the CSV; records export.lastAt. Returns the row count (0 = nothing downloaded). */
-export async function downloadLetterboxdCsv(choice: LetterboxdExportChoice): Promise<{ count: number; skippedTv: number }> {
+/** Build and save the CSV; records export.lastAt. Returns the row count (0 = nothing to save), or null when the share sheet was closed. */
+export async function downloadLetterboxdCsv(choice: LetterboxdExportChoice): Promise<{ count: number; skippedTv: number } | null> {
   const opts = await optionsFor(choice)
   const entries = await db.entries.toArray()
   const keys = [...new Set(entries.map((e) => e.mediaKey))]
   const media = new Map((await db.media.bulkGet(keys)).filter((m) => !!m).map((m) => [m!.key, m!]))
   const res = toLetterboxdCsv(entries, media, opts)
   if (!res.count) return { count: 0, skippedTv: res.skippedTv }
-  downloadText(res.csv, `intertitle-letterboxd-${fileStamp()}.csv`, 'text/csv;charset=utf-8')
+  if ((await saveText(res.csv, `intertitle-letterboxd-${fileStamp()}.csv`, 'text/csv;charset=utf-8')) === 'cancelled') return null
   await setMeta(MetaKeys.exportLastAt, Date.now())
   return { count: res.count, skippedTv: res.skippedTv }
 }
 
-/** Download every table as JSON. */
-export async function downloadBackup(): Promise<{ entries: number; watchlist: number }> {
+/** Save every table as JSON. null when the share sheet was closed without saving. */
+export async function downloadBackup(): Promise<{ entries: number; watchlist: number } | null> {
   const b = await exportBackup()
-  downloadText(JSON.stringify(b), `intertitle-backup-${fileStamp()}.json`, 'application/json')
+  if ((await saveText(JSON.stringify(b), `intertitle-backup-${fileStamp()}.json`, 'application/json')) === 'cancelled') return null
   return { entries: b.entries.filter((e) => !e.deletedAt).length, watchlist: b.watchlist.filter((w) => !w.deletedAt).length }
 }

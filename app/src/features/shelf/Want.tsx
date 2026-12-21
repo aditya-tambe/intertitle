@@ -19,7 +19,7 @@ import { toast } from '../../look/toastStore'
 import { useOverlay } from '../../look/overlay'
 import { clearTonight, setTonight } from '../../look/filmDay'
 import { decadeOf } from './model'
-import type { ShelfView, WantSort } from './hooks'
+import { useIncremental, type ShelfView, type WantSort } from './hooks'
 import { useOwnMenu } from './useOwnMenu'
 import { useStable } from '../diary/useStable'
 
@@ -71,6 +71,8 @@ export function Want({ list, media, seen, tonight, view, setView }: Props) {
   }, [list, media, view.wtype, view.wdecade, view.wsort, big, tonight])
   const decades = useMemo(() => [...new Set(list.map((w) => decadeOf(media?.get(w.mediaKey)?.year)).filter((d): d is number => d != null))].sort(), [list, media])
   const allHaveRt = list.every((w) => media?.get(w.mediaKey)?.runtime)
+  // cards mount as you scroll to them: a long imported watchlist is slow on a phone otherwise
+  const { count, sentinel, done } = useIncremental(items.length, 120, `${view.wsort}|${view.wtype}|${view.wdecade}`)
   const [gridEl, setGridEl] = useState<HTMLDivElement | null>(null)
   const own = useStable((el: HTMLElement, at: Element | { x: number; y: number }) => {
     const k = el.dataset.key
@@ -154,7 +156,7 @@ export function Want({ list, media, seen, tonight, view, setView }: Props) {
         {plural(items.length, 'title')} waiting
       </p>
       <div className="shelf-grid want-grid" id="want-grid" role="list" ref={setGridEl}>
-        {chunk(items, 60).map((c, ci) => (
+        {chunk(items.slice(0, count), 60).map((c, ci) => (
           <div className="pg-chunk" role="none" key={ci}>
             {c.map((w) => {
               const m = media?.get(w.mediaKey)
@@ -176,6 +178,7 @@ export function Want({ list, media, seen, tonight, view, setView }: Props) {
           </div>
         ))}
       </div>
+      {!done ? <div ref={sentinel} style={{ height: 1 }} aria-hidden="true" /> : null}
       {items.length ? null : (
         <div className="sh-nomatch">
           <p className="cap">nothing in that corner of the queue.</p>

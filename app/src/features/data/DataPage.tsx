@@ -40,6 +40,7 @@ function ExportBlock() {
     setBusy(true)
     try {
       const res = await downloadLetterboxdCsv({ scope, skipImported })
+      if (!res) return
       if (res.count) toast(`${fmt(res.count, 'film')} exported. import the file on letterboxd.`, { action: { label: 'open letterboxd', onClick: () => window.open('https://letterboxd.com/import/', '_blank', 'noopener') }, ms: 8000 })
       else toast('nothing to export.')
     } finally {
@@ -99,6 +100,7 @@ function BackupBlock() {
 
   const onDownload = async () => {
     const res = await downloadBackup()
+    if (!res) return
     toast(`backup saved: ${fmt(res.entries, 'entry', 'entries')}, ${plural(res.watchlist, 'watchlist film')}.`)
   }
   const onFile = async (file: File | undefined) => {

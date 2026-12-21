@@ -124,14 +124,14 @@ Severity: **P0** loses data or blocks people · **P1** clearly broken or ugly, f
 | B4 | P1 | Data → erase (`DataPage.tsx:203`) | Erasing while an import runs doesn't stop it, so films come back after "a clean slate". | ✅ **Done.** Erase is disabled while an import runs, with a note saying why. |
 | B5 | P1 | `lib/storage.ts:45` | "Device full" errors are swallowed, so posters are never freed and saves keep failing with "that didn't save". | ✅ **Done.** `reportStorageError` is called for log save and delete, restore, import, retry and hand-matched films. A full device gets its own message instead of "that didn't save". |
 | B6 | P1 | `engine.ts:93` | Rows the server rejects are hidden: the status still says synced. | ✅ **Done.** The account page says "your account turned down N changes" with **try again** (`retryRejected`), and the status line says "N not synced" instead of "synced". |
-| B7 | P1 | Layout onboarding gate (`Layout.tsx:72`, `:279`) | The `?log=1` shortcut bypasses onboarding, and once one entry exists the gate never shows it again, so the **required account can be skipped**. People who used the app before this change also have no account. | Gate on "has an account (local or signed in)" too. Send them to the account card. |
-| B8 | P2 | `Layout.tsx:279` | Deep links lose `?query` and `#hash` after onboarding. | Save the whole location. |
-| B9 | P2 | `auth.ts:243` | Signing out signs out **every device**. | Use `scope: 'local'`. |
-| B10 | P2 | `backup.ts:187` | Erasing while signed in re-uploads the whole diary next launch, and every other device downloads everything again. | Keep `sync.userId` when erasing while signed in. |
-| B11 | P2 | `LogSheet.tsx:273` | If taking the film off the watchlist fails after the entry saved, it says "that didn't save", and a retry duplicates the entry. | Handle the watchlist removal separately. |
-| B12 | P2 | `Want.tsx:157` | The watchlist mounts every card. Over 1,000 imported titles is slow on phones. | Page it like the diary. |
-| B13 | P2 | `localAccount.ts` | Backup nudges only run when sync is set up. On a copy without sync, a phone-only diary is never reminded. | Point the nudge at Data → backup there. |
-| B14 | P3 | `lib/files.ts:4` | Backups use a download link, which is unreliable in iPhone home-screen apps. *Unverified.* | Use the existing share sheet. |
+| B7 | P1 | Layout onboarding gate (`Layout.tsx:72`, `:279`) | The `?log=1` shortcut bypasses onboarding, and once one entry exists the gate never shows it again, so the **required account can be skipped**. People who used the app before this change also have no account. | ✅ **Done (2026-12-20).** The gate also asks for an account (signed in, a name on this device, or signed out here on purpose). A diary without one gets only the account card, and the shortcut waits until the welcome is done (`gateFor`). |
+| B8 | P2 | `Layout.tsx:279` | Deep links lose `?query` and `#hash` after onboarding. | ✅ **Done (2026-12-20).** The whole address is kept, through a Google sign-in too, and "open my diary" goes back to it. |
+| B9 | P2 | `auth.ts:243` | Signing out signs out **every device**. | ✅ **Done (2026-12-20).** `scope: 'local'`. |
+| B10 | P2 | `backup.ts:187` | Erasing while signed in re-uploads the whole diary next launch, and every other device downloads everything again. | ✅ **Done (2026-12-20).** An erase keeps `sync.userId` and `sync.localOwner` and drops the pull cursor, so the account's copy comes down and nothing is uploaded again. |
+| B11 | P2 | `LogSheet.tsx:273` | If taking the film off the watchlist fails after the entry saved, it says "that didn't save", and a retry duplicates the entry. | ✅ **Done (2026-12-20).** The removal is handled on its own: the toast says "logged … still on your watchlist." |
+| B12 | P2 | `Want.tsx:157` | The watchlist mounts every card. Over 1,000 imported titles is slow on phones. | ✅ **Done (2026-12-20).** 120 at a time, as you scroll. |
+| B13 | P2 | `localAccount.ts` | Backup nudges only run when sync is set up. On a copy without sync, a phone-only diary is never reminded. | ✅ **Done (2026-12-20).** The nudge runs on copies without sync too, and opens Data → backup there. |
+| B14 | P3 | `lib/files.ts:4` | Backups use a download link, which is unreliable in iPhone home-screen apps. *Unverified.* | ✅ **Done (2026-12-20).** iPhone and iPad use the share sheet for backups and the CSV. Closing it no longer counts as saved. Still to be tried on a real iPhone. |
 
 **Done in this round** (2026-12-07):
 - Deep links (`/welcome?step=6`) now stop at the account card.
@@ -141,9 +141,9 @@ Severity: **P0** loses data or blocks people · **P1** clearly broken or ugly, f
 
 | # | P | What |
 |---|---|---|
-| C1 | **P0** | **Worker abuse:** `/api/img/*` has no origin check or rate limit, so any site could spend the 100k requests/day. Add a Referer/origin check and a rate limit to `/img`, plus a Cloudflare rate-limiting rule. |
+| C1 | **P0** | **Worker abuse:** `/api/img/*` has no origin check or rate limit, so any site could spend the 100k requests/day. Add a Referer/origin check and a rate limit to `/img`, plus a Cloudflare rate-limiting rule. **Check and limit done 2026-12-20** (3000 uncached images a minute per visitor, and other sites are refused). Refused requests still count toward the daily 100k, and the Cloudflare rule needs a custom domain (C4), so that part is open. |
 | C2 | P1 | Switch the Google consent screen to **In production** (otherwise only test users can sign in). |
-| C3 | P1 | Supabase free plan pauses after a week with no activity and has no backups. Add a weekly keep-alive ping and a scheduled `pg_dump`, or move to Pro before real users. |
+| C3 | P1 | Supabase free plan pauses after a week with no activity and has no backups. Add a weekly keep-alive ping and a scheduled `pg_dump`, or move to Pro before real users. **Ping live since 2026-12-16 (daily). Backup script added 2026-12-20** (`supabase/backup.mjs`); it needs the database address filled in and a schedule on the owner's computer (supabase/README.md, "Backups"). |
 | C4 | P2 | Name and domain: "Love, Cinema" / lovecinema.app. Check trademarks (IP India, USPTO) before buying. **Name changed in the app on 2026-12-15:** tab titles, the install name, the wordmark, the year card, the share image and screen-reader text. The database name, the `intertitle-*` storage keys, the Worker and its workers.dev address keep the old name, so nobody loses data. The domain and the trademark check are still open. |
 | C5 | P2 | The workers.dev subdomain (`edmo-bio`) shows in the address bar. Rename it in the Cloudflare dashboard, or add the custom domain. |
 

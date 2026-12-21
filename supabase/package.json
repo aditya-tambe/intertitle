@@ -1,0 +1,12 @@
+{
+  "name": "love-cinema-backup",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "backup": "node backup.mjs save",
+    "restore": "node backup.mjs restore"
+  },
+  "dependencies": {
+    "postgres": "^3.4.0"
+  }
+}

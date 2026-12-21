@@ -1,4 +1,5 @@
 /** Saving files: downloads, the Web Share sheet, and reading picked files. */
+import { isIOS } from './device'
 
 /** Trigger a browser download for a Blob. */
 export function downloadBlob(blob: Blob, filename: string): void {
@@ -31,6 +32,16 @@ export async function shareOrDownload(file: File, opts: { title?: string; text?:
     }
   }
   downloadBlob(file, file.name)
+  return 'downloaded'
+}
+
+/**
+ * Save text as a file. iPhone and iPad get the share sheet ("save to files"): a download link is unreliable in an app
+ * opened from the home screen there. Everything else downloads.
+ */
+export async function saveText(text: string, filename: string, type: string): Promise<'shared' | 'downloaded' | 'cancelled'> {
+  if (isIOS()) return shareOrDownload(new File([text], filename, { type }))
+  downloadText(text, filename, type)
   return 'downloaded'
 }
 

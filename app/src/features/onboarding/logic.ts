@@ -41,6 +41,15 @@ export function finishTarget(choice: FinishChoice, from?: unknown): string {
   }
 }
 
+/**
+ * The first-run gate (components/Layout.tsx). 'show' = a new reader, start at the first card; 'account' = someone
+ * with a diary (or a finished welcome) from before accounts were required, so only the account card; 'ok' = carry on.
+ */
+export function gateFor(s: { done: boolean; hasEntries: boolean; hasAccount: boolean }): 'show' | 'account' | 'ok' {
+  if (!s.done && !s.hasEntries) return 'show'
+  return s.hasAccount ? 'ok' : 'account'
+}
+
 /** Marks onboarding done (meta `onboarding.done`), so the first-run gate never shows it again. */
 export async function completeOnboarding(): Promise<void> {
   await setMeta(MetaKeys.onboardingDone, true)

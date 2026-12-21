@@ -9,7 +9,7 @@
  */
 import type { AuthError, Session, SupabaseClient, User } from '@supabase/supabase-js'
 import { eraseLocalData } from '../../db/backup'
-import { deleteMeta, getMeta } from '../../db/meta'
+import { deleteMeta, getMeta, setMeta } from '../../db/meta'
 import { setOutboxEnabled } from '../../db/outbox'
 import { holdForOwner, META_FOREIGN_ROWS } from './owners'
 import { paths } from '../../lib/routes'
@@ -34,6 +34,11 @@ export const META_SYNC_USER = 'sync.userId'
  * the previous person's diary uploaded into it (engine prepareForUser).
  */
 export const META_LOCAL_OWNER = 'sync.localOwner'
+/**
+ * Set when someone signs out here. Signing out is a choice, so the first-run gate doesn't ask for an account again.
+ * The `onboarding.` prefix keeps it through an erase (db/backup.ts PREFERENCE_META).
+ */
+export const META_SIGNED_OUT = 'onboarding.signedOut'
 const SYNC_META = [META_SYNC_USER, 'sync.lastPulledAt', 'sync.lastSyncedAt', 'sync.mergeOnPull']
 
 /* ---------- Client ------------------------------------------------------------ */
@@ -233,17 +238,16 @@ export async function signInWithUsername(username: string, password: string): Pr
 /* ---------- Sign out ----------------------------------------------------------- */
 
 /**
- * Sign out. Local data stays unless `erase` (then entries, watchlist, media
+ * Sign out of THIS device only; other devices stay signed in. Local data stays unless `erase` (then entries, watchlist, media
  * cache and outbox are wiped on THIS device only; the account keeps them).
  * The device forgets its sync cursor, so the next sign-in pushes and pulls fresh.
  */
 export async function signOut(opts: { erase?: boolean } = {}): Promise<void> {
+  // first: the gate watches these keys, and sync.userId goes away below
+  await setMeta(META_SIGNED_OUT, true)
   const client = await getSupabase()
-  if (client) {
-    const { error } = await client.auth.signOut().catch((e: unknown) => ({ error: e }))
-    // Offline: the global sign-out can't reach the server; forget the session here anyway.
-    if (error) await client.auth.signOut({ scope: 'local' }).catch(() => undefined)
-  }
+  // 'local' forgets the session here before it tells the server, so it works offline too
+  if (client) await client.auth.signOut({ scope: 'local' }).catch(() => undefined)
   await Promise.all(SYNC_META.map((k) => deleteMeta(k)))
   // Nothing drains the outbox while signed out; the next sign-in seeds it from every row instead.
   setOutboxEnabled(false)

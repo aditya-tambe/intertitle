@@ -151,6 +151,13 @@ export async function applyRemote(table: SyncedTable, rows: Entry[] | WatchlistI
 const PREFERENCE_META = /^(onboarding|shelf|watchlist)\./
 
 /**
+ * Which account this device belongs to. Kept by an erase: without it the next launch counts as a first sign-in and
+ * uploads the whole diary again, which every other device then downloads. The pull cursor does go, so the
+ * account's copy comes back in full.
+ */
+const ACCOUNT_META = new Set(['sync.userId', 'sync.localOwner'])
+
+/**
  * Called before an erase and awaited: the sync engine registers one that stops
  * its in-flight cycle (so pulled rows can't land after the wipe) and holds new
  * cycles off. Resolves to a release function, called once the erase is done.
@@ -164,7 +171,8 @@ export function setEraseGuard(g: EraseGuard | null): void {
 /**
  * Erase everything on this device (Settings → Data danger zone, or sign-out
  * "erase"). This is a LOCAL wipe, not a synced deletion. Preference meta
- * (onboarding flag, shelf and watchlist layout) is always kept; with keepMeta,
+ * (onboarding flag, shelf and watchlist layout) and the account this device
+ * belongs to are always kept; with keepMeta,
  * the whole meta table (recent searches, import history, sync bookkeeping) is
  * kept too.
  */
@@ -173,7 +181,7 @@ export async function eraseLocalData(opts: { keepMeta?: boolean } = {}): Promise
   try {
     await db.transaction('rw', [db.entries, db.watchlist, db.outbox, db.media, db.meta], async () => {
       await Promise.all([db.entries.clear(), db.watchlist.clear(), db.outbox.clear(), db.media.clear()])
-      if (!opts.keepMeta) await db.meta.filter((m) => !PREFERENCE_META.test(m.key)).delete()
+      if (!opts.keepMeta) await db.meta.filter((m) => !PREFERENCE_META.test(m.key) && !ACCOUNT_META.has(m.key)).delete()
     })
   } finally {
     release?.()

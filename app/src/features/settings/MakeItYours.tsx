@@ -243,6 +243,7 @@ function History() {
     setBusy(true)
     try {
       const res = await downloadLetterboxdCsv({ scope: 'new', skipImported: true })
+      if (!res) return
       if (res.count) toast(`${fmt(res.count, 'film')} exported. letterboxd-shaped, too.`, { action: { label: 'more options', href: `${paths.data}#export` } })
       else toast('nothing new to export since last time.', { action: { label: 'more options', href: `${paths.data}#export` } })
     } finally {

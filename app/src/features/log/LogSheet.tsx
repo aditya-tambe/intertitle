@@ -286,13 +286,19 @@ function LogFlow({ target, open, shown, onClose }: { target: Target; open: boole
         })
       } else {
         const k = draft.key
-        const wl = await isOnWatchlist(k)
+        const listed = await isOnWatchlist(k)
         const saved = await logEntry({ mediaKey: k, ...fields })
-        if (wl) await removeFromWatchlist(k)
+        // the entry is saved by now: a failure here must not read as "that didn't save" (a retry would log it twice)
+        const wl =
+          listed &&
+          (await removeFromWatchlist(k).then(
+            () => true,
+            (err) => (reportStorageError(err), false),
+          ))
         setStamp({ l: 'logged.', no: saved.accession, small, small2: u ? `admit one · ${u}` : undefined })
         after(() => {
           close()
-          toast(`logged. no. ${pad4(saved.accession)}`, {
+          toast(`logged. no. ${pad4(saved.accession)}${listed && !wl ? '. still on your watchlist.' : ''}`, {
             undo: () =>
               void Promise.all([deleteEntry(saved.id), wl ? restoreWatchlistItem(k) : undefined]).then(() => announce(wl ? 'unlogged. back on your watchlist.' : 'unlogged.')),
             action: { label: 'see it →', href: `/diary?uid=${encodeURIComponent(saved.id)}` },
