@@ -15,6 +15,7 @@ import { PosterCard } from '../../look/PosterCard'
 import { Giant } from '../../look/type'
 import { openMenu, type MenuItem } from '../../look/menuStore'
 import { animOK, boing, haptic } from '../../look/motion'
+import { shareTitle, titleLine } from '../../look/share'
 import { toast } from '../../look/toastStore'
 import { useOverlay } from '../../look/overlay'
 import { clearTonight, setTonight } from '../../look/filmDay'
@@ -102,7 +103,8 @@ export function Want({ list, media, seen, tonight, view, setView }: Props) {
   }
 
   const quickWant = (key: string, at: Element | { x: number; y: number }) => {
-    const title = media?.get(key)?.title ?? 'that'
+    const m = media?.get(key)
+    const title = m?.title ?? 'that'
     const isTonight = tonight === key
     openMenu(
       [
@@ -115,6 +117,7 @@ export function Want({ list, media, seen, tonight, view, setView }: Props) {
             },
         { label: 'log', icon: 'plus', run: () => overlay.openLog({ mediaKey: key }) },
         { label: key.startsWith('tv:') ? 'show page' : 'film page', icon: 'arrow', run: () => navigate(detailPathForKey(key)) },
+        { label: 'share', icon: 'share', run: () => void shareTitle(key, m ? titleLine(m) : 'Love, Cinema') },
         { label: 'drop it', icon: 'trash', run: () => drop(key, title) },
       ],
       { at, title },

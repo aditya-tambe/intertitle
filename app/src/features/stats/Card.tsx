@@ -4,10 +4,10 @@
  * "my year in film" badge. "reprint ↻" wipes the next pair in from the button; "share it" draws the same card as a
  * 1080×1920 PNG (programme.ts) and shares it as a file, or downloads it.
  */
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Media } from '../../db/db'
 import { posterUrl } from '../../lib/tmdb'
-import { useSettings } from '../../settings/settings'
+import { getSettings, useSettings } from '../../settings/settings'
 import { PALETTES, paletteStyle } from '../../look/palettes'
 import { Badge, Img } from '../../look/type'
 import { Icon } from '../../look/Icon'
@@ -58,7 +58,10 @@ function Face({ d }: { d: CardData }) {
 
 export function YearCardBlock({ d, shareName, children }: { d: CardData; shareName: string | number; children?: ReactNode }) {
   const [settings] = useSettings()
-  const [pal, setPal] = useState<number>(settings.palette)
+  // the app's pair until you reprint the card; picking a new pair for the app takes the card along again
+  const [own, setOwn] = useState<{ app: number; pal: number } | null>(null)
+  const pal = own && own.app === settings.palette ? own.pal : settings.palette
+  const setPal = useCallback((n: number) => setOwn({ app: getSettings().palette, pal: n }), [])
   const [next, setNext] = useState<number | null>(null)
   const cardRef = useRef<HTMLElement>(null)
   const cloneRef = useRef<HTMLDivElement>(null)
@@ -100,7 +103,7 @@ export function YearCardBlock({ d, shareName, children }: { d: CardData; shareNa
     a.finished.then(fin, fin)
     const t = setTimeout(fin, 900)
     return () => clearTimeout(t)
-  }, [next])
+  }, [next, setPal])
 
   const share = async () => {
     if (busy) return
@@ -117,7 +120,7 @@ export function YearCardBlock({ d, shareName, children }: { d: CardData; shareNa
         films: d.films,
         rating: settings.rating,
       })
-      const r = await shareCard(blob, programmeFileName(shareName), `${d.label} in film: ${d.logs} logs, ${d.hours} hours. (intertitle)`)
+      const r = await shareCard(blob, programmeFileName(shareName), `${d.label} in film: ${d.logs} logs, ${d.hours} hours. (Love, Cinema)`)
       if (r === 'saved') toast('card saved to your downloads.')
     } catch {
       toast('the card would not print. try again in a moment.')

@@ -20,6 +20,7 @@ import { Giant, HeroArt } from '../look/type'
 import { openMenu, type MenuItem } from '../look/menuStore'
 import { animOK, announce, boing, collapseOut, haptic } from '../look/motion'
 import { fitBatch } from '../look/fit'
+import { shareTitle } from '../look/share'
 import { toast } from '../look/toastStore'
 import {
   diaryParams,
@@ -239,6 +240,7 @@ export function Diary() {
         { label: e.liked ? 'unlove' : 'love it', icon: 'heart', run: () => li && like(id, li) },
         { label: 'edit entry', icon: 'pencil', run: () => edit(id) },
         { label: e.mediaKey.startsWith('tv:') ? 'show page' : 'film page', icon: 'arrow', run: () => navigate(detailPathForKey(e.mediaKey)) },
+        { label: 'share', icon: 'share', run: () => void shareTitle(e.mediaKey, titleOf(e)) },
         { label: 'delete', icon: 'trash', run: () => li && del(id, li) },
       ],
       { at: anchor, title: titleOf(e) },

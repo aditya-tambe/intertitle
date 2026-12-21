@@ -72,7 +72,7 @@ const SECTION_TITLES: Record<string, string> = { '/settings/account': 'account',
  * 'show' = redirect to onboarding; 'account' = redirect to its account card; 'ok' = carry on; undefined = still
  * checking. An account is a signed-in user, a name on this device, or having signed out here on purpose.
  */
-function useOnboardingGate(): ReturnType<typeof gateFor> | undefined {
+function useOnboardingGate(titlePage: boolean): ReturnType<typeof gateFor> | undefined {
   const { user, authReady } = useSyncRuntime()
   const g = useLiveQuery(async () => {
     const [done, local, syncUser, signedOut] = await db.meta.bulkGet([MetaKeys.onboardingDone, META_LOCAL_ACCOUNT, META_SYNC_USER, META_SIGNED_OUT])
@@ -80,7 +80,7 @@ function useOnboardingGate(): ReturnType<typeof gateFor> | undefined {
     return { done: !!done?.value, hasEntries, hasAccount: !!(local?.value || syncUser?.value || signedOut?.value) }
   }, [])
   if (!g) return undefined
-  const gate = gateFor({ ...g, hasAccount: g.hasAccount || !!user })
+  const gate = gateFor({ ...g, hasAccount: g.hasAccount || !!user, titlePage })
   // the stored sign-in (or a return from Google) may still be loading: don't ask for an account yet
   return gate === 'account' && !authReady ? undefined : gate
 }
@@ -168,7 +168,6 @@ export function Layout() {
   const navType = useNavigationType()
   const [params, setParams] = useSearchParams()
   const [settings] = useSettings()
-  const gate = useOnboardingGate()
 
   /* ---- which overlay, which screen underneath ---- */
   const overlay = parseOverlay(location.pathname, location.search)
@@ -178,6 +177,7 @@ export function Layout() {
   if (!overlay) lastScreen.current = location
   const screen = screenName(screenLoc.pathname)
   const overlayKind = overlay?.kind ?? null
+  const gate = useOnboardingGate(screen === 'film' && !overlay)
 
   const overlayRef = useRef(overlayKind)
   overlayRef.current = overlayKind

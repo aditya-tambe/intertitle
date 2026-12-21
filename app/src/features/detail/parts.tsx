@@ -18,6 +18,7 @@ import { useOverlay } from '../../look/overlay'
 import { PALETTES, type PaletteIndex } from '../../look/palettes'
 import { PosterCard } from '../../look/PosterCard'
 import { Stars } from '../../look/Stars'
+import { shareTitle, titleLine } from '../../look/share'
 import { starText } from '../../look/starText'
 import { toast } from '../../look/toastStore'
 import { Badge, Giant, Img } from '../../look/type'
@@ -53,7 +54,8 @@ export interface HeroProps {
   trailer: string | null
   /** The pair shown now (the film's, else yours), for the ↻ sticker. */
   shownPair: PaletteIndex
-  onCycle: (el: HTMLButtonElement) => void
+  /** Left out when film pages use the app's pair: then there's no sticker. */
+  onCycle?: (el: HTMLButtonElement) => void
   morph: { src: string | null } | null
   artRef: RefObject<HTMLDivElement | null>
 }
@@ -103,6 +105,12 @@ export function Hero({ media, mediaKey, last, onList, trailer, shownPair, onCycl
       undo: () => void (on ? removeFromWatchlist(mediaKey) : restoreWatchlistItem(mediaKey)),
       action: on ? { label: 'see it →', href: paths.watchlist } : undefined,
     })
+  }
+
+  const share = (e: ReactMouseEvent<HTMLButtonElement>) => {
+    boing(e.currentTarget)
+    haptic(6)
+    void shareTitle(mediaKey, titleLine(media))
   }
 
   return (
@@ -158,16 +166,21 @@ export function Hero({ media, mediaKey, last, onList, trailer, shownPair, onCycl
             <Icon name="play" />
           </a>
         ) : null}
+        <button className="ibtn" type="button" aria-label="Share" onClick={share}>
+          <Icon name="share" />
+        </button>
       </div>
-      <button
-        className="sticker stk reprint"
-        type="button"
-        data-cycle=""
-        aria-label={`reprint. now ${PALETTES[shownPair].name}, next ${PALETTES[next].name}`}
-        onClick={(e) => onCycle(e.currentTarget)}
-      >
-        reprint ↻ <b>{PALETTES[shownPair].name}</b>
-      </button>
+      {onCycle ? (
+        <button
+          className="sticker stk reprint"
+          type="button"
+          data-cycle=""
+          aria-label={`reprint. now ${PALETTES[shownPair].name}, next ${PALETTES[next].name}`}
+          onClick={(e) => onCycle(e.currentTarget)}
+        >
+          reprint ↻ <b>{PALETTES[shownPair].name}</b>
+        </button>
+      ) : null}
     </section>
   )
 }

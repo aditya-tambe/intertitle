@@ -56,6 +56,10 @@ describe('gateFor', () => {
     expect(gateFor({ done: false, hasEntries: true, hasAccount: false })).toBe('account')
     expect(gateFor({ done: true, hasEntries: false, hasAccount: false })).toBe('account')
   })
+  it('a film page opens for anyone, so a shared link shows the film', () => {
+    expect(gateFor({ done: false, hasEntries: false, hasAccount: false, titlePage: true })).toBe('ok')
+    expect(gateFor({ done: true, hasEntries: true, hasAccount: false, titlePage: true })).toBe('ok')
+  })
   it('everyone else carries on', () => {
     expect(gateFor({ done: true, hasEntries: false, hasAccount: true })).toBe('ok')
     expect(gateFor({ done: false, hasEntries: true, hasAccount: true })).toBe('ok')

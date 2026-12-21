@@ -1,7 +1,7 @@
 /**
- * /film/:tmdbId and /show/:tmdbId (mockup e-app/js/film.js). The page arrives printed in the film's own pair
- * (your pick for it, else auto colour from the poster; calm prints only the page, loud reprints the whole shell
- * and hands it back on leave), giant title over the poster, then "you." (your verdict), about (synopsis +
+ * /film/:tmdbId and /show/:tmdbId (mockup e-app/js/film.js). It's printed in the app's pair, like every
+ * page; only with "film pages in their own colours" on does it take the film's (your pick for it, else the poster's;
+ * calm prints only the page, loud the whole shell). Giant title over the poster, then "you." (your verdict), about (synopsis +
  * where to watch), seasons (shows), cast, more like this. The log ring / rail / L log this title while it's up.
  */
 import { useEffect, useRef, useState } from 'react'
@@ -114,7 +114,7 @@ function FilmBody({ media, morph }: { media: Media; morph: { src: string | null 
           onList={onList}
           trailer={extras.data?.trailer ?? null}
           shownPair={shownPair}
-          onCycle={cycle}
+          onCycle={settings.autoColour ? cycle : undefined}
           morph={morph}
           artRef={artRef}
         />

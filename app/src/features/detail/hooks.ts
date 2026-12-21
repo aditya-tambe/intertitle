@@ -10,6 +10,7 @@ import { useFilmPair } from '../../look/film'
 import { animOK } from '../../look/motion'
 import { onFilmOverride } from '../../look/palette'
 import { isPaletteIndex, type PaletteIndex } from '../../look/palettes'
+import { useSettings } from '../../settings/settings'
 import { pickTrailer, type VideoLike } from './logic'
 
 /* ---------------- cast photos + trailer (one call: details + credits + videos) ---------------- */
@@ -81,10 +82,11 @@ function storePair(key: string, n: PaletteIndex) {
 }
 
 /**
- * The pair this film prints in: a pair you picked for it (the ↻ sticker, or a rail swatch on a loud film page),
- * remembered per film across visits; else auto colour (useFilmPair); else null (= your own pair).
+ * null (= your own pair) unless "film pages in their own colours" is on. Then: a pair you picked for it (the ↻ sticker, or a rail swatch on a loud film page),
+ * remembered per film across visits; else the pair nearest its poster (useFilmPair); else null.
  */
 export function useFilmPairKept(key: string, posterPath: string | null | undefined): { pair: PaletteIndex | null; choose: (n: PaletteIndex) => void } {
+  const [{ autoColour }] = useSettings()
   const { pair: auto, setPair } = useFilmPair(key, posterPath)
   const [mine, setMine] = useState<PaletteIndex | null>(() => storedPair(key))
   const choose = useCallback(
@@ -97,7 +99,7 @@ export function useFilmPairKept(key: string, posterPath: string | null | undefin
   )
   // registered after useFilmPair's own handler, so rail swatches land here (and are kept)
   useEffect(() => onFilmOverride(choose), [choose])
-  return { pair: mine ?? auto, choose }
+  return { pair: autoColour ? (mine ?? auto) : null, choose }
 }
 
 /* ---------------- "more ↓": a clamped block that opens ---------------- */

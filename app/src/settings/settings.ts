@@ -3,7 +3,7 @@
  * synchronously before the first paint; index.html has a tiny inline script that applies the look early
  * (palette vars, tone, grain, reduced motion, theme-color) so there's no flash.
  *
- * Stored versioned ({ v: 2, … }); every value is validated on load and anything unknown falls back to its
+ * Stored versioned ({ v: 3, … }); every value is validated on load and anything unknown falls back to its
  * default. v1 "editions" fields (theme, mode, accent, type, corners, density, texture, display, customAccent)
  * are still read and kept in the type so old saves migrate, but they no longer affect the look.
  *
@@ -27,7 +27,7 @@ export interface Settings {
   motion: MotionPref
   /** Paper grain on blocks and chrome. */
   grain: boolean
-  /** Film pages print in the pair nearest their poster's hue. */
+  /** Film pages print in the pair nearest their poster's hue, instead of yours. Off unless asked for: one app, one pair. */
   autoColour: boolean
   /** Vibration on taps (only after the first user gesture). */
   haptics: boolean
@@ -83,7 +83,7 @@ export const DEFAULTS: Settings = {
   tone: 'calm',
   motion: 'system',
   grain: defaultGrain(),
-  autoColour: true,
+  autoColour: false,
   haptics: true,
   rating: 'stars',
   originals: 'different',
@@ -126,7 +126,18 @@ export const ALLOWED: { [K in keyof Settings]?: readonly Settings[K][] } = {
 }
 
 export const STORAGE_KEY = 'intertitle-settings'
-export const STORAGE_VERSION = 2
+export const STORAGE_VERSION = 3
+
+/**
+ * Older saves, brought up to date before they're validated. Before v3 every film page picked its own pair by default,
+ * so a saved `true` there was never a choice: drop it, and those readers get one pair everywhere too.
+ */
+export function migrateSettings(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object') return raw
+  const { v, ...rest } = raw as Record<string, unknown>
+  if (!(typeof v === 'number' && v >= 3)) delete rest.autoColour
+  return rest
+}
 
 /** Validate anything (parsed JSON) into Settings. */
 export function validateSettings(raw: unknown): Settings {
@@ -151,7 +162,7 @@ let current: Settings = load()
 function load(): Settings {
   if (!hasDOM) return { ...DEFAULTS }
   try {
-    return validateSettings(JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'))
+    return validateSettings(migrateSettings(JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}')))
   } catch {
     try {
       localStorage.removeItem(STORAGE_KEY)
