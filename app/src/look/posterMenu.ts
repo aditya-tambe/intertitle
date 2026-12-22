@@ -1,7 +1,7 @@
 /**
  * The global poster quick menu (ui.js quickMenu + longPress): long-press, right-click (shift + right-click keeps the
  * browser's own menu), the ContextMenu key or '.' on a focused poster, and the ⋯ corner fold, on any
- * .pc[data-key] that isn't inside [data-own-menu]. Items: open, log it, ± want, watch tonight.
+ * .pc[data-key] that isn't inside [data-own-menu]. Items: open, log it, ± want, watch tonight, share.
  * The Layout installs it once with the router's navigate and the overlay API.
  */
 import { isOnWatchlist, removeFromWatchlist, restoreWatchlistItem, toggleWatchlist } from '../db/watchlist'
@@ -10,6 +10,7 @@ import { setTonight } from './filmDay'
 import { menuOpen, openMenu } from './menuStore'
 import { haptic } from './motion'
 import type { LogTarget } from './overlay'
+import { shareTitle } from './share'
 import { toast } from './toastStore'
 
 export interface PosterMenuDeps {
@@ -24,6 +25,7 @@ export async function quickMenu(pc: Element, at: Element | { x: number; y: numbe
   const k = (pc as HTMLElement).dataset.key
   if (!k || !k.includes(':')) return
   const want = await isOnWatchlist(k).catch(() => false)
+  const title = titleOf(pc)
   openMenu(
     [
       { label: 'open', icon: 'arrow', run: () => deps.navigate(detailPathForKey(k)) },
@@ -42,8 +44,9 @@ export async function quickMenu(pc: Element, at: Element | { x: number; y: numbe
           void setTonight(k).then((undo) => toast("tonight's film.", { undo: () => void undo(), action: { label: 'see it →', href: '/' } }))
         },
       },
+      { label: 'share', icon: 'share', run: () => void shareTitle(k, title) },
     ],
-    { at, title: titleOf(pc) },
+    { at, title },
   )
 }
 

@@ -335,6 +335,7 @@ img.fade.ok { opacity: 1; }
 .pop-menu .pm-h { padding: 10px 12px 8px; font: 560 1.375rem/1 var(--display); font-variation-settings: "SOFT" 100, "WONK" 1; letter-spacing: -.02em; text-transform: lowercase; max-width: 240px; }
 .pop-menu button { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 12px; border: 0; border-radius: 14px; background: none; color: inherit; text-align: left; cursor: pointer; font: 800 .7188rem/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
 .pop-menu button svg { width: 18px; height: 18px; }
+.pop-menu button svg path:not([fill]) { fill: currentColor; } /* the heart: black on deep otherwise */
 .pop-menu button:focus-visible { background: var(--paper); color: var(--deep); outline: none; }
 @media (hover: hover) { .pop-menu button:hover { background: var(--paper); color: var(--deep); outline: none; } }
 @keyframes menuin { from { transform: scale(.7); opacity: 0; } }

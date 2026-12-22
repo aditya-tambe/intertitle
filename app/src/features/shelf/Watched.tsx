@@ -15,6 +15,7 @@ import { PosterCard } from '../../look/PosterCard'
 import { Giant } from '../../look/type'
 import { openMenu, type MenuItem } from '../../look/menuStore'
 import { animOK, announce, boing, haptic } from '../../look/motion'
+import { shareTitle, titleLine } from '../../look/share'
 import { toast } from '../../look/toastStore'
 import { useOverlay } from '../../look/overlay'
 import { decadeCounts, filterShelf, sortShelf, type ShelfEntry, type ShelfSort, type ShelfType } from './model'
@@ -282,6 +283,7 @@ export function Watched({ items, view, setView }: Props) {
           },
         },
         { label: s.type === 'tv' ? 'show page' : 'film page', icon: 'arrow', run: () => navigate(detailPathForKey(s.key)) },
+        { label: 'share', icon: 'share', run: () => void shareTitle(s.key, titleLine(s.media)) },
         { label: `take off shelf (${s.count})`, icon: 'trash', run: () => void takeOff(s) },
       ],
       { at, title: s.media.title },

@@ -1,5 +1,5 @@
 /** The mockup's icon set (core.js ICON) as one component: <Icon name="search" />. Always aria-hidden. */
-export type IconName = 'search' | 'back' | 'heart' | 're' | 'play' | 'plus' | 'check' | 'x' | 'undo' | 'shuffle' | 'dots' | 'arrow' | 'bookmark' | 'palette' | 'trash' | 'pencil' | 'forward'
+export type IconName = 'search' | 'back' | 'heart' | 're' | 'play' | 'plus' | 'check' | 'x' | 'undo' | 'shuffle' | 'dots' | 'arrow' | 'bookmark' | 'palette' | 'trash' | 'pencil' | 'forward' | 'share'
 
 export function Icon({ name }: { name: IconName }) {
   switch (name) {
@@ -102,6 +102,12 @@ export function Icon({ name }: { name: IconName }) {
       return (
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )
+    case 'share':
+      return (
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 14.5V3.5M7.8 7.4 12 3.2l4.2 4.2M8 10.5H5.5v10h13v-10H16" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       )
     case 'pencil':

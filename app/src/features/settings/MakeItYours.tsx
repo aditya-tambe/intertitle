@@ -182,11 +182,11 @@ function Feel({ s, set }: { s: Prefs; set: (p: Partial<Prefs>) => void }) {
           value={s.tone}
           options={TONE}
           onChange={(v) => set({ tone: v })}
-          cap={s.tone === 'loud' ? 'loud: rounder blocks, bigger moves, and film pages reprint the whole app in their own inks.' : 'calm: quieter blocks; film pages keep their colours to themselves.'}
+          cap={s.tone === 'loud' ? 'loud: rounder blocks, bigger type, bigger moves.' : 'calm: quieter blocks, smaller moves.'}
         />
         <Toggle on={s.grain} label="paper grain" sub="a little tooth on every card, like a real print" onChange={(v) => set({ grain: v })} />
         <ChoiceRow motion label="motion" value={s.motion} options={MOTION} onChange={(v) => set({ motion: v })} cap={motionCap(s.motion)} />
-        <Toggle on={s.autoColour} label="auto colour film pages" sub="each film picks the pair nearest its poster" onChange={(v) => set({ autoColour: v })} />
+        <Toggle on={s.autoColour} label="film pages in their own colours" sub="off: every page wears the pair you picked. on: each film takes the one nearest its poster" onChange={(v) => set({ autoColour: v })} />
         <Toggle on={s.haptics} label="haptics" sub="buzzes on android. iphones keep it to themselves." onChange={(v) => set({ haptics: v })} />
       </div>
     </section>

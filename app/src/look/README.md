@@ -99,10 +99,13 @@ and every other piece of film art print in their own colours, above the paper gr
 
 ### Film pages
 
+They wear the app's pair, like every other page. Only with `settings.autoColour` on (off by default) does a film
+take its own pair and show the reprint sticker; everything below about a film's pair applies then.
+
 ```tsx
 const key = 'movie:603'
 useLogTarget(key)                                   // log ring / rail read "log this"
-const { pair, setPair } = useFilmPair(key, media?.posterPath) // session pick > auto colour > null
+const { pair, setPair } = useFilmPair(key, media?.posterPath) // autoColour on: session pick > poster's; off: null
 const print = useFilmPrint(pair, { originRef })     // loud: reprints shell; calm: {data-pal, style}
 return <div className="film" data-key={key} {...print}>…</div>
 const morph = useState(() => takeMorph(key))[0]     // arrived from a poster: start with its pixels, viewTransitionName 'poster'
@@ -126,7 +129,7 @@ See `src/features/detail/FilmPage.tsx` for a working example.
 | `<Stars rating>` | Display, 0–5 in halves. `size` lg\|xl\|40. |
 | `<StarsInput value onChange>` | Half-star slider (`.lg-stars`): drag, tap-to-clear, arrows, Home/End, digit keys (`digitKeys`). `id`, `label`. Entries store 1–10; divide by 2. |
 | `<Seg options value onChange label>` | Segmented control with sliding pill. |
-| `<Icon name>` | search, back, forward, heart, re, play, plus, check, x, undo, shuffle, dots, arrow, bookmark, palette, trash, pencil. |
+| `<Icon name>` | search, back, forward, share, heart, re, play, plus, check, x, undo, shuffle, dots, arrow, bookmark, palette, trash, pencil. |
 
 Helpers: `starText`, `starWords`, `RATING_QUIPS`, `ratingFromDigit`, `snapRating`, `twoLines`, `fitGiants(scope)`,
 `fitBatch`, `queueBatchFit`.
@@ -229,7 +232,7 @@ Redirects: `/watchlist` → `/shelf?want`, `/settings/appearance` → `/settings
 
 `useSettings()` → `[settings, set]`; `getSettings()`, `setSettings(patch)`, `subscribeSettings`. v2 fields:
 `palette` 0–4 (0), `tone` calm|loud (calm), `motion` system|full|reduce (system), `grain` (true unless
-Save-Data / reduced transparency), `autoColour` (true), `haptics` (true). Kept: `rating`, `region`,
+Save-Data / reduced transparency), `autoColour` (false), `haptics` (true). Kept: `rating`, `region`,
 `weekStart`, `originals`, `textScale`, `posters`. v1 edition fields still parse (texture "off" → grain off) but
-style nothing. Saved in localStorage `intertitle-settings` (v2), synced across tabs; `index.html` paints tone,
+style nothing. Saved in localStorage `intertitle-settings` (v3), synced across tabs; `index.html` paints tone,
 palette, grain, motion and theme-color before React loads.

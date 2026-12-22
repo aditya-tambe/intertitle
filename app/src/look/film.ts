@@ -19,15 +19,15 @@ import { isPaletteIndex, paletteStyle, type PaletteIndex } from './palettes'
 const overrides = new Map<string, PaletteIndex>()
 
 /**
- * The pair a film prints in: a pair you picked for it this session, else (auto colour on) the pair nearest its
- * poster's hue (read once through the proxy on a canvas, then cached), else null (= the reader's own pair).
+ * With auto colour on, the pair a film prints in: one you picked for it this session, else the pair nearest its
+ * poster's hue (read once through the proxy on a canvas, then cached). Off (the default): null, the reader's own pair.
  */
 export function useFilmPair(mediaKey: string | null | undefined, posterPath?: string | null): { pair: PaletteIndex | null; setPair: (n: PaletteIndex) => void } {
   const [settings] = useSettings()
   const [, bump] = useState(0)
   const key = mediaKey ?? ''
   const auto = settings.autoColour
-  const pair: PaletteIndex | null = !key ? null : (overrides.get(key) ?? (auto ? getHue(key) : null))
+  const pair: PaletteIndex | null = !key || !auto ? null : (overrides.get(key) ?? getHue(key))
 
   useEffect(() => {
     if (!key || !auto || pair !== null || !posterPath) return

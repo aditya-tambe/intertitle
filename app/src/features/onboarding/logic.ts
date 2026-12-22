@@ -44,8 +44,10 @@ export function finishTarget(choice: FinishChoice, from?: unknown): string {
 /**
  * The first-run gate (components/Layout.tsx). 'show' = a new reader, start at the first card; 'account' = someone
  * with a diary (or a finished welcome) from before accounts were required, so only the account card; 'ok' = carry on.
+ * A film or show page always opens, so a shared link shows the film; the next page, or the log sheet, asks.
  */
-export function gateFor(s: { done: boolean; hasEntries: boolean; hasAccount: boolean }): 'show' | 'account' | 'ok' {
+export function gateFor(s: { done: boolean; hasEntries: boolean; hasAccount: boolean; titlePage?: boolean }): 'show' | 'account' | 'ok' {
+  if (s.titlePage) return 'ok'
   if (!s.done && !s.hasEntries) return 'show'
   return s.hasAccount ? 'ok' : 'account'
 }
