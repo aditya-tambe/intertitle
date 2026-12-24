@@ -4,6 +4,8 @@
  * Swipe a row right to love it, left for edit / delete (⋯ does the same from the keyboard).
  * ?uid=<entry id> scrolls to that entry, flashes it and focuses its title. Filters (?t= ?r= ?tag= ?q=) use the v1
  * filter logic. Big diaries: months render as you approach them (and .dmonth is content-visibility: auto).
+ * A binge (a show's entries on one day) is one run row: tap it to open the episodes; a swipe or its menu acts on
+ * the whole run. Entries saved as watched some time ago sit in a "no date" section at the end.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
@@ -13,6 +15,8 @@ import { deleteEntry, restoreEntry, updateEntry, useEntries } from '../db/entrie
 import { useMediaMap } from '../db/media'
 import { detailPathForKey } from '../lib/routes'
 import { plural } from '../features/stats/year'
+import { UNDATED_TAG } from '../features/stats/compute'
+import { unitLabel } from '../lib/text'
 import { backdropUrl, posterUrl } from '../lib/tmdb'
 import { useSettings } from '../settings/settings'
 import { useOverlay } from '../look/overlay'
@@ -24,19 +28,28 @@ import { shareTitle } from '../look/share'
 import { toast } from '../look/toastStore'
 import {
   diaryParams,
+  diaryQuip,
   filterEntries,
   groupDiary,
   isEmptyFilter,
+  isRunId,
   parseDiaryParams,
   ratingOptions,
+  rowsPhrase,
+  runCount,
+  sectionKeyOf,
   tagCounts,
+  tallyRows,
   type DiaryFilter,
+  type DiaryRun,
   type RatingFilter,
   type TypeFilter,
 } from '../features/diary/filter'
 import { useStable } from '../features/diary/useStable'
-import { DiaryMonth, featureSet, monthName, monthSig, type MonthData } from '../features/diary/DiaryMonth'
+import { shareVerdict } from '../features/share/verdict'
+import { DiaryMonth, blockName, featureSet, monthName, monthSig, type MonthData } from '../features/diary/DiaryMonth'
 import { useSwipeRows } from '../features/diary/useSwipeRows'
+import { focusRowWhenBack, keepFocusPast } from '../features/diary/rowFocus'
 import '../features/diary/diary.css'
 
 const FIRST = 6
@@ -60,26 +73,32 @@ const TYPE_LABEL: Record<TypeFilter, string> = { all: 'all', movie: 'films', tv:
  * year's months, then one chip per older year (it jumps to that year's latest month), so an imported archive
  * doesn't print a wall of a hundred chips.
  */
-function monthIndex(months: MonthData[], thisYear: number) {
-  const chip = (g: MonthData) => ({
-    id: g.key,
-    key: g.key,
-    label: `${monthName(g.month).slice(0, 3)}${g.year !== thisYear ? ` ’${String(g.year).slice(2)}` : ''}`,
-    n: g.entries.length,
-    aria: `${monthName(g.month)} ${g.year}, ${plural(g.entries.length, 'entry', 'entries')}`,
-  })
-  if (months.length <= 18) return months.map(chip)
+function monthIndex(all: MonthData[], thisYear: number) {
+  // counts are printed rows (a binge once), like each month's sticker
+  const chip = (g: MonthData) => {
+    const t = tallyRows(g.rows)
+    return {
+      id: g.key,
+      key: g.key,
+      label: g.undated ? blockName(g) : `${monthName(g.month).slice(0, 3)}${g.year !== thisYear ? ` ’${String(g.year).slice(2)}` : ''}`,
+      n: t.rows,
+      aria: `${g.undated ? blockName(g) : `${monthName(g.month)} ${g.year}`}, ${rowsPhrase(t)}`,
+    }
+  }
+  const nodate = all.filter((g) => g.undated)
+  const months = all.filter((g) => !g.undated)
+  if (months.length <= 18) return [...months, ...nodate].map(chip)
   const newest = months[0].year
   const out = months.filter((g) => g.year === newest).map(chip)
   const years = new Map<number, { key: string; n: number }>()
   for (const g of months) {
     if (g.year === newest) continue
     const y = years.get(g.year)
-    if (y) y.n += g.entries.length
-    else years.set(g.year, { key: g.key, n: g.entries.length })
+    if (y) y.n += g.rows.length
+    else years.set(g.year, { key: g.key, n: g.rows.length })
   }
   for (const [y, v] of years) out.push({ id: `y${y}`, key: v.key, label: String(y), n: v.n, aria: `${y}, ${plural(v.n, 'entry', 'entries')}` })
-  return out
+  return [...out, ...nodate.map(chip)]
 }
 
 export function Diary() {
@@ -111,10 +130,30 @@ export function Diary() {
 
   const filtered = useMemo(() => (entries ? filterEntries(entries, media, filter) : undefined), [entries, media, filter])
   const months: MonthData[] = useMemo(
-    () => (filtered ? groupDiary(filtered).map((g) => ({ key: g.key, year: g.year, month: g.month, entries: g.items.map((i) => i.entry) })) : []),
+    () =>
+      filtered
+        ? groupDiary(filtered).map((g) => ({ key: g.key, year: g.year, month: g.month, undated: g.undated, rows: g.rows, entries: g.items.map((i) => i.entry) }))
+        : [],
     [filtered],
   )
-  const feats = useMemo(() => featureSet(filtered ?? [], media), [filtered, media])
+  const feats = useMemo(() => featureSet(months, media), [months, media])
+  /** Every binge on the page, by run id (rows carry the id; the handlers need the entries). */
+  const runs = useMemo(() => {
+    const out = new Map<string, DiaryRun>()
+    for (const g of months) for (const r of g.rows) if (r.kind === 'run') out.set(r.id, r)
+    return out
+  }, [months])
+  /** The binges that are open (their episode rows show). Lasts while you're on the page. */
+  const [openRuns, setOpenRuns] = useState<ReadonlySet<string>>(() => new Set())
+  const setRunOpen = useCallback((id: string, on: boolean) => {
+    setOpenRuns((s) => {
+      if (s.has(id) === on) return s
+      const next = new Set(s)
+      if (on) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }, [])
 
   /* ---------- progressive months ---------- */
   const [shown, setShown] = useState(FIRST)
@@ -161,8 +200,11 @@ export function Diary() {
       setParams({ uid }, { replace: true, preventScrollReset: true }) // the filter hid it: show everything
       return
     }
-    ensureMonth(e.watchedOn.slice(0, 7))
-    pendingScroll.current = { id: `m-${e.watchedOn.slice(0, 7)}`, uid }
+    const sec = sectionKeyOf(e)
+    ensureMonth(sec)
+    // inside a binge: open it, so the entry's own row is there to land on
+    for (const r of runs.values()) if (r.entries.some((x) => x.id === uid)) setRunOpen(r.id, true)
+    pendingScroll.current = { id: `m-${sec}`, uid }
     setTick((t) => t + 1)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid, entries === undefined, filtered === undefined])
@@ -207,51 +249,101 @@ export function Diary() {
 
   /* ---------- row actions ---------- */
   const titleOf = (e: Entry) => media?.get(e.mediaKey)?.title ?? 'that entry'
+  const runTitle = (r: DiaryRun) => media?.get(r.mediaKey)?.title ?? 'that show'
+  /** "game of thrones S2·E3" for an episode inside a binge (the menu's title line). */
+  const unitTitle = (e: Entry) => [titleOf(e), unitLabel(e)].filter(Boolean).join(' ')
   const find = (id: string) => entries?.find((x) => x.id === id)
+  /** The rows that leave with `li`: a run's open episode rows too. */
+  const leaving = (li: HTMLElement) => [li, ...(rootRef.current?.querySelectorAll<HTMLElement>(`[data-run-of="${CSS.escape(li.dataset.uid ?? '')}"]`) ?? [])]
   const like = useStable((id: string, li: HTMLElement) => {
-    const e = find(id)
-    if (!e) return
+    const run = runs.get(id)
+    const list = run ? run.entries : [find(id)].filter((e): e is Entry => !!e)
+    if (!list.length) return
     haptic([8, 30, 8])
-    const liked = !e.liked
-    void updateEntry(id, { liked }).then(() => setTimeout(() => boing(li.querySelector('.dmeta .lk') ?? li.querySelector('.dmeta')), 40))
-    announce(`${liked ? 'loved' : 'unloved'} ${titleOf(e).toLowerCase()}`)
+    const liked = run ? !list.every((e) => e.liked) : !list[0].liked
+    void Promise.all(list.map((e) => updateEntry(e.id, { liked }))).then(() =>
+      setTimeout(() => boing(li.querySelector('.dmeta .lk') ?? li.querySelector('.dmeta')), 40),
+    )
+    const what = run ? `${runCount(list)} of ${runTitle(run)}` : titleOf(list[0])
+    announce(`${liked ? 'loved' : 'unloved'} ${what.toLowerCase()}`)
   })
-  const edit = useStable((id: string) => overlay.openLog({ entryId: id }))
+  const toggle = useStable((id: string, li?: HTMLElement) => {
+    const on = !openRuns.has(id)
+    setRunOpen(id, on)
+    // folding with focus inside the episodes: hand it to the run row, which stays
+    const a = document.activeElement
+    if (!on && li && a instanceof HTMLElement && a.closest(`[data-run-of="${CSS.escape(id)}"]`)) li.querySelector<HTMLElement>('.run-t')?.focus({ preventScroll: true })
+  })
+  const edit = useStable((id: string) => {
+    if (isRunId(id)) {
+      const li = rootRef.current?.querySelector<HTMLElement>(`.swipe-row[data-uid="${CSS.escape(id)}"]`)
+      toggle(id, li ?? undefined)
+    } else overlay.openLog({ entryId: id })
+  })
   const del = useStable((id: string, li: HTMLElement) => {
-    const e = find(id)
-    if (!e) return
-    const t = titleOf(e).toLowerCase()
+    const run = runs.get(id)
+    const list = run ? run.entries : [find(id)].filter((e): e is Entry => !!e)
+    if (!list.length) return
+    const ids = list.map((e) => e.id)
+    const t = (run ? `${runCount(list)} of ${runTitle(run)}` : titleOf(list[0])).toLowerCase()
+    const root = rootRef.current
+    const rows = leaving(li)
     const go = () => {
-      void deleteEntry(id)
-      toast(`deleted ${t}.`, { undo: () => void restoreEntry(id) })
+      // focus moves to the next row once this one has gone, and back to it on undo, so a keyboard or screen-reader user keeps their place
+      if (root) keepFocusPast(root, li)
+      if (run) setRunOpen(id, false) // undo brings the binge back folded
+      void Promise.all(ids.map((x) => deleteEntry(x)))
+      toast(`deleted ${t}.`, { undo: () => void Promise.all(ids.map((x) => restoreEntry(x))).then(() => root && focusRowWhenBack(root, id)) })
     }
     const top = li.querySelector<HTMLElement>('.sr-top')
     if (animOK() && top?.animate) {
       top.animate([{ transform: getComputedStyle(top).transform }, { transform: 'translateX(-60%) rotate(-3deg)', opacity: 0 }], { duration: 260, easing: 'ease-in', fill: 'forwards' })
-      setTimeout(() => void collapseOut(li, { remove: false, ms: 240 }).then(go), 220)
+      setTimeout(() => void Promise.all(rows.map((r) => collapseOut(r, { remove: false, ms: 240 }))).then(go), 220)
     } else go()
   })
+  const verdict = (id: string) => {
+    void shareVerdict(id)
+  }
   const menu = useStable((id: string, anchor: HTMLElement) => {
+    const li = anchor.closest<HTMLElement>('.swipe-row')
+    const run = runs.get(id)
+    if (run) {
+      const open = openRuns.has(id)
+      const allLiked = run.entries.every((e) => e.liked)
+      const n = run.entries.length
+      openMenu(
+        [
+          { label: open ? 'fold the episodes' : `show the ${runCount(run.entries)}`, icon: 'arrow', run: () => toggle(id, li ?? undefined) },
+          { label: allLiked ? `unlove all ${n}` : `love all ${n}`, icon: 'heart', run: () => li && like(id, li) },
+          { label: 'show page', icon: 'arrow', run: () => navigate(detailPathForKey(run.mediaKey)) },
+          { label: 'share link', icon: 'share', run: () => void shareTitle(run.mediaKey, runTitle(run)) },
+          { label: `delete all ${n}`, icon: 'trash', run: () => li && del(id, li) },
+        ],
+        { at: anchor, title: `${runTitle(run)} · ${runCount(run.entries)}` },
+      )
+      return
+    }
     const e = find(id)
     if (!e) return
-    const li = anchor.closest<HTMLElement>('.swipe-row')
     openMenu(
       [
         { label: e.liked ? 'unlove' : 'love it', icon: 'heart', run: () => li && like(id, li) },
         { label: 'edit entry', icon: 'pencil', run: () => edit(id) },
+        { label: 'share my verdict', icon: 'share', run: () => verdict(id) },
         { label: e.mediaKey.startsWith('tv:') ? 'show page' : 'film page', icon: 'arrow', run: () => navigate(detailPathForKey(e.mediaKey)) },
-        { label: 'share', icon: 'share', run: () => void shareTitle(e.mediaKey, titleOf(e)) },
+        { label: 'share link', icon: 'share', run: () => void shareTitle(e.mediaKey, titleOf(e)) },
         { label: 'delete', icon: 'trash', run: () => li && del(id, li) },
       ],
-      { at: anchor, title: titleOf(e) },
+      { at: anchor, title: li?.dataset.runOf ? unitTitle(e) : titleOf(e) },
     )
   })
-  const handlers = useMemo(() => ({ like, edit, del, menu, jump }), [like, edit, del, menu, jump])
+  const handlers = useMemo(() => ({ like, edit, del, menu, jump, toggle }), [like, edit, del, menu, jump, toggle])
   useSwipeRows(rootRef, handlers)
 
   /* ---------- filter menu ---------- */
   const ratingOpts = useMemo(() => ratingOptions(settings.rating), [settings.rating])
-  const tags = useMemo(() => tagCounts(entries ?? []).slice(0, 10), [entries])
+  // the "some time ago" tag is how an entry lands in the no-date section, not a tag anyone picked
+  const tags = useMemo(() => tagCounts(entries ?? []).filter((t) => t.tag !== UNDATED_TAG).slice(0, 10), [entries])
   const ratingWord = (r: RatingFilter) => {
     if (r === 'any') return 'any rating'
     if (r === 'liked') return 'loved'
@@ -263,19 +355,18 @@ export function Diary() {
   const filterLabel = [TYPE_LABEL[filter.type], ratingWord(filter.rating), ...filter.tags.map((t) => `#${t}`)].join(' · ')
   const openFilter = (anchor: HTMLElement) => {
     const pick = (f: Partial<DiaryFilter>) => () => setFilter({ ...filter, ...f })
-    const check = (on: boolean) => (on ? ' ✓' : '')
     const items: MenuItem[] = [
       { section: 'show' },
-      ...(['all', 'movie', 'tv'] as TypeFilter[]).map((t) => ({ label: `${TYPE_LABEL[t]}${check(filter.type === t)}`, run: pick({ type: t }) })),
+      ...(['all', 'movie', 'tv'] as TypeFilter[]).map((t) => ({ label: TYPE_LABEL[t], checked: filter.type === t, run: pick({ type: t }) })),
       { section: 'rating' },
-      ...ratingOpts.map((o) => ({ label: `${ratingWord(o.value)}${check(filter.rating === o.value)}`, run: pick({ rating: o.value }) })),
-      ...(settings.rating !== 'like' ? [{ label: `loved${check(filter.rating === 'liked')}`, run: pick({ rating: 'liked' }) }] : []),
+      ...ratingOpts.map((o) => ({ label: ratingWord(o.value), checked: filter.rating === o.value, run: pick({ rating: o.value }) })),
+      ...(settings.rating !== 'like' ? [{ label: 'loved', checked: filter.rating === 'liked', run: pick({ rating: 'liked' }) }] : []),
     ]
     if (tags.length) {
       items.push({ section: 'tags' })
       for (const { tag, count } of tags) {
         const on = filter.tags.includes(tag)
-        items.push({ label: `#${tag} (${count})${check(on)}`, run: pick({ tags: on ? filter.tags.filter((x) => x !== tag) : [...filter.tags, tag] }) })
+        items.push({ label: `#${tag} (${count})`, checked: on, run: pick({ tags: on ? filter.tags.filter((x) => x !== tag) : [...filter.tags, tag] }) })
       }
     }
     if (!isEmptyFilter(filter)) items.push({ label: 'clear filters', icon: 'x', run: () => setFilter({ type: 'all', rating: 'any', tags: [], query: '' }) })
@@ -296,16 +387,11 @@ export function Diary() {
     const m = e ? media.get(e.mediaKey) : undefined
     return m ? (m.backdropPath ? backdropUrl(m.backdropPath, 'w1280') : posterUrl(m.posterPath, 'w780')) : null
   }, [entries, media])
-  const rewatches = all.filter((e) => e.rewatch).length
-  const fives = all.filter((e) => e.rating === 10).length
-  const quip = all.length
-    ? fives
-      ? `${plural(all.length, 'entry', 'entries')}. ${plural(rewatches, 'rewatch', 'rewatches')}. ${fives} five-star${fives === 1 ? '' : 's'}.`
-      : `${plural(all.length, 'entry', 'entries')}. no five-stars yet.`
-    : 'nothing logged. the night is young.'
+  // the whole diary's counts, a binge once (unfiltered: the filtered count has its own line)
+  const quip = useMemo(() => diaryQuip(tallyRows((entries ? groupDiary(entries) : []).flatMap((g) => g.rows))), [entries])
   const filtering = !isEmptyFilter(filter)
   const index = useMemo(() => monthIndex(months, thisYear), [months, thisYear])
-  const sigs = months.slice(0, shown).map((g) => monthSig(g, feats, media))
+  const sigs = months.slice(0, shown).map((g) => monthSig(g, feats, media, openRuns))
 
   return (
     <div className="page" ref={rootRef}>
@@ -348,7 +434,7 @@ export function Diary() {
 
       {/* the rows wait for their titles and posters (a tick after the entries), so no "untitled" flashes (E10) */}
       {(media ? months.slice(0, shown) : []).map((g, i) => (
-        <DiaryMonth key={g.key} g={g} index={i} feats={feats} media={media} wide={wide} thisYear={thisYear} sig={sigs[i]} />
+        <DiaryMonth key={g.key} g={g} index={i} feats={feats} media={media} open={openRuns} wide={wide} thisYear={thisYear} sig={sigs[i]} />
       ))}
       {more && media ? <div ref={sentinel} className="d-more" aria-hidden="true" /> : null}
 

@@ -2,7 +2,7 @@
  * /welcome: the five poster cards from mockups/d-onboarding, with real behaviour.
  *   1 "wait."      hello
  *   2 "mood?"      pick the app's ink pair (saved at once, squeegee reprint)
- *   3 "three."     pick three films you'd defend (classics + this week's trending via the proxy, live search);
+ *   3 "three."     pick three films you'd defend (classics + well-loved films out a while, live search);
  *                  they're saved as loved seeds (logic.ts LOVED_SEEDS_KEY), not as diary or watchlist rows
  *   4 "any exes?"  Letterboxd import with the real importer (progress, rate-limit pauses), or start fresh
  *   5 "whose diary?" the account: Google, username + password (sync), or "keep it on this phone" (a name only,
@@ -23,7 +23,8 @@ import { useQuery } from '@tanstack/react-query'
 import { paths } from '../../lib/routes'
 import { deviceWord } from '../../lib/device'
 import { plural } from '../../lib/text'
-import { backdropUrl, imageUrl, posterUrl, searchMovies, tmdb, useTrending, type MediaSummary } from '../../lib/tmdb'
+import { backdropUrl, imageUrl, posterUrl, searchMovies, tmdb, type MediaSummary } from '../../lib/tmdb'
+import { useWellLoved } from '../../lib/settledPicks'
 import { Badge, Giant } from '../../look/type'
 import { fitGiants } from '../../look/fit'
 import { announce, haptic, reduce } from '../../look/motion'
@@ -623,12 +624,13 @@ export function Onboarding() {
   }
 
   /* ---------- 3 · three films ---------- */
-  const trending = useTrending('movie', 'week')
+  // not this week's trending: that's films still in cinemas or not out yet, which nobody can defend
+  const loved = useWellLoved()
   const touched = useRef(false)
   const [base, setBase] = useState<MediaSummary[]>(() => interleave(CLASSICS, []))
   useEffect(() => {
-    if (trending.data?.length && !touched.current) setBase(interleave(CLASSICS, trending.data))
-  }, [trending.data])
+    if (loved.data?.length && !touched.current) setBase(interleave(CLASSICS, loved.data))
+  }, [loved.data])
   const [q, setQ] = useState('')
   const [dq, setDq] = useState('')
   useEffect(() => {
@@ -640,8 +642,8 @@ export function Onboarding() {
   const offlineHits = useMemo(() => {
     if (!search.isError || !dq) return []
     const needle = dq.toLowerCase()
-    return [...CLASSICS, ...(trending.data ?? [])].filter((f, k, all) => f.posterPath && f.title.toLowerCase().includes(needle) && all.findIndex((g) => g.key === f.key) === k)
-  }, [search.isError, dq, trending.data])
+    return [...CLASSICS, ...(loved.data ?? [])].filter((f, k, all) => f.posterPath && f.title.toLowerCase().includes(needle) && all.findIndex((g) => g.key === f.key) === k)
+  }, [search.isError, dq, loved.data])
   const list: MediaSummary[] = useMemo(() => (!searching ? base : search.isError ? offlineHits : (search.data ?? []).filter((f) => f.posterPath).slice(0, 24)), [searching, base, search.isError, offlineHits, search.data])
   const loading = searching && (q.trim() !== dq || search.isFetching)
   // drop the deal-in once it's done (never leave posters stuck at frame 0 in a throttled tab)

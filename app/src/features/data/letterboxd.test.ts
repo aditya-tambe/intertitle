@@ -280,6 +280,15 @@ describe('toLetterboxdCsv', () => {
     expect(exportableEntries([a, b], { since: 150 }).films.map((e) => e.id)).toEqual([b.id])
     expect(exportableEntries([a, b], { exclude: new Set([b.id]) }).films.map((e) => e.id)).toEqual([a.id])
   })
+
+  it('reads what was exported and what came from letterboxd off the entries', () => {
+    const a = entry('movie:603', { exportedAt: 100 })
+    const b = entry('movie:24', { source: 'letterboxd' })
+    const c = entry('movie:11')
+    expect(exportableEntries([a, b, c], { fresh: true }).films.map((e) => e.id).sort()).toEqual([b.id, c.id].sort())
+    expect(exportableEntries([a, b, c], { skipLetterboxd: true }).films.map((e) => e.id).sort()).toEqual([a.id, c.id].sort())
+    expect(exportableEntries([a, b, c], { fresh: true, skipLetterboxd: true }).films.map((e) => e.id)).toEqual([c.id])
+  })
 })
 
 describe('safeCell (CSV formula injection)', () => {

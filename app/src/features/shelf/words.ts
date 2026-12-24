@@ -40,3 +40,6 @@ export function watchedShort(it: ShelfEntry, now: string = today()): string {
   const base = `${dayOf(s)} ${MONTHS[monthOf(s)].slice(0, 3)}`
   return yearOf(s) === yearOf(now) ? base : `${base} ${yearOf(s)}`
 }
+
+/** The poster menu's remove item: it deletes every log of the title, so say how many when it's more than one. */
+export const takeOffLabel = (logs: number) => (logs > 1 ? `take off shelf · ${logs} logs` : 'take off shelf')

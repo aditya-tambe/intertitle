@@ -22,6 +22,7 @@ import { PALETTES, type PaletteIndex } from '../../look/palettes'
 import { Giant, Img } from '../../look/type'
 import { useSettings } from '../../settings/settings'
 import { useFilmPairKept, useTitleExtras } from './hooks'
+import { verdictEntry } from './logic'
 import { About, Cast, Hero, MoreLike, You } from './parts'
 import { Seasons } from './Seasons'
 import './film.css'
@@ -111,14 +112,16 @@ function FilmBody({ media, morph }: { media: Media; morph: { src: string | null 
           media={media}
           mediaKey={key}
           last={list[0]}
+          rated={verdictEntry(media.type, list)}
           onList={onList}
           trailer={extras.data?.trailer ?? null}
+          makers={extras.data?.makers}
           shownPair={shownPair}
           onCycle={settings.autoColour ? cycle : undefined}
           morph={morph}
           artRef={artRef}
         />
-        {entries ? <You mediaKey={key} entries={list} /> : null}
+        {entries ? <You mediaKey={key} entries={list} type={media.type} /> : null}
         <About media={media} region={region} />
         {media.type === 'tv' && entries ? <Seasons media={media} entries={list} /> : null}
         <Cast cast={cast} />

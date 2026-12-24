@@ -9,7 +9,7 @@
  */
 import type { AuthError, Session, SupabaseClient, User } from '@supabase/supabase-js'
 import { eraseLocalData } from '../../db/backup'
-import { deleteMeta, getMeta, setMeta } from '../../db/meta'
+import { deleteMeta, getMeta, pullCursorKey, setMeta } from '../../db/meta'
 import { setOutboxEnabled } from '../../db/outbox'
 import { holdForOwner, META_FOREIGN_ROWS } from './owners'
 import { paths } from '../../lib/routes'
@@ -39,7 +39,7 @@ export const META_LOCAL_OWNER = 'sync.localOwner'
  * The `onboarding.` prefix keeps it through an erase (db/backup.ts PREFERENCE_META).
  */
 export const META_SIGNED_OUT = 'onboarding.signedOut'
-const SYNC_META = [META_SYNC_USER, 'sync.lastPulledAt', 'sync.lastSyncedAt', 'sync.mergeOnPull']
+const SYNC_META = [META_SYNC_USER, 'sync.lastPulledAt', pullCursorKey('entries'), pullCursorKey('watchlist'), 'sync.lastSyncedAt', 'sync.mergeOnPull']
 
 /* ---------- Client ------------------------------------------------------------ */
 

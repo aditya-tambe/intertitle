@@ -101,6 +101,12 @@ describe('wire shape', () => {
     expect(rec).toMatchObject({ media_key: 'tv:95396', updated_at: 20, deleted_at: null })
     expect(watchlistFromRecord(rec)).toEqual(w)
   })
+  it('carries where an entry came from and when it was exported, and nothing made up', () => {
+    const e = entry({ source: 'letterboxd', exportedAt: 1234 })
+    expect(entryFromRecord(toRecord('entries', e, 'u'))).toEqual(e)
+    const odd = entryFromRecord({ id: 'x', data: { mediaKey: 'movie:1', watchedOn: '2026-01-02', source: 'imdb', exportedAt: 'soon' }, updated_at: 1, deleted_at: null })!
+    expect('source' in odd || 'exportedAt' in odd).toBe(false)
+  })
   it('columns win over data, and missing fields get defaults', () => {
     const out = entryFromRecord({ id: 'x', data: { mediaKey: 'movie:1', watchedOn: '2026-01-02', updatedAt: 1, rating: 14 }, updated_at: 99, deleted_at: null })
     expect(out).toMatchObject({ id: 'x', updatedAt: 99, deletedAt: null, rating: 10, tags: [], liked: false, review: '' })

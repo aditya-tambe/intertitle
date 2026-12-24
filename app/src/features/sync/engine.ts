@@ -18,7 +18,7 @@
 import { getLocalRows, applyRemote, setEraseGuard } from '../../db/backup'
 import { db, type Entry, type SyncedTable, type WatchlistItem } from '../../db/db'
 import { fixAccessionCollisions, hasAccessionCollision } from '../../db/entries'
-import { deleteMeta, getMeta, MetaKeys, setMeta } from '../../db/meta'
+import { deleteMeta, getMeta, MetaKeys, pullCursorKey, setMeta } from '../../db/meta'
 import { ackOutbox, dedupeOutbox, queue, readOutbox, seedOutboxFromAll, setOutboxEnabled, subscribeOutbox } from '../../db/outbox'
 import { getSupabase, initAuth, isSyncConfigured, META_LOCAL_OWNER, META_SYNC_USER } from './auth'
 import {
@@ -156,20 +156,28 @@ async function pullTable(api: RemoteApi, table: SyncedTable, cursor: number | nu
 }
 
 /**
- * Pull both tables and advance the cursor. `fromStart` reads the whole account (ignoring the cursor) and
+ * Pull both tables and advance each one's cursor. `fromStart` reads the whole account (ignoring the cursors) and
  * returns the entry ids it holds; otherwise returns null.
+ * One cursor per table: they pull side by side, and a long entries pull can read rows written after the watchlist
+ * pull finished. A shared cursor would then move past a watchlist change that pull never saw, for good.
  */
 export async function pullAll(api: RemoteApi, opts: { fromStart?: boolean } = {}): Promise<Set<string> | null> {
-  const cursor = opts.fromStart ? null : ((await getMeta<number>(MetaKeys.syncLastPulledAt)) ?? null)
+  // the old shared cursor seeds both the first time, then goes
+  const legacy = opts.fromStart ? null : ((await getMeta<number>(MetaKeys.syncLastPulledAt)) ?? null)
+  const stored = await Promise.all(TABLES.map((t) => (opts.fromStart ? null : getMeta<number>(pullCursorKey(t)).then((c) => c ?? null))))
+  const cursors = stored.map((c) => c ?? legacy)
   const entryIds = opts.fromStart ? new Set<string>() : undefined
   // Wait for BOTH tables even when one fails, so no pull is still writing once this returns
   // (an erase waits for the cycle, then wipes).
-  const results = await Promise.allSettled(TABLES.map((t) => pullTable(api, t, cursor, t === 'entries' ? entryIds : undefined)))
+  const results = await Promise.allSettled(TABLES.map((t, i) => pullTable(api, t, cursors[i] ?? null, t === 'entries' ? entryIds : undefined)))
   const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected')
   if (failed) throw failed.reason
-  const times = results.flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
-  const next = nextCursor(cursor, times)
-  if (next != null && next !== cursor) await setMeta(MetaKeys.syncLastPulledAt, next)
+  for (const [i, t] of TABLES.entries()) {
+    const r = results[i]!
+    const next = nextCursor(cursors[i] ?? null, r.status === 'fulfilled' ? r.value : [])
+    if (next != null && next !== stored[i]) await setMeta(pullCursorKey(t), next)
+  }
+  if (legacy != null) await deleteMeta(MetaKeys.syncLastPulledAt)
   return entryIds ?? null
 }
 
@@ -266,6 +274,7 @@ export async function prepareForUser(userId: string): Promise<boolean> {
     const prev = await getMeta<string>(META_SYNC_USER)
     if (prev === userId) return false
     await deleteMeta(MetaKeys.syncLastPulledAt)
+    for (const t of TABLES) await deleteMeta(pullCursorKey(t))
     await deleteMeta(MetaKeys.syncLastSyncedAt)
     const owner = await getMeta<string>(META_LOCAL_OWNER)
     const mine = await handOver(owner, userId)

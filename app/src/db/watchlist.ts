@@ -57,15 +57,27 @@ export async function toggleWatchlist(mediaKey: string): Promise<boolean> {
   return !on
 }
 
-export async function setWatchlistNote(mediaKey: string, note: string): Promise<void> {
+/**
+ * Set (or, with an empty string, clear) the note on a watchlist row: "rahul said: lights off". Queues sync like
+ * every other watchlist write. A title that isn't on the list (or was dropped since the editor opened) goes back
+ * on it with the note, so a note is never written to a row nobody can see. Trimmed; the editor caps it at 140.
+ */
+export async function setWatchNote(mediaKey: string, note: string): Promise<void> {
+  const text = note.trim()
   await db.transaction('rw', db.watchlist, db.outbox, async () => {
     const cur = await db.watchlist.get(mediaKey)
-    if (!cur) return
-    const t = stampAfter(cur.updatedAt)
-    await db.watchlist.update(mediaKey, { note, updatedAt: t })
+    const live = cur && !cur.deletedAt ? cur : null
+    if (live && (live.note ?? '') === text) return
+    const t = stampAfter(cur?.updatedAt)
+    const row: WatchlistItem = { mediaKey, addedAt: live ? live.addedAt : t, updatedAt: t, deletedAt: null }
+    if (text) row.note = text
+    await db.watchlist.put(row)
     await queue('watchlist', mediaKey, t)
   })
 }
+
+/** The older name for setWatchNote. */
+export const setWatchlistNote = setWatchNote
 
 /** Bulk add (Letterboxd import). Existing live rows are left untouched. Returns how many were added. */
 export async function bulkAddWatchlist(items: { mediaKey: string; addedAt?: number; note?: string }[]): Promise<number> {

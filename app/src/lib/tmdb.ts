@@ -44,28 +44,62 @@ export async function rateLimitWait(minMs = 1000): Promise<void> {
 }
 export const isRateLimitError = (err: unknown): err is TmdbError => err instanceof TmdbError && err.status === 429
 
-export async function tmdb<T>(path: string, params: Record<string, string | number | boolean | undefined> = {}): Promise<T> {
+/*
+ * A stalled connection (captive wifi, a flaky train signal) would otherwise leave a request, and every screen
+ * waiting on it, hanging for minutes. Each attempt gets this long, body included, then fails as a network error.
+ */
+export const TMDB_TIMEOUT_MS = 10_000
+
+/** An abort signal that fires after `ms` or when `outer` does. `done()` drops the timer and the listener. */
+function deadline(ms: number, outer?: AbortSignal): { signal: AbortSignal; done: () => void } {
+  const ctl = new AbortController()
+  const abort = () => ctl.abort()
+  const timer = setTimeout(abort, ms)
+  if (outer?.aborted) abort()
+  else outer?.addEventListener('abort', abort, { once: true })
+  return {
+    signal: ctl.signal,
+    done: () => {
+      clearTimeout(timer)
+      outer?.removeEventListener('abort', abort)
+    },
+  }
+}
+
+/** `signal`: the caller's own cancel (TanStack passes one to a queryFn); a timeout applies either way. */
+export async function tmdb<T>(path: string, params: Record<string, string | number | boolean | undefined> = {}, { signal }: { signal?: AbortSignal } = {}): Promise<T> {
   const qs = new URLSearchParams()
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') qs.set(k, String(v))
   const q = qs.toString()
-  let res: Response
   for (let attempt = 0; ; attempt++) {
     const wait = pausedUntil - Date.now()
     if (wait > 5000) throw new TmdbError(429, 'Rate limited; try again shortly')
     if (wait > 0) await sleep(wait)
+    const dl = deadline(TMDB_TIMEOUT_MS, signal)
     try {
-      res = await fetch(`${API}/tmdb${path}${q ? `?${q}` : ''}`)
-    } catch {
-      throw new TmdbError(0, 'Network unavailable')
+      let res: Response
+      try {
+        res = await fetch(`${API}/tmdb${path}${q ? `?${q}` : ''}`, { signal: dl.signal })
+      } catch {
+        throw new TmdbError(0, dl.signal.aborted ? 'Request timed out' : 'Network unavailable')
+      }
+      // Rate-limited (the Worker or TMDB): close the gate for as long as asked, then try again (three goes).
+      if (res.status === 429 && attempt < 2) {
+        const after = Math.min(MAX_PAUSE_S, Math.max(1, Number(res.headers.get('Retry-After')) || 1))
+        pausedUntil = Math.max(pausedUntil, Date.now() + after * 1000)
+        continue
+      }
+      if (!res.ok) throw new TmdbError(res.status, `TMDB ${res.status}: ${await res.text().catch(() => '')}`)
+      try {
+        return (await res.json()) as T
+      } catch (err) {
+        if (dl.signal.aborted) throw new TmdbError(0, 'Request timed out')
+        throw err
+      }
+    } finally {
+      dl.done()
     }
-    if (res.status !== 429) break
-    // Rate-limited (the Worker or TMDB): close the gate for as long as asked.
-    const after = Math.min(MAX_PAUSE_S, Math.max(1, Number(res.headers.get('Retry-After')) || 1))
-    pausedUntil = Math.max(pausedUntil, Date.now() + after * 1000)
-    if (attempt >= 2) break
   }
-  if (!res.ok) throw new TmdbError(res.status, `TMDB ${res.status}: ${await res.text().catch(() => '')}`)
-  return res.json() as Promise<T>
 }
 
 /* ---------- Images ---------------------------------------------------------- */
@@ -481,13 +515,13 @@ export async function getTrending(type: 'movie' | 'tv' | 'all' = 'all', window: 
   return page(raw, type === 'all' ? undefined : type).results
 }
 
-export async function getRecommendations(type: MediaType, id: number): Promise<MediaSummary[]> {
-  return page(await tmdb<RawPage>(`/${type}/${id}/recommendations`), type).results
+export async function getRecommendations(type: MediaType, id: number, signal?: AbortSignal): Promise<MediaSummary[]> {
+  return page(await tmdb<RawPage>(`/${type}/${id}/recommendations`, {}, { signal }), type).results
 }
 
 /** TMDB discover. `params` are passed through (e.g. { with_genres: 18, sort_by: 'popularity.desc' }). */
-export async function discover(type: MediaType, params: Record<string, string | number | boolean> = {}): Promise<Page<MediaSummary>> {
-  return page(await tmdb<RawPage>(`/discover/${type}`, params), type)
+export async function discover(type: MediaType, params: Record<string, string | number | boolean> = {}, signal?: AbortSignal): Promise<Page<MediaSummary>> {
+  return page(await tmdb<RawPage>(`/discover/${type}`, params, { signal }), type)
 }
 
 export async function getWatchProviders(type: MediaType, id: number, region: string): Promise<WatchProviders> {
@@ -544,12 +578,14 @@ export function useTrending(type: 'movie' | 'tv' | 'all' = 'all', window: 'day' 
   return useQuery({ queryKey: ['trending', type, window], queryFn: () => getTrending(type, window), enabled })
 }
 
+/** Key and fetch for a title's recommendations, shared by every screen that asks (one cache entry each). */
+export const recommendationsQuery = (type: MediaType | undefined, id: number | undefined) => ({
+  queryKey: ['recommendations', type, id] as const,
+  queryFn: ({ signal }: { signal: AbortSignal }) => getRecommendations(type!, id!, signal),
+})
+
 export function useRecommendations(type: MediaType | undefined, id: number | undefined) {
-  return useQuery({
-    queryKey: ['recommendations', type, id],
-    queryFn: () => getRecommendations(type!, id!),
-    enabled: !!type && id != null,
-  })
+  return useQuery({ ...recommendationsQuery(type, id), enabled: !!type && id != null })
 }
 
 export function useWatchProviders(type: MediaType | undefined, id: number | undefined, region: string) {
@@ -560,6 +596,12 @@ export function useWatchProviders(type: MediaType | undefined, id: number | unde
   })
 }
 
+/** Key and fetch for a discover list (see recommendationsQuery). */
+export const discoverQuery = (type: MediaType, params: Record<string, string | number | boolean>) => ({
+  queryKey: ['discover', type, params] as const,
+  queryFn: ({ signal }: { signal: AbortSignal }) => discover(type, params, signal),
+})
+
 export function useDiscover(type: MediaType, params: Record<string, string | number | boolean>, enabled = true) {
-  return useQuery({ queryKey: ['discover', type, params], queryFn: () => discover(type, params), enabled })
+  return useQuery({ ...discoverQuery(type, params), enabled })
 }

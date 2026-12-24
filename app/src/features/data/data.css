@@ -1,0 +1,3 @@
+/* /settings/data. The export's "which entries" rows follow a paragraph: keep them as far from it as buttons and
+   summaries are (settings.css .set-btns / .set-dl), so the first row's rule doesn't sit on the text. */
+.set-p + .setrows.data-rows { margin-top: 18px; }

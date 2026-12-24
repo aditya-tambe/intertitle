@@ -25,7 +25,8 @@ export function screenName(pathname: string): ScreenName {
   if (pathname.startsWith('/shelf') || pathname.startsWith('/watchlist')) return 'shelf'
   if (pathname.startsWith('/stats') || pathname.startsWith('/year/')) return 'stats'
   if (pathname.startsWith('/settings')) return 'settings'
-  if (pathname.startsWith('/film/') || pathname.startsWith('/show/')) return 'film'
+  // person pages behave like title pages: pushed over the screen, tab bar hidden on phones, open for shared links
+  if (pathname.startsWith('/film/') || pathname.startsWith('/show/') || pathname.startsWith('/person/')) return 'film'
   if (pathname.startsWith('/welcome')) return 'welcome'
   return 'other'
 }

@@ -6,6 +6,27 @@
 .you-rev.is-spoiler { filter: blur(8px); user-select: none; pointer-events: none; }
 html.rm .you-rev { transition: none; }
 
+/* the director / creator names in the hero's meta line open their page (.fh-type itself lets taps through to the art) */
+.fh-meta .fh-who {
+  pointer-events: auto; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: .22em;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); border-radius: 4px;
+}
+@media (hover: hover) { .fh-meta .fh-who:hover { text-decoration-color: currentColor; } }
+
+/* cast cards that open a person's page */
+.cast-link { border-radius: 14px; -webkit-tap-highlight-color: transparent; }
+.cast-link .cast-img { transition: transform .25s var(--spring, ease); }
+@media (hover: hover) { .cast-link:hover .cast-img { transform: scale(1.04) rotate(-1.5deg); } }
+.cast-link:active .cast-img { transform: scale(.97); }
+@media (hover: hover) { .cast-link:hover .cast-n { text-decoration: underline; text-underline-offset: .2em; } }
+html.rm .cast-link .cast-img { transition: none; transform: none; }
+
+/* the note on a want-list title, under the hero's buttons */
+.fh-note { position: relative; z-index: 2; margin: 14px 0 0; max-width: 34em; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.fh-note-t { font: italic 500 1.0625rem/1.35 var(--display); overflow-wrap: anywhere; }
+.fh-note-e { flex: none; }
+@media (min-width: 1000px) { .fh-note-t { font-size: 1.25rem; } }
+
 /* loading / not found */
 .film-loading .fh-act { margin-top: 8px; }
 .page .blk > .fh-act { flex-wrap: wrap; }

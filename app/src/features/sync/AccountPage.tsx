@@ -5,10 +5,12 @@
  *  - signed in: who, last synced, waiting, sync now, sign out (keep a copy here / erase it).
  */
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { Link } from 'react-router'
 import { useMeta } from '../../db/meta'
 import { pendingCount } from '../../db/outbox'
 import { formatClock, formatFullDate, toLocalDate, today } from '../../lib/dates'
 import { deviceWord } from '../../lib/device'
+import { paths } from '../../lib/routes'
 import { plural } from '../../lib/text'
 import { useOnline } from '../../lib/useOnline'
 import { Seg } from '../../look/Seg'
@@ -125,6 +127,9 @@ function SignedOut({ authError, local }: { authError: string | null; local: Loca
         <>
           <p className="set-p">
             {local.name}, your diary lives only on this device. a lost {deviceWord()} or a cleared browser would take it with it. sign in and everything here uploads to your account, then stays in step on every device.
+          </p>
+          <p className="set-p">
+            <Link to={`${paths.data}#backup`}>or download a backup file →</Link>
           </p>
           {needsHomeScreen() && <p className="set-p">on iphone, until you sign in: add love, cinema to your home screen (share → add to home screen) so safari doesn't clear it after a week away.</p>}
         </>

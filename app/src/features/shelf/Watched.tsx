@@ -24,6 +24,7 @@ import { useStable } from '../diary/useStable'
 import { placeShPill } from './pill'
 import { Spines } from './Spines'
 import { useOwnMenu } from './useOwnMenu'
+import { takeOffLabel } from './words'
 
 const CHUNK = 60
 const SORTS: [ShelfSort, string][] = [
@@ -174,17 +175,16 @@ export function Watched({ items, view, setView }: Props) {
     announce(`${lab(SORTS, p.sort ?? view.sort)}, ${filterWords({ ...view, ...p })}`)
   }
   const openSort = (anchor: HTMLElement) => {
-    const ck = (on: boolean) => (on ? ' ✓' : '')
     const items: MenuItem[] = [
       { section: 'sort' },
-      ...SORTS.map(([v, l]) => ({ label: `${l}${ck(view.sort === v)}`, run: pickView({ sort: v }, anchor) })),
+      ...SORTS.map(([v, l]) => ({ label: l, checked: view.sort === v, run: pickView({ sort: v }, anchor) })),
       { section: 'show' },
-      ...TYPES.map(([v, l]) => ({ label: `${l}${ck(view.type === v && view.show === 'all')}`, run: pickView({ type: v, show: 'all' }, anchor) })),
-      ...SHOWS.map(([v, l]) => ({ label: `${l}${ck(view.show === v)}`, run: pickView({ show: view.show === v ? 'all' : v }, anchor) })),
+      ...TYPES.map(([v, l]) => ({ label: l, checked: view.type === v && view.show === 'all', run: pickView({ type: v, show: 'all' }, anchor) })),
+      ...SHOWS.map(([v, l]) => ({ label: l, checked: view.show === v, run: pickView({ show: view.show === v ? 'all' : v }, anchor) })),
     ]
     if (decades.length > 1) {
-      items.push({ section: 'decade' }, { label: `any decade${ck(view.decade === 'all')}`, run: pickView({ decade: 'all' }, anchor) })
-      for (const d of decades) items.push({ label: `${d.decade}s (${d.count})${ck(view.decade === d.decade)}`, run: pickView({ decade: d.decade }, anchor) })
+      items.push({ section: 'decade' }, { label: 'any decade', checked: view.decade === 'all', run: pickView({ decade: 'all' }, anchor) })
+      for (const d of decades) items.push({ label: `${d.decade}s (${d.count})`, checked: view.decade === d.decade, run: pickView({ decade: d.decade }, anchor) })
     }
     openMenu(items, { at: anchor, title: '' })
   }
@@ -284,7 +284,7 @@ export function Watched({ items, view, setView }: Props) {
         },
         { label: s.type === 'tv' ? 'show page' : 'film page', icon: 'arrow', run: () => navigate(detailPathForKey(s.key)) },
         { label: 'share', icon: 'share', run: () => void shareTitle(s.key, titleLine(s.media)) },
-        { label: `take off shelf (${s.count})`, icon: 'trash', run: () => void takeOff(s) },
+        { label: takeOffLabel(s.count), icon: 'trash', run: () => void takeOff(s) },
       ],
       { at, title: s.media.title },
     )

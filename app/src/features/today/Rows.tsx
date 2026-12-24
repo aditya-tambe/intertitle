@@ -16,6 +16,7 @@ import { starWords } from '../../look/starText'
 import { Img } from '../../look/type'
 import { parseLocalDate } from '../../lib/dates'
 import { mainTitle } from '../../lib/text'
+import { settled } from './forYou'
 import { DAYS, fmtDay } from './logic'
 import type { TodayData } from './useToday'
 
@@ -54,9 +55,11 @@ export function WeekStrip({ d }: { d: TodayData }) {
       </div>
       <p className="cap">{n ? `${n} logged in the last seven days.` : 'quiet week. the films can wait. (they cannot.)'}</p>
       <div className="car">
-        <div className="car-track strip" role="list" aria-label="Recent logs" ref={track}>
+        {/* a labelled group, not a list: each frame must stay a link (a listitem role would replace it), and a wrapper
+            per frame would break the strip's :first-child / :last-child ends */}
+        <div className="car-track strip" role="group" aria-label="Recent logs" ref={track}>
           {!n ? (
-            <div role="listitem" className="fr-firstw">
+            <div className="fr-firstw">
               <button type="button" className="frame fr-first" data-open-log="">
                 <span className="fr-img fr-dash" aria-hidden="true">
                   <Icon name="plus" />
@@ -81,7 +84,7 @@ function Frame({ e, d }: { e: Entry; d: TodayData }) {
   const stars = (e.rating ?? 0) / 2
   const src = backdropUrl(t?.backdropPath, 'w1280') ?? posterUrl(t?.posterPath, 'w500')
   return (
-    <Link role="listitem" className="frame" to={detailPathForKey(e.mediaKey)} data-key={e.mediaKey} aria-label={`${title}, ${fmtDay(e.watchedOn, d.fd)}, ${starWords(stars)}`}>
+    <Link className="frame" to={detailPathForKey(e.mediaKey)} data-key={e.mediaKey} aria-label={`${title}, ${fmtDay(e.watchedOn, d.fd)}, ${starWords(stars)}`}>
       <span className="fr-img shape">{src ? <Img className="fade" src={src} alt="" loading="lazy" /> : null}</span>
       <span className="fr-cap">
         <b>
@@ -103,7 +106,8 @@ export function Loved({ d }: { d: TodayData }) {
   const p = seed ? parseMediaKey(seed) : null
   const recs = useRecommendations(online ? p?.type : undefined, p?.tmdbId)
   const t = seed ? d.info(seed) : undefined
-  const list = (recs.data ?? []).filter((r) => !d.seen.has(r.key) && r.posterPath).slice(0, 10)
+  // nothing still in cinemas here either, nor anything you said wasn't for you
+  const list = (recs.data ?? []).filter((r) => !d.seen.has(r.key) && !d.hidden.has(r.key) && r.posterPath && settled(r, d.fd)).slice(0, 10)
   if (!seed || !t || !list.length) return null
   return (
     <section className="blk dark loved-blk car-host" aria-labelledby="lv-h">

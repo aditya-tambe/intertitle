@@ -24,8 +24,10 @@ img.no-fade { opacity: 1 !important; transition: none !important; }
   font: 800 .6875rem/1 var(--sans); letter-spacing: .12em; text-transform: uppercase;
   text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px;
 }
+.pop-menu .pm-g { display: grid; }
 .pop-menu .pm-sec { padding: 10px 12px 4px; font: 800 .6875rem/1 var(--sans); letter-spacing: .2em; text-transform: uppercase; }
-.pop-menu .pm-sec ~ .pm-sec { margin-top: 4px; border-top: 2px solid color-mix(in srgb, var(--paper) 25%, transparent); padding-top: 12px; }
+.pop-menu .pm-g ~ .pm-g > .pm-sec { margin-top: 4px; border-top: 2px solid color-mix(in srgb, var(--paper) 25%, transparent); padding-top: 12px; }
+.pop-menu .pm-ck { margin-left: auto; padding-left: 12px; }
 
 /* hero cut-outs (core.heroArt figures, plus the shelf fan): placed absolutely by each screen below */
 .page .giant .hero-art, .page .m-art .hero-art, .page .stats-hero .hero-art { position: absolute; z-index: 1; margin: 0; pointer-events: none; }
@@ -98,6 +100,14 @@ img.no-fade { opacity: 1 !important; transition: none !important; }
   font-variant-numeric: tabular-nums;
 }
 .page .sticker.stk.m-count b { font: 560 1.4375rem/.8 var(--display); font-variation-settings: "SOFT" 100, "WONK" 1; letter-spacing: -.03em; }
+/* D17: the count follows its month's full stop. In the flex row it sat after the giant's 70% box, so a short word
+   capped by --gmax left it floating 60–200px away, a different gap for every month. Anchored to the "." instead;
+   browsers without anchor positioning keep the row. */
+@supports (anchor-name: --m) {
+  .m-head { position: relative; anchor-scope: --mdot; }
+  .m-head .giant .gl:last-child .ch:last-child { anchor-name: --mdot; }
+  .page .sticker.stk.m-count { position: absolute; position-anchor: --mdot; left: calc(anchor(right) + 2px); top: calc(anchor(top) - 4px); transform: rotate(8deg) translateY(-30%); }
+}
 .m-yr { margin-top: 6px; }
 .m-art { display: none; }
 
@@ -135,6 +145,49 @@ img.no-fade { opacity: 1 !important; transition: none !important; }
 .feat a.dtitle::after { content: ""; position: absolute; inset: 0; z-index: 1; }
 .feat .dmore { position: relative; z-index: 3; width: 44px; height: 44px; }
 .d-empty-act { margin: 18px 0 0; }
+
+/* binges (F4): a show's entries on one day fold into one run row over a little pile of prints; it opens to the
+   episodes, hung off a thread under it */
+.dpw.run-pile { isolation: isolate; }
+.dpw.run-pile .dposter { position: relative; z-index: 1; }
+.dmonth .dposter.run-sheet { position: absolute; left: 0; top: 0; z-index: 0; background: var(--bg); box-shadow: inset 0 0 0 2px var(--fg); transform: translate(1px, -8px) rotate(5deg); }
+.dmonth .dposter.run-sheet + .run-sheet { background: var(--fg); box-shadow: 0 0 0 2px var(--bg); transform: translate(0, -4px) rotate(2deg); }
+.run-stars { display: inline-flex; align-items: center; gap: 6px; }
+.page .sticker.stk.stamp.run-x { --sr: 6deg; z-index: 2; font-variant-numeric: tabular-nums; text-transform: none; }
+.dmonth button.dtitle {
+  display: block; width: 100%; margin: 0; padding: 0; border: 0; background: none; color: inherit; cursor: pointer;
+  font-family: var(--display); font-weight: 560; text-align: left; text-transform: lowercase;
+  font-variation-settings: "SOFT" 100, "WONK" 1, "opsz" 144; letter-spacing: -.02em;
+}
+.dmonth button.dtitle::after { content: ""; position: absolute; inset: 0; z-index: 1; }
+.run-n {
+  display: inline-flex; justify-self: start; width: max-content; max-width: 100%; align-items: center; gap: 6px; min-height: 30px; margin-top: 10px; padding: 0 12px;
+  border: 2px solid var(--fg); border-radius: 999px; font: 800 .6875rem/1 var(--sans); letter-spacing: .1em; text-transform: uppercase;
+}
+:where(html[data-tone="calm"]) .run-n { text-transform: none; letter-spacing: .02em; font-size: .8125rem; font-weight: 700; }
+.run-chev { display: inline-block; transition: transform .35s var(--spring); }
+.drun.run-open .run-n { background: var(--fg); color: var(--bg); }
+.drun.run-open .run-chev { transform: rotate(180deg); }
+@media (hover: hover) { .drun:not(.run-open) .sr-top:hover .run-n { background: var(--fg); color: var(--bg); } }
+
+/* the episodes of an open run: no day, no poster; the unit is the title, on a thread from the run's pile */
+.run-ep { border-top: 0; animation: ep-in .42s var(--spring) both; animation-delay: calc(var(--k, 0) * 26ms); }
+@keyframes ep-in { from { opacity: 0; transform: translateY(-10px); } }
+.drow-n.run-ep .sr-top { grid-template-columns: 64px minmax(0, 1fr) 44px; padding: 8px 8px 10px; align-items: center; }
+.ep-thread { position: relative; align-self: stretch; justify-self: center; width: 3px; margin: -9px 0 -11px; background: var(--fg); border-radius: 2px; }
+.ep-thread::after { content: ""; position: absolute; left: 50%; top: 50%; width: 13px; height: 13px; border-radius: 50%; background: var(--bg); box-shadow: inset 0 0 0 3px var(--fg); transform: translate(-50%, -50%); }
+.run-ep:not(:has(+ .run-ep)) .ep-thread { margin-bottom: 0; bottom: auto; height: calc(50% + 9px); align-self: start; }
+.run-ep:not(:has(+ .run-ep)) .ep-thread::after { top: 100%; }
+.dmonth .ep-t { font-size: 1.25rem; line-height: 1; letter-spacing: -.01em; }
+.run-ep .dmeta { margin-top: 4px; }
+.run-ep .ep-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-ep:not(:has(+ .run-ep)) { padding-bottom: 6px; }
+/* the row after an open run gets its rule back */
+.run-ep + .swipe-row:not(.run-ep) { border-top-width: 2px; }
+
+/* the "no date" section: rows without a day numeral */
+.drow-n.nodate .sr-top { grid-template-columns: 64px minmax(0, 1fr) 44px; }
+.d-undated .m-yr { max-width: 34ch; margin-top: 8px; }
 
 @container diary (max-width: 340px) {
   .drow-n .sr-top { grid-template-columns: 64px minmax(140px, 1fr) 44px; }
@@ -279,6 +332,10 @@ img.no-fade { opacity: 1 !important; transition: none !important; }
   .dpw { width: 92px; }
   .dmonth .dposter { width: 92px; height: 138px; }
   .dmonth .dtitle { font-size: 36px; }
+  .drow-n.nodate .sr-top { grid-template-columns: 92px minmax(0, 1fr) 44px; }
+  .drow-n.run-ep .sr-top { grid-template-columns: 92px minmax(0, 1fr) 44px; gap: 16px; padding: 10px 8px 12px; }
+  .dmonth .ep-t { font-size: 1.75rem; }
+  .dmonth .dposter.run-sheet { transform: translate(10px, -7px) rotate(6deg); }
 
   /* shelf */
   .sh-tabs [role="tab"] { font-size: 64px; padding: 2px 18px 8px; }

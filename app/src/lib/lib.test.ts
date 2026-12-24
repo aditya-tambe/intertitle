@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { addDays, addMonths, daysBetween, formatStampDate, groupByMonth, isFuture, isValidLocalDate, monthCells, watchedPhrase, weekStartOf } from './dates'
 import { coverSpec, fitSpineTitle, hash, layoutShelf, nbHyphen, rowSpecs } from './covers'
 import { fold, matchesQuery, normTitle, titleSimilarity, unitLabel } from './text'
-import { countryFromLocale } from './region'
+import { autoRegion, countryFromLocale, countryFromTimeZone } from './region'
 import { detailPathForKey } from './routes'
 import { fitImageUrl } from './tmdb'
 
@@ -80,6 +80,25 @@ describe('region + routes', () => {
   it('reads the country from a locale', () => {
     expect(countryFromLocale('en-IN')).toBe('IN')
     expect(countryFromLocale('ja')).toBeNull()
+  })
+  it('reads the country from a time zone, old names included', () => {
+    expect(countryFromTimeZone('Asia/Kolkata')).toBe('IN')
+    expect(countryFromTimeZone('Asia/Calcutta')).toBe('IN')
+    expect(countryFromTimeZone('Europe/London')).toBe('GB')
+    expect(countryFromTimeZone('America/Sao_Paulo')).toBe('BR')
+    expect(countryFromTimeZone('Australia/Lord_Howe')).toBe('AU')
+    expect(countryFromTimeZone('UTC')).toBeNull()
+    expect(countryFromTimeZone('Etc/GMT+5')).toBeNull()
+    expect(countryFromTimeZone(null)).toBeNull()
+  })
+  it('puts the time zone before the language for automatic', () => {
+    // an Indian phone set to English (US)
+    expect(autoRegion({ timeZone: 'Asia/Kolkata', languages: ['en-US'] })).toEqual({ country: 'IN', from: 'zone' })
+    expect(autoRegion({ timeZone: 'Asia/Calcutta', languages: ['en-GB'] }).country).toBe('IN')
+    // a zone that says nothing falls back to the language, then india
+    expect(autoRegion({ timeZone: 'UTC', languages: ['en-US'] })).toEqual({ country: 'US', from: 'language' })
+    expect(autoRegion({ timeZone: null, languages: ['ja', undefined] })).toEqual({ country: 'IN', from: 'default' })
+    expect(autoRegion({ timeZone: 'America/New_York', languages: ['hi-IN'] }).country).toBe('US')
   })
   it('maps media keys to detail paths', () => {
     expect(detailPathForKey('movie:603')).toBe('/film/603')

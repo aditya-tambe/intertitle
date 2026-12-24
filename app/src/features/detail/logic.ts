@@ -28,6 +28,15 @@ export function latestEntry(entries: Entry[]): Entry | undefined {
   return best
 }
 
+/**
+ * The entry your verdict (the stars, the hero badge) comes from, given entries newest first. A film: the latest log.
+ * A show: the latest log with stars, since most episode logs are quick ones without any, and one of those shouldn't
+ * turn the page "unrated."
+ */
+export function verdictEntry(type: 'movie' | 'tv', entries: Entry[]): Entry | undefined {
+  return type === 'tv' ? (entries.find((e) => e.rating) ?? entries[0]) : entries[0]
+}
+
 /** Your average rating across rated entries (null when none are rated). */
 export function averageFor(entries: Entry[]): number | null {
   return averageRating(entries.map((e) => e.rating))
@@ -220,6 +229,24 @@ export function showProgress(idx: WatchIndex, seasons: Season[]): SeasonProgress
   return { watched, total, complete: total > 0 && watched >= total }
 }
 
+/**
+ * What "mark season watched" logs. A season that has finished airing is one season-level entry (one diary row, one
+ * log in Today and the stats; the episodes read as "watched with the season"). A season still airing can't be
+ * covered whole, so its aired, unwatched episodes are logged one by one. null: nothing left to mark.
+ */
+export function seasonMarkPlan(
+  idx: WatchIndex,
+  season: number,
+  episodes: Episode[] | null,
+  now: LocalDate = today(),
+): { kind: 'season' } | { kind: 'episodes'; episodes: Episode[] } | null {
+  if (idx.show || idx.seasons.has(season)) return null
+  if (!episodes || episodes.length === 0) return { kind: 'season' }
+  const todo = episodesToMark(idx, season, episodes, now)
+  if (!todo.length) return null
+  return episodes.every((ep) => hasAired(ep, now)) ? { kind: 'season' } : { kind: 'episodes', episodes: todo }
+}
+
 /** "Mark season watched": aired episodes with no own entry and not covered, in order. */
 export function episodesToMark(idx: WatchIndex, season: number, episodes: Episode[], now: LocalDate = today()): Episode[] {
   return episodes
@@ -392,15 +419,29 @@ export function fmtRuntime(m: number | null | undefined): string {
   return h ? `${h}h${r ? ` ${r}m` : ''}` : `${r}m`
 }
 
-/** year · runtime · director (film) / year · seasons · created by (show) */
-export function metaLine(m: Media): string {
+/**
+ * The hero's meta line in parts, so the people in it can be links: `lead` "1999 · 2h 16m", `people` (the first two
+ * directors, joined " & "; a show's first creator) and `by` ("created by " for a show, else '').
+ */
+export function metaParts(m: Media): { lead: string; by: string; people: string[] } {
   const tv = m.type === 'tv'
   const n = m.numberOfSeasons ?? m.seasons?.length ?? 0
-  const bits = [
-    m.year ? String(m.year) : '',
-    tv ? (n ? `${n} season${n > 1 ? 's' : ''}` : 'series') : fmtRuntime(m.runtime),
-    m.directors?.length ? (tv ? `created by ${m.directors[0]}` : m.directors.slice(0, 2).join(' & ')) : '',
-  ]
-  return bits.filter(Boolean).join(' · ')
+  const lead = [m.year ? String(m.year) : '', tv ? (n ? `${n} season${n > 1 ? 's' : ''}` : 'series') : fmtRuntime(m.runtime)].filter(Boolean).join(' · ')
+  const people = (m.directors ?? []).slice(0, tv ? 1 : 2)
+  return { lead, by: tv && people.length ? 'created by ' : '', people }
+}
+
+/** year · runtime · director (film) / year · seasons · created by (show) */
+export function metaLine(m: Media): string {
+  const { lead, by, people } = metaParts(m)
+  return [lead, people.length ? `${by}${people.join(' & ')}` : ''].filter(Boolean).join(' · ')
+}
+
+/**
+ * The person each name in the meta line links to: matched by name among the title's directors / creators from TMDB,
+ * null when the name isn't there (the cached Media only stores names).
+ */
+export function linkPeople<P extends { name: string }>(names: string[], makers: readonly P[] | undefined): { name: string; person: P | null }[] {
+  return names.map((name) => ({ name, person: makers?.find((p) => p.name === name) ?? null }))
 }
 

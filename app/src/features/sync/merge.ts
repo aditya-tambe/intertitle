@@ -124,6 +124,9 @@ export function entryFromRecord(rec: EntryRecord): Entry | null {
     createdAt: num(d.createdAt, Number(rec.updated_at) || 0),
     updatedAt: Number(rec.updated_at) || 0,
     deletedAt: rec.deleted_at == null ? null : Number(rec.deleted_at),
+    // only when set, so rows without them compare equal to what older versions wrote
+    ...(d.source === 'letterboxd' ? { source: 'letterboxd' as const } : {}),
+    ...(numOrNull(d.exportedAt) != null ? { exportedAt: numOrNull(d.exportedAt)! } : {}),
   }
 }
 

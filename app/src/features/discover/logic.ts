@@ -289,3 +289,20 @@ export function watchlistNoun(rows: Pick<WatchlistRow, 'type'>[], type: Watchlis
   if (type === 'tv' || (rows.length && rows.every((r) => r.type === 'tv'))) return plural(n, 'show')
   return plural(n, 'title')
 }
+
+/**
+ * The shows worth asking continueWatching about: ones with a season or episode log, newest activity first, at most
+ * `limit` (so a long imported diary only loads a handful of shows' seasons).
+ */
+export function showsInProgress(entries: Pick<Entry, 'mediaKey' | 'season' | 'watchedOn' | 'deletedAt'>[], limit = 8): string[] {
+  const latest = new Map<string, string>()
+  for (const e of entries) {
+    if (e.deletedAt || e.season == null || !e.mediaKey.startsWith('tv:')) continue
+    const cur = latest.get(e.mediaKey)
+    if (!cur || e.watchedOn > cur) latest.set(e.mediaKey, e.watchedOn)
+  }
+  return [...latest]
+    .sort((a, b) => (a[1] !== b[1] ? (a[1] > b[1] ? -1 : 1) : a[0] < b[0] ? -1 : 1))
+    .slice(0, limit)
+    .map(([k]) => k)
+}

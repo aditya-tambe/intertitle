@@ -236,6 +236,21 @@ export function stampAfter(prev: number | null | undefined): number {
   return typeof prev === 'number' && Number.isFinite(prev) && prev >= t ? prev + 1 : t
 }
 
+/** Stamp entries as sent to Letterboxd. Each change syncs, so another device won't export them again. */
+export async function markExported(ids: string[], at = now()): Promise<void> {
+  if (!ids.length) return
+  await db.transaction('rw', db.entries, db.outbox, async () => {
+    const queued: { table: 'entries'; rowKey: string; at: number }[] = []
+    for (const row of await db.entries.bulkGet(ids)) {
+      if (!row) continue
+      const t = stampAfter(row.updatedAt)
+      await db.entries.update(row.id, { exportedAt: at, updatedAt: t })
+      queued.push({ table: 'entries', rowKey: row.id, at: t })
+    }
+    await queueMany(queued)
+  })
+}
+
 /** Soft delete. Undo with restoreEntry(id). */
 export function deleteEntry(id: string): Promise<void> {
   return updateEntry(id, { deletedAt: now() })

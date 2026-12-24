@@ -16,15 +16,21 @@ export function useRatePause(on: boolean): boolean {
   return on && paused
 }
 
-/** The import's headline once it's done: "1,284 films, 212 reviews and 96 maybes. all moved in." */
-export function doneLine(st: Extract<ImportState, { s: 'done' }>): string {
+/**
+ * The import's headline once it's done: "1,284 entries, 212 reviews and 96 maybes. all moved in." Films that
+ * weren't matched (and haven't been picked or skipped by hand since) are owned up to: "… 3 films still need a hand."
+ */
+export function doneLine(st: Pick<Extract<ImportState, { s: 'done' }>, 'summary' | 'resolved'>): string {
   const { summary } = st
-  if (!summary.created && !summary.watchlistAdded) return 'nothing new: it was all here already.'
   const n = (v: number, one: string, many = `${one}s`) => `${v.toLocaleString('en-GB')} ${v === 1 ? one : many}`
+  const left = summary.unmatched.filter((f) => !st.resolved[f.key]).length
+  const skipped = summary.unmatched.some((f) => st.resolved[f.key] === 'skipped')
+  const tail = left ? `${n(left, 'film')} still need${left === 1 ? 's' : ''} a hand.` : skipped ? 'everything else moved in.' : 'all moved in.'
+  if (!summary.created && !summary.watchlistAdded) return left ? `nothing new moved in. ${tail}` : 'nothing new: it was all here already.'
   const parts: string[] = []
   if (summary.created) parts.push(n(summary.created, 'entry', 'entries'))
   if (summary.reviewsAttached) parts.push(n(summary.reviewsAttached, 'review'))
   if (summary.watchlistAdded) parts.push(n(summary.watchlistAdded, 'maybe'))
   const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]
-  return `${list}. all moved in.`
+  return `${list}. ${tail}`
 }

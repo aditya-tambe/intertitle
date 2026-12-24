@@ -318,10 +318,77 @@ function tally(entries: Entry[], media: Map<string, Media>, pick: (m: Media) => 
 
 /** Top film directors by distinct films. */
 export const topDirectors = (entries: Entry[], media: Map<string, Media>, n = 10) => rank(tally(entries, media, (m) => m.directors, true), n)
+/**
+ * TMDB gives shows paired genres ("Action & Adventure") where films get one each. Count a show under the film
+ * words instead, or "action & adventure" sits as a third bubble beside "action" and "adventure".
+ */
+const TV_GENRES: Record<string, string[]> = { 'Action & Adventure': ['Action', 'Adventure'], 'Sci-Fi & Fantasy': ['Science Fiction', 'Fantasy'], 'War & Politics': ['War'] }
+export const filmGenres = (genres: string[] | undefined) => [...new Set((genres ?? []).flatMap((g) => TV_GENRES[g] ?? [g]))]
 /** Top genres by distinct titles. */
-export const topGenres = (entries: Entry[], media: Map<string, Media>, n = 8) => rank(tally(entries, media, (m) => m.genres), n)
+export const topGenres = (entries: Entry[], media: Map<string, Media>, n = 8) => rank(tally(entries, media, (m) => filmGenres(m.genres)), n)
 /** Top countries by distinct titles. */
 export const topCountries = (entries: Entry[], media: Map<string, Media>, n = 8) => rank(tally(entries, media, (m) => m.countries), n)
+
+/** TMDB codes that aren't ISO 639-1, or that Intl names unhelpfully. 'xx' = no language (silent films, mostly). */
+const LANG_FIX: Record<string, string | null> = { cn: 'Cantonese', zh: 'Mandarin', xx: null, sh: 'Serbo-Croatian' }
+/** 'hi' → 'Hindi', 'ml' → 'Malayalam' (English names, so the list reads the same on every phone); null when unknown. */
+export function languageName(code: string | undefined | null): string | null {
+  if (!code) return null
+  const c = code.toLowerCase()
+  if (c in LANG_FIX) return LANG_FIX[c]
+  try {
+    const name = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'none' }).of(c)
+    return name && name.toLowerCase() !== c ? name : null
+  } catch {
+    return null
+  }
+}
+/**
+ * The language a title was made in: its original language (TMDB's code), else the first spoken one. One per title,
+ * so a Hindi film with an English song doesn't count twice; for Indian cinema this says more than the country.
+ */
+export const titleLanguage = (m: Media): string | null => languageName(m.originalLanguage) ?? m.languages?.[0] ?? null
+/** Top original languages by distinct titles. */
+export const topLanguages = (entries: Entry[], media: Map<string, Media>, n = 8) =>
+  rank(tally(entries, media, (m) => { const l = titleLanguage(m); return l ? [l] : undefined }), n)
+
+/* ---------- TV ----------------------------------------------------------- */
+
+export interface ShowTally {
+  mediaKey: string
+  /** Episode entries (a season or whole-show entry counts its episodes when known). */
+  episodes: number
+  minutes: number
+  /** Every entry for the show. */
+  logs: number
+}
+
+/** Episodes a TV entry stands for: 1 for an episode, the season's count for a season, the show's for a whole show. */
+export function entryEpisodes(e: Entry, m: Media | undefined): number {
+  if (e.episode != null) return 1
+  if (!m) return 0
+  if (e.season != null) {
+    const s = m.seasons?.find((x) => x.number === e.season)
+    return s?.episodes?.length || s?.episodeCount || 0
+  }
+  return m.numberOfEpisodes ?? m.seasons?.reduce((a, s) => a + (s.episodeCount || 0), 0) ?? 0
+}
+
+/** Shows in the period, most episodes first (then most minutes, then title key). */
+export function topShows(entries: Entry[], media: Map<string, Media>, n = 5): ShowTally[] {
+  const by = new Map<string, ShowTally>()
+  for (const e of entries) {
+    if (!isAlive(e)) continue
+    const m = media.get(e.mediaKey)
+    if (!(m ? m.type === 'tv' : e.mediaKey.startsWith('tv:'))) continue
+    const t = by.get(e.mediaKey) ?? { mediaKey: e.mediaKey, episodes: 0, minutes: 0, logs: 0 }
+    t.episodes += entryEpisodes(e, m)
+    t.minutes += entryMinutes(e, m)
+    t.logs++
+    by.set(e.mediaKey, t)
+  }
+  return [...by.values()].sort((a, b) => b.episodes - a.episodes || b.minutes - a.minutes || a.mediaKey.localeCompare(b.mediaKey)).slice(0, n)
+}
 
 export interface DecadeCount {
   decade: number
@@ -428,10 +495,21 @@ export interface StatsSummary {
   directors: Ranked[]
   genres: Ranked[]
   countries: Ranked[]
+  /** Original languages, by distinct titles. */
+  languages: Ranked[]
+  /** Shows, most episodes first. */
+  shows: ShowTally[]
+  /** TV alone: episodes watched (seasons and whole shows count theirs) and rounded hours. */
+  tv: { episodes: number; hours: number }
   decades: DecadeCount[]
   streak: Streak
   /** The previous year's hours (single year only), for the runtime dial. */
   previousHours: number | null
+  /**
+   * Hours to compare this year's with (single year only): the whole previous year for a past year, and the previous
+   * year up to the same date while the year is still running. null when there's nothing to compare with.
+   */
+  compareHours: number | null
   /** Year of the first entry ever (for "412 in the archive since 2019"). */
   since: number | null
   /** All-time log count. */
@@ -444,10 +522,18 @@ export function computeStats(entries: Entry[], media: Map<string, Media>, year: 
   const datedLive = live.filter(isDated)
   const first = (datedLive.length ? datedLive : live).reduce<string | null>((a, e) => (a == null || e.watchedOn < a ? e.watchedOn : a), null)
   let previousHours: number | null = null
+  let compareHours: number | null = null
   if (year !== 'all') {
     const prev = entriesIn(live, year - 1)
     previousHours = prev.length ? totals(prev, media).hours : null
+    const now = opts.now ?? todayDate()
+    const running = yearOf(now) === year
+    const upTo = `${year - 1}${now.slice(4)}`
+    const prevToDate = running ? prev.filter((e) => e.watchedOn <= upTo) : prev
+    compareHours = prevToDate.length ? totals(prevToDate, media).hours : null
   }
+  const shows = topShows(list, media, 100)
+  const tvMinutes = shows.reduce((a, t) => a + t.minutes, 0)
   return {
     year,
     totals: totals(list, media),
@@ -458,9 +544,13 @@ export function computeStats(entries: Entry[], media: Map<string, Media>, year: 
     directors: topDirectors(list, media, 10),
     genres: topGenres(list, media, 8),
     countries: topCountries(list, media, 8),
+    languages: topLanguages(list, media, 50),
+    shows: shows.slice(0, 5),
+    tv: { episodes: shows.reduce((a, t) => a + t.episodes, 0), hours: Math.round(tvMinutes / 60) },
     decades: decades(list, media),
     streak: longestStreak(list),
     previousHours,
+    compareHours,
     since: first ? yearOf(first) : null,
     archive: live.length,
   }
@@ -471,6 +561,12 @@ export function busiestMonth(months: number[]): number {
   let best = -1
   for (let i = 0; i < months.length; i++) if (months[i] > 0 && (best < 0 || months[i] > months[best])) best = i
   return best
+}
+
+/** Change in hours on the comparison period as a whole percentage, or null when there's nothing to compare. */
+export function hoursChange(hours: number, compare: number | null): number | null {
+  if (compare == null || compare <= 0) return null
+  return Math.round(((hours - compare) / compare) * 100)
 }
 
 /** Rewatch share as a whole percentage. */

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Entry } from '../../db/db'
 import { cleanTag, dateWord, dayChips, defaultDate, draftFromEntry, entryFields, freshDraft, isDirty, numText, saveText } from './draft'
+import { parseKept } from './keep'
+import { UNDATED_TAG } from '../stats/compute'
 
 const at = (s: string) => new Date(s) // local time
 
@@ -90,5 +92,32 @@ describe('drafts', () => {
   })
   it('cleans tags', () => {
     expect(cleanTag('  #Cosy, ')).toBe('cosy')
+  })
+  it('"some time ago" saves with the undated tag, and reads back as the chip, not a tag', () => {
+    const d = { ...freshDraft('movie:1'), date: '2026-12-05', undated: true, tags: ['ozu'] }
+    const f = entryFields(d, { unit: { kind: 'show' }, rewatch: false }, '2026-12-05')
+    expect(f).toMatchObject({ watchedOn: '2026-12-05', tags: ['ozu', UNDATED_TAG] })
+    const back = draftFromEntry({ ...entry, ...f, season: null, episode: null })
+    expect(back).toMatchObject({ undated: true, tags: ['ozu'] })
+    // picking a real day drops the tag
+    expect(entryFields({ ...back, undated: false }, { unit: { kind: 'show' }, rewatch: false }, '2026-12-05').tags).toEqual(['ozu'])
+    expect(isDirty({ ...back, undated: false }, back)).toBe(true)
+    expect(saveText({ rating: 4, liked: false, date: '2026-12-05', undated: true }).text).toBe('log · ★★★★ · some time ago')
+  })
+})
+
+describe('kept drafts', () => {
+  const d = { ...freshDraft('movie:1'), review: 'half a thought' }
+  const raw = (sig: string, at: number, draft: unknown = d) => JSON.stringify({ sig, at, draft })
+  it('come back for the same sheet only, and not stale', () => {
+    const now = 1_000_000_000
+    expect(parseKept(raw('movie:1|||', now - 1000), 'movie:1|||', now)).toMatchObject({ key: 'movie:1', review: 'half a thought' })
+    expect(parseKept(raw('movie:2|||', now - 1000), 'movie:1|||', now)).toBeNull()
+    expect(parseKept(raw('movie:1|||', now - 25 * 36e5), 'movie:1|||', now)).toBeNull()
+  })
+  it('ignore junk', () => {
+    expect(parseKept(null, 'x')).toBeNull()
+    expect(parseKept('{nope', 'x')).toBeNull()
+    expect(parseKept(raw('x', Date.now(), { key: 1 }), 'x')).toBeNull()
   })
 })

@@ -7,6 +7,7 @@ import {
   decades,
   entriesIn,
   entryMinutes,
+  filmGenres,
   longestStreak,
   parseStatsYear,
   perMonth,
@@ -14,6 +15,11 @@ import {
   ratingHistogram,
   statYears,
   topCountries,
+  topLanguages,
+  topShows,
+  hoursChange,
+  languageName,
+  entryEpisodes,
   topDirectors,
   topFilms,
   topGenres,
@@ -226,6 +232,20 @@ describe('leaders', () => {
     expect(topCountries(E, media)[0]).toEqual({ name: 'Japan', count: 4 })
     expect(topGenres(E, media, 1)).toHaveLength(1)
   })
+  it("counts a show's paired genres under the film words, once per title", () => {
+    expect(filmGenres(['Action & Adventure', 'Action', 'Sci-Fi & Fantasy', 'War & Politics'])).toEqual(['Action', 'Adventure', 'Science Fiction', 'Fantasy', 'War'])
+    expect(filmGenres(undefined)).toEqual([])
+    const m = new Map<string, Media>([
+      ['movie:1', film(1, { genres: ['Action', 'Adventure'] })],
+      ['tv:2', { ...film(2, { genres: ['Action & Adventure', 'Drama'] }), key: 'tv:2', type: 'tv' }],
+    ])
+    const g = topGenres([entry('movie:1', '2026-01-01'), entry('tv:2', '2026-01-02')], m)
+    expect(g).toEqual([
+      { name: 'Action', count: 2 },
+      { name: 'Adventure', count: 2 },
+      { name: 'Drama', count: 1 },
+    ])
+  })
   it('groups decades', () => {
     expect(decades(E, media)).toEqual([
       { decade: 1940, label: '40s', count: 1 },
@@ -302,5 +322,63 @@ describe('undated Letterboxd imports', () => {
     expect(y.months?.[4]).toBe(2)
     expect(longestStreak(all).days).toBe(2)
     expect(totals(all, new Map()).activeDays).toBe(2)
+  })
+})
+
+describe('languages', () => {
+  it('names TMDB codes in English, with its odd ones', () => {
+    expect(languageName('hi')).toBe('Hindi')
+    expect(languageName('ml')).toBe('Malayalam')
+    expect(languageName('ta')).toBe('Tamil')
+    expect(languageName('cn')).toBe('Cantonese')
+    expect(languageName('xx')).toBeNull()
+    expect(languageName('')).toBeNull()
+  })
+  it('counts each title once, by its original language, else its first spoken one', () => {
+    const m = new Map<string, Media>([
+      ['movie:1', film(1, { originalLanguage: 'ml', languages: ['Malayalam', 'English'] })],
+      ['movie:2', film(2, { originalLanguage: 'ml' })],
+      ['movie:3', film(3, { originalLanguage: 'hi' })],
+      ['movie:4', film(4, { languages: ['Tamil'] })],
+      ['movie:5', film(5, { originalLanguage: 'xx' })],
+    ])
+    const list = [entry('movie:1', '2026-01-01'), entry('movie:1', '2026-02-01'), entry('movie:2', '2026-01-02'), entry('movie:3', '2026-01-03'), entry('movie:4', '2026-01-04'), entry('movie:5', '2026-01-05')]
+    expect(topLanguages(list, m)).toEqual([
+      { name: 'Malayalam', count: 2 },
+      { name: 'Hindi', count: 1 },
+      { name: 'Tamil', count: 1 },
+    ])
+  })
+})
+
+describe('tv', () => {
+  it('counts episodes a season or show entry stands for', () => {
+    const sev = media.get('tv:10')
+    expect(entryEpisodes(entry('tv:10', '2026-01-01', { season: 1, episode: 3 }), sev)).toBe(1)
+    expect(entryEpisodes(entry('tv:10', '2026-01-01', { season: 2 }), sev)).toBe(10)
+    expect(entryEpisodes(entry('tv:10', '2026-01-01'), sev)).toBe(19)
+    expect(entryEpisodes(entry('tv:10', '2026-01-01', { season: 2 }), undefined)).toBe(0)
+  })
+  it('ranks shows and totals their episodes and hours', () => {
+    const shows = topShows(entriesIn(E, 2026), media)
+    expect(shows).toEqual([{ mediaKey: 'tv:10', episodes: 12, minutes: 57 + 50 + 500, logs: 3 }])
+    const s = computeStats(E, media, 2026, { now: '2026-11-30' })
+    expect(s.tv).toEqual({ episodes: 12, hours: Math.round(607 / 60) })
+    expect(computeStats([E[0]], media, 2026).tv).toEqual({ episodes: 0, hours: 0 })
+  })
+})
+
+describe('hours against last year', () => {
+  it('compares a running year with last year up to the same date', () => {
+    // 2025's only film is on 31 Dec: nothing to compare with on 30 Nov, the whole of it once 2026 is over
+    expect(computeStats(E, media, 2026, { now: '2026-11-30' }).compareHours).toBeNull()
+    expect(computeStats(E, media, 2026, { now: '2027-01-10' }).compareHours).toBe(Math.round(108 / 60))
+    expect(computeStats(E, media, 'all').compareHours).toBeNull()
+  })
+  it('works out the change as a whole percentage', () => {
+    expect(hoursChange(112, 100)).toBe(12)
+    expect(hoursChange(50, 100)).toBe(-50)
+    expect(hoursChange(10, null)).toBeNull()
+    expect(hoursChange(10, 0)).toBeNull()
   })
 })

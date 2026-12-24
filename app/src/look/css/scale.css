@@ -137,7 +137,18 @@
 @media (max-width: 999.98px) and (max-height: 700px) {
   .th-arch, .th-empty { aspect-ratio: 16 / 9; }
   .th-pick { margin-top: 14px; }
-  .th-cap .th-quip { display: none; }
+  .th-cap .th-quip:not(.th-note) { display: none; } /* a watchlist note is the reason for the pick: keep it */
+}
+/* D4: shorter still (an iPhone SE in Safari is about 375 × 550): a letterbox arch and tighter gaps, so the pick's
+   log button stays above the tab bar */
+@media (max-width: 999.98px) and (max-height: 620px) {
+  .th-arch, .th-empty { aspect-ratio: 21 / 9; }
+  .th-pick { margin-top: 8px; }
+  .th-cap { gap: 6px; margin-top: 14px; }
+}
+@media (max-width: 999.98px) and (max-height: 580px) {
+  .th-arch, .th-empty { aspect-ratio: 3 / 1; }
+  .th-cap { margin-top: 10px; }
 }
 /* E20: a phone on its side: the poster sits beside the title instead of above it */
 @media (max-width: 999.98px) and (max-height: 500px) and (orientation: landscape) {
@@ -149,3 +160,42 @@
 }
 /* E15: desktop's log panel scrolls its own column; the slim bar is a phone thing */
 @media (min-width: 1000px) { .lg-mini { display: none; } }
+
+/* ================= calm at every width (review D8, D10) ================= */
+/* D8: calm has one type voice for controls at any width: lowercase as written, like a phone (the D4 / E3 rules
+   above are phone-only, so a desktop window printed "LOG", "MAKE IT YOURS →" and "CALM / LOUD"). Desktop keeps
+   its own sizes; loud keeps its desktop capitals. */
+:where(html[data-tone="calm"]) :is(.btn, .chip, .seg button, .pop-menu button, .rail-you, .tog, .sr-acts button, .lg-change, .page .more, .tagc, .toast-act, .toast-undo) {
+  text-transform: lowercase; letter-spacing: .01em;
+}
+:where(html[data-tone="calm"]) .page .sticker.stk { text-transform: lowercase; letter-spacing: .01em; }
+:where(html[data-tone="calm"]) .toast { text-transform: none; letter-spacing: 0; }
+:where(html[data-tone="calm"]) .btn kbd { text-transform: none; }   /* the rail log's "L" key stays a capital (a lone l reads as I) */
+/* D10: people's names print lowercase in calm, as on the year page and the poster captions, not in TMDB's capitals
+   wherever a meta line carries them (film hero, cast, tonight's pick, the deck, the log sheet). Prose stays as written. */
+:where(html[data-tone="calm"]) :is(.fh-meta, .cast-n, .cast-c, .th-cap .meta, .dc-band .meta, .ds-txt .meta, .lg-meta) { text-transform: lowercase; }
+
+/* A11: the log sheet opens on its rating step with the stars above the pinned log button, on short phones and with
+   bigger text (the stars sat under the button at 130%, so the main control looked missing). The sheet's head, the
+   rating numeral and the gaps step down; the order (film, when, stars) stays as read and tabbed. */
+@media (max-width: 999.98px) and (max-height: 650px) {
+  .lg-h { font-size: 48px; }
+  .lg-rate .lg-num { font-size: 44px; margin-top: 2px; }
+  .lg-rate .lg-film { margin-bottom: 10px; }
+  .lg-rate .lg-quick { margin-bottom: 4px; }
+  .lg-rate .lg-quip { min-height: 0; margin: 4px 0 10px; }
+}
+@media (max-width: 999.98px) and (max-height: 760px) {
+  html:is([data-text-scale="115"], [data-text-scale="130"]) .lg-h { font-size: 48px; }
+  html:is([data-text-scale="115"], [data-text-scale="130"]) .lg-rate .lg-num { font-size: 44px; margin-top: 2px; }
+  html:is([data-text-scale="115"], [data-text-scale="130"]) .lg-rate .lg-film { margin-bottom: 10px; }
+  html:is([data-text-scale="115"], [data-text-scale="130"]) .lg-rate .lg-quick { margin-bottom: 4px; }
+}
+/* a phone on its side, or a laptop at 200% zoom (683 × 384): no room for the poster at all. The film prints as a
+   wrapped line, as on desktop, so the stars still clear the log button */
+@media (max-width: 999.98px) and (max-height: 450px) {
+  .lg-rate .lg-film { display: block; }
+  .lg-rate .lg-pcell { display: none; }
+  .lg-rate .lg-ft { display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; padding: 0; }
+  .lg-rate .lg-change { min-height: 32px; }
+}

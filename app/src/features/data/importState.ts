@@ -6,6 +6,7 @@
  *                       ↘ error
  */
 import { useSyncExternalStore } from 'react'
+import { holdUpdates } from '../../components/updateHold'
 import { reportStorageError } from '../../lib/storage'
 import type { MediaSummary } from '../../lib/tmdb'
 import { readPickedFiles, type ReadResult } from './files'
@@ -67,6 +68,8 @@ export async function startImport(): Promise<void> {
   const plan = state.plan
   controller = new AbortController()
   set({ s: 'running', plan, progress: { phase: 'matching', done: 0, total: plan.films.length } })
+  // no automatic update may reload the app partway through (UpdatePrompt waits for the hold)
+  const release = holdUpdates()
   try {
     const summary = await runImport(plan, {
       signal: controller.signal,
@@ -82,6 +85,7 @@ export async function startImport(): Promise<void> {
     set({ s: 'error', message: err instanceof OfflineError ? err.message : `The import stopped: ${(err as Error)?.message ?? 'something went wrong'}. Nothing was lost; try again.` })
   } finally {
     controller = null
+    release()
   }
 }
 
@@ -123,6 +127,7 @@ export async function retryUnmatched(): Promise<number> {
   const { plan } = prev
   controller = new AbortController()
   set({ s: 'running', plan, progress: { phase: 'matching', done: 0, total: films.length } })
+  const release = holdUpdates()
   const onProgress = (progress: ImportProgress) => {
     if (state.s === 'running') set({ s: 'running', plan, progress })
   }
@@ -152,5 +157,6 @@ export async function retryUnmatched(): Promise<number> {
     throw err
   } finally {
     controller = null
+    release()
   }
 }

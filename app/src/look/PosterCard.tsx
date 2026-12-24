@@ -13,6 +13,7 @@ import { Icon } from './Icon'
 import { Img } from './type'
 import { Stars } from './Stars'
 import { wob } from './motion'
+import { posterLabel } from './posterLabel'
 
 /* ---------------- PosterImg ---------------- */
 export interface PosterImgProps {
@@ -37,18 +38,18 @@ export function PosterImg({ src, className = '', alt = '', children, loading = '
   )
 }
 
-/** Loved / rewatch marks (ui.js marksSVG). */
+/** Loved / rewatch marks (ui.js marksSVG). role="img": a label on a plain span is ignored by some screen readers. */
 export function Marks({ liked, rewatch }: { liked?: boolean; rewatch?: boolean }) {
   if (!liked && !rewatch) return null
   return (
     <span className="marks">
       {liked ? (
-        <span className="lk" aria-label="liked">
+        <span className="lk" role="img" aria-label="loved">
           <Icon name="heart" />
         </span>
       ) : null}
       {rewatch ? (
-        <span className="rw" aria-label="rewatch">
+        <span className="rw" role="img" aria-label="rewatch">
           <Icon name="re" />
         </span>
       ) : null}
@@ -97,7 +98,7 @@ export function PosterCard({ mediaKey, title, year, posterPath, src, size = 'w34
   const id = Number(mediaKey.split(':')[1]) || 1
   const isTv = mediaKey.startsWith('tv:')
   const url = settings.posters === 'hide' ? null : (src ?? posterUrl(posterPath, size))
-  const label = `${title}${year ? `, ${year}` : ''}${isTv ? ', series' : ''}${stars ? `, rated ${stars} of 5` : ''}`
+  const label = posterLabel({ title, year, isTv, stars, liked, rewatch, flag, sub })
   const art = url ? (
     <PosterImg src={url} loading={loading}>
       {flag ? <span className="flag">{flag}</span> : null}

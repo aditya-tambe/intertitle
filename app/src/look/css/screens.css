@@ -23,6 +23,8 @@
 .tn-act .btn { flex: 1; padding: 0 14px; }
 
 .deck-blk { padding-bottom: 26px; }
+/* the heading's descender ("something else?") clears the top card under it (D14) */
+.deck-blk .deck-copy .giant { margin-bottom: .25em; }
 .deck-copy .cap { margin: 12px 0 18px; }
 .deck-wrap { display: grid; justify-items: center; gap: 18px; }
 .deck { position: relative; width: min(74vw, 290px); aspect-ratio: 2 / 3.3; touch-action: pan-y; outline: none; border-radius: 22px; }
@@ -395,6 +397,9 @@ html.rm .cal { animation: none; }
 .stats-hero > .kick { margin: 4px 0 10px; }
 .nums { margin: 22px 0 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .numl .gl { clip-path: none; }
+/* giants sit on a .8 line box, so a g or y hangs ~.21em below it (base.css .giant.desc leaves .16em): the year's
+   number lines and a film title, followed closely by text, get the whole of it (D1) */
+.numl, .fh-type .giant.desc { padding-bottom: .21em; }
 .numl .nl { font-variant-numeric: tabular-nums lining-nums; }
 .numl .nw { font-style: italic; font-weight: 440; }
 .enter .numl .ch { animation: rise 1.05s var(--spring) both; animation-delay: calc(var(--i) * 140ms + 220ms); }

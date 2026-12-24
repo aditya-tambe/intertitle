@@ -3,18 +3,20 @@
  * everyone to pick an account; this is the no-sign-up choice. The `onboarding.` prefix keeps it through an erase
  * (db/backup.ts PREFERENCE_META), like the other first-run answers.
  *
- * A local diary has one copy, so this module also nudges toward a backup: after 10 logged films, then at most
- * once a week. A nudge is a toast that opens settings → account (sign in, and the diary uploads), or the
- * backup file on settings → data when this copy has no sync.
+ * A local diary has one copy, so this module also nudges toward a backup: after 10 logs, then at most once a week,
+ * never when a backup file was saved in the last week or nothing has changed since the last one. The nudge is a
+ * toast that opens the backup file on settings → data (settings → account offers signing in, and links there too).
+ * It waits while a sheet, search, menu or another toast is up, so it never covers what you're doing.
  */
 import { alive, db } from '../../db/db'
-import { getMeta, setMeta, useMeta } from '../../db/meta'
+import { getMeta, MetaKeys, setMeta, useMeta } from '../../db/meta'
 import { paths } from '../../lib/routes'
 import { requestPersistence } from '../../lib/storage'
 import { deviceWord, isIOS } from '../../lib/device'
 import { plural } from '../../lib/text'
 import { toast } from '../../look/toastStore'
-import { isSyncConfigured } from './auth'
+import { menuOpen } from '../../look/menuStore'
+import { isOverlayPath } from '../../look/overlay'
 import { getRuntime, subscribeRuntime } from './store'
 
 export const META_LOCAL_ACCOUNT = 'onboarding.account'
@@ -67,25 +69,41 @@ export function needsHomeScreen(): boolean {
 const DAY = 24 * 60 * 60 * 1000
 const WEEK = 7 * DAY
 
-/** Which nudge is due now, if any (pure, for tests). */
-export function dueNudge(acct: LocalAccount, films: number, now: number): '10' | 'week' | null {
-  if (films >= 10 && !acct.nudged10) return '10'
-  if (films >= 1 && now - (acct.nudgedAt ?? acct.at) >= WEEK) return 'week'
+/**
+ * Which nudge is due now, if any (pure, for tests). `logs`: live diary entries, episodes included. `backup`: when a
+ * backup file was last saved, and when any entry last changed; a backup from this week, or one nothing has changed
+ * since, means there's nothing to nag about.
+ */
+export function dueNudge(acct: LocalAccount, logs: number, now: number, backup: { at?: number; changedAt?: number } = {}): '10' | 'week' | null {
+  if (backup.at && (now - backup.at < WEEK || (backup.changedAt ?? 0) <= backup.at)) return null
+  if (logs >= 10 && !acct.nudged10) return '10'
+  if (logs >= 1 && now - (acct.nudgedAt ?? acct.at) >= WEEK) return 'week'
   return null
 }
 
-/** Show the nudge that is due, if any (exported for tests). */
-export async function nudgeOnce(): Promise<void> {
+/**
+ * A sheet, search or menu is open, setup is still on screen, or another toast is up (it may be an undo): the
+ * nudge would land on top of it, or replace it.
+ */
+export function covered(): boolean {
+  if (typeof document === 'undefined') return false
+  return isOverlayPath(location.pathname) || location.pathname.startsWith('/welcome') || menuOpen() || !!document.querySelector('#toast.show')
+}
+
+/** Show the nudge that is due, if any (exported for tests). 'held': one is due but something is open; try later. */
+export async function nudgeOnce(isCovered = covered): Promise<'held' | void> {
   if (getRuntime().user) return
   const acct = await getLocalAccount()
   if (!acct) return
-  const films = await db.entries.filter(alive).count()
+  const [logs, last, backupAt] = await Promise.all([db.entries.filter(alive).count(), db.entries.orderBy('updatedAt').last(), getMeta<number>(MetaKeys.backupLastAt)])
   const now = Date.now()
-  const due = dueNudge(acct, films, now)
+  const due = dueNudge(acct, logs, now, { at: backupAt, changedAt: last?.updatedAt })
   if (!due) return
+  if (isCovered()) return 'held'
   await setMeta(META_LOCAL_ACCOUNT, { ...acct, nudgedAt: now, nudged10: acct.nudged10 || due === '10' })
-  toast(`${plural(films, 'film')} logged, only on this ${deviceWord()}. back ${films === 1 ? 'it' : 'them'} up?`, {
-    action: { label: 'back up →', href: isSyncConfigured() ? paths.account : `${paths.data}#backup` },
+  // the backup file even when sync is set up: it's what "back them up?" promises, and the account page links to it
+  toast(`${plural(logs, 'log')}, only on this ${deviceWord()}. back ${logs === 1 ? 'it' : 'them'} up?`, {
+    action: { label: 'back up →', href: `${paths.data}#backup` },
     ms: 9000,
   })
 }
@@ -95,7 +113,13 @@ let nudging = false
 export function startBackupNudges(delay = 6000): void {
   if (nudging || typeof window === 'undefined') return
   nudging = true
-  const run = () => void nudgeOnce().catch(() => undefined)
+  // held while something is open: look again every few seconds for two minutes, then leave it for next launch
+  const run = (tries = 0) =>
+    void nudgeOnce()
+      .then((r) => {
+        if (r === 'held' && tries < 40) setTimeout(() => run(tries + 1), 3000)
+      })
+      .catch(() => undefined)
   setTimeout(() => {
     if (getRuntime().authReady) return run()
     const off = subscribeRuntime(() => {

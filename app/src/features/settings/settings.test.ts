@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fitAccent } from '../../lib/color'
-import { REGIONS, regionName, regionOptions } from './regions'
+import { autoRegionCap, REGIONS, regionName, regionOptions } from './regions'
 import { eraseConfirmed } from '../data/erase'
 
 describe('regions', () => {
@@ -15,6 +15,11 @@ describe('regions', () => {
     expect(opts.some((o) => o.value === 'LU')).toBe(true)
     const labels = opts.map((o) => o.label)
     expect([...labels].sort((a, b) => a.localeCompare(b))).toEqual(labels)
+  })
+  it('say what automatic went by', () => {
+    expect(autoRegionCap('zone')).toBe('automatic goes by your time zone.')
+    expect(autoRegionCap('language')).toMatch(/language/)
+    expect(autoRegionCap('default')).toMatch(/india/)
   })
 })
 

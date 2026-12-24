@@ -5,6 +5,10 @@ import { resetDb } from '../../test/db'
 import { normTitle } from '../../lib/text'
 import { TmdbError, type MediaSummary } from '../../lib/tmdb'
 import { collectCsvs } from './files'
+import { applyRemote, eraseLocalData } from '../../db/backup'
+import { logEntry, markExported } from '../../db/entries'
+import { entryFromRecord, toRecord } from '../sync/merge'
+import { previewLetterboxdExport } from './exporter'
 import { IMPORTED_IDS_KEY, loadMatchCache, matchAll, OfflineError, pool, resolveFilm, runImport } from './importer'
 import { buildPlan, parseLetterboxdCsv, toLetterboxdCsv } from './letterboxd'
 import diaryCsv from './__fixtures__/letterboxd-sample/diary.csv?raw'
@@ -81,6 +85,24 @@ describe('runImport', () => {
     expect(await db.media.get('movie:843')).toBeTruthy()
     expect(await getMeta(MetaKeys.importLastRun)).toMatchObject({ created: 10, unmatched: 1 })
     expect((await getMeta<string[]>(IMPORTED_IDS_KEY))?.length).toBe(10)
+    // marked on the row, so it travels with sync and backups
+    expect(entries.every((e) => e.source === 'letterboxd')).toBe(true)
+  })
+
+  it("keeps letterboxd's own and what's been exported out of the export on another device", async () => {
+    await runImport(samplePlan(), { search: fakeSearch })
+    const own = await logEntry({ mediaKey: 'movie:603', watchedOn: '2026-12-01' })
+    const choice = { scope: 'new', skipImported: true } as const
+    expect(await previewLetterboxdExport(choice)).toMatchObject({ count: 1, fromLetterboxd: 10, lastAt: null })
+    await markExported([own.id], 5000)
+    // another device (or this one after an erase): only what sync brings back, no local import list or export date
+    const recs = (await db.entries.toArray()).map((e) => toRecord('entries', e, 'u'))
+    await eraseLocalData()
+    expect(await getMeta(IMPORTED_IDS_KEY)).toBeUndefined()
+    await applyRemote('entries', recs.map(entryFromRecord).filter((e) => !!e))
+    expect(await previewLetterboxdExport(choice)).toMatchObject({ count: 0, fromLetterboxd: 10, lastAt: 5000 })
+    expect(await previewLetterboxdExport({ scope: 'all', skipImported: true })).toMatchObject({ count: 1, fromLetterboxd: 10 })
+    expect(await previewLetterboxdExport({ scope: 'all', skipImported: false })).toMatchObject({ count: 11, fromLetterboxd: 10 })
   })
 
   it('is idempotent: a second run adds nothing and uses the match cache', async () => {

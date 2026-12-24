@@ -1,5 +1,5 @@
 /** Watch-provider regions (TMDB / JustWatch coverage) for the Region setting. Pure. */
-import { countryFromLocale } from '../../lib/region'
+import { autoRegion } from '../../lib/region'
 
 export const REGIONS = [
   'AE', 'AR', 'AT', 'AU', 'BE', 'BG', 'BR', 'CA', 'CH', 'CL', 'CO', 'CZ', 'DE', 'DK', 'EC', 'EE', 'EG', 'ES', 'FI', 'FR',
@@ -16,10 +16,14 @@ export function regionName(code: string, locale?: string): string {
   }
 }
 
-/** The country 'auto' resolves to on this browser. */
+/** The country 'auto' resolves to on this browser (time zone first, then language; lib/region.ts). */
 export function detectedRegion(): string {
-  const nav = typeof navigator !== 'undefined' ? navigator : undefined
-  return countryFromLocale(nav?.language) ?? nav?.languages?.map(countryFromLocale).find(Boolean) ?? 'IN'
+  return autoRegion().country
+}
+
+/** The settings line under the region picker: what 'automatic' went by. */
+export function autoRegionCap(from: 'zone' | 'language' | 'default'): string {
+  return from === 'zone' ? 'automatic goes by your time zone.' : from === 'language' ? 'automatic goes by your phone’s language.' : 'automatic starts on india.'
 }
 
 /** Options sorted by display name, with the current value kept even if it isn't in the list. */

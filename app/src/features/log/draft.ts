@@ -7,6 +7,7 @@ import type { Entry } from '../../db/db'
 import { addDays, isValidLocalDate, MONTHS, parseLocalDate, today, toLocalDate, type LocalDate } from '../../lib/dates'
 import type { RatingMode } from '../../lib/rating'
 import { starText, starWords } from '../../look/starText'
+import { UNDATED_TAG } from '../stats/compute'
 import { unitFields, unitFrom, type Unit } from './logic'
 
 export interface Draft {
@@ -18,12 +19,20 @@ export interface Draft {
   /** null = automatic: on when this film (or this TV unit) was logged before. */
   rewatch: boolean | null
   date: LocalDate
+  /**
+   * "some time ago": you saw it, but not on a day you could name (filling in old films). It saves on `date` with the
+   * undated tag, the one Letterboxd's undated rows use, so stats, Today and the diary's months leave it out.
+   */
+  undated: boolean
   review: string
   spoilers: boolean
   tags: string[]
   /** TV: whole show / season / episode. null = automatic (the next episode, once the seasons are known). */
   unit: Unit | null
 }
+
+/** The date chip for a watch with no date. */
+export const UNDATED_WORD = 'some time ago'
 
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
 
@@ -99,7 +108,7 @@ export function unitShort(u: Unit | null | undefined): string {
  * one). Without a rating it's just the verb, as in the mockup. Returns the visible text and the accessible label.
  */
 export function saveText(
-  d: Pick<Draft, 'rating' | 'liked' | 'date'> & { unit?: Unit | null },
+  d: Pick<Draft, 'rating' | 'liked' | 'date'> & { unit?: Unit | null; undated?: boolean },
   opts: { edit?: boolean; mode?: RatingMode; now?: Date } = {},
 ): { text: string; label: string; parts: SavePart[] } {
   const mode = opts.mode ?? 'stars'
@@ -110,7 +119,7 @@ export function saveText(
     const text = unit ? `${verb} · ${unit}` : verb
     return { text, label: text.replace(/^./, (c) => c.toUpperCase()), parts: [{ t: verb, k: 'verb' }, ...(unit ? [{ t: unit, k: 'unit' } as const] : [])] }
   }
-  const when = dateWord(d.date, opts.now)
+  const when = d.undated ? UNDATED_WORD : dateWord(d.date, opts.now)
   const parts: SavePart[] = [
     { t: verb, k: 'verb' },
     { t: bit, k: 'bit' },
@@ -136,16 +145,18 @@ export function draftFromEntry(e: Entry): Draft {
     liked: e.liked,
     rewatch: e.rewatch,
     date: e.watchedOn,
+    undated: !!e.tags?.includes(UNDATED_TAG),
     review: e.review ?? '',
     spoilers: !!e.spoilers,
-    tags: [...(e.tags ?? [])],
+    // the undated marker shows as the date chip, not as a tag you'd edit
+    tags: (e.tags ?? []).filter((t) => t !== UNDATED_TAG),
     unit: unitFrom(e.season, e.episode),
   }
 }
 
 /** A fresh draft for a title. */
 export function freshDraft(key: string, unit?: Unit | null, now: Date = new Date()): Draft {
-  return { key, rating: 0, liked: false, rewatch: null, date: defaultDate(now), review: '', spoilers: false, tags: [], unit: unit ?? null }
+  return { key, rating: 0, liked: false, rewatch: null, date: defaultDate(now), undated: false, review: '', spoilers: false, tags: [], unit: unit ?? null }
 }
 
 /** Is there something to lose? New log: anything typed or chosen beyond the title. Edit: anything changed. */
@@ -158,6 +169,7 @@ export function isDirty(d: Draft | null, base: Draft | null): boolean {
     d.liked !== base.liked ||
     (d.rewatch ?? false) !== (base.rewatch ?? false) ||
     d.date !== base.date ||
+    !!d.undated !== !!base.undated ||
     d.review.trim() !== base.review.trim() ||
     d.spoilers !== base.spoilers ||
     d.tags.join('|') !== base.tags.join('|') ||
@@ -175,7 +187,7 @@ export function entryFields(d: Draft, resolved: { unit: Unit; rewatch: boolean }
     rewatch: resolved.rewatch,
     review,
     spoilers: review ? d.spoilers : false,
-    tags: [...d.tags],
+    tags: [...d.tags.filter((t) => t !== UNDATED_TAG), ...(d.undated ? [UNDATED_TAG] : [])],
     ...unitFields(resolved.unit),
   }
 }

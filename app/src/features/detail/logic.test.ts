@@ -18,12 +18,15 @@ import {
   providerSections,
   reviewExcerpt,
   scopeOf,
+  seasonMarkPlan,
   seasonProgress,
   showProgress,
   splitAround,
   validWatchedOn,
+  verdictEntry,
   withScope,
 } from './logic'
+import { UNDATED_TAG } from '../stats/compute'
 import { markSeasonWatched, unlogEpisode } from './actions'
 
 let acc = 0
@@ -144,6 +147,29 @@ describe('tv progress', () => {
     expect(seasonProgress(idx, { number: 1, episodeCount: 2 })).toEqual({ watched: 2, total: 2, complete: true })
   })
 
+  it('seasonMarkPlan logs a finished season as one entry, a season still airing episode by episode', () => {
+    const none = indexWatches([entry({ season: 1, episode: 2 })])
+    expect(seasonMarkPlan(none, 1, eps(4), '2026-11-30')).toEqual({ kind: 'season' })
+    expect(seasonMarkPlan(none, 1, null, '2026-11-30')).toEqual({ kind: 'season' })
+    const airing = [...eps(3), { number: 4, name: 'Soon', airDate: '2030-01-01', runtime: null }]
+    const plan = seasonMarkPlan(none, 1, airing, '2026-11-30')
+    expect(plan?.kind === 'episodes' && plan.episodes.map((e) => e.number)).toEqual([1, 3])
+    // covered, or nothing aired left: nothing to do
+    expect(seasonMarkPlan(indexWatches([entry({ season: 1, episode: null })]), 1, eps(4), '2026-11-30')).toBeNull()
+    expect(seasonMarkPlan(indexWatches([entry()]), 1, null, '2026-11-30')).toBeNull()
+    const done = indexWatches([1, 2, 3].map((n) => entry({ season: 1, episode: n })))
+    expect(seasonMarkPlan(done, 1, airing, '2026-11-30')).toBeNull()
+  })
+
+  it('verdictEntry: a show keeps its last stars through unrated episode logs', () => {
+    const rated = entry({ season: 1, episode: 1, rating: 7 })
+    const quick = entry({ season: 1, episode: 2 })
+    expect(verdictEntry('tv', [quick, rated])).toBe(rated)
+    expect(verdictEntry('tv', [quick])).toBe(quick)
+    expect(verdictEntry('movie', [quick, rated])).toBe(quick)
+    expect(verdictEntry('tv', [])).toBeUndefined()
+  })
+
   it('episodesToMark skips watched and unaired episodes', () => {
     const idx = indexWatches([entry({ season: 1, episode: 2 })])
     const list = [...eps(3), { number: 4, name: 'Soon', airDate: '2030-01-01', runtime: null }]
@@ -197,14 +223,28 @@ describe('show actions (Dexie)', () => {
 
   const live = async () => (await db.entries.toArray()).filter((e) => !e.deletedAt)
 
-  it('markSeasonWatched logs only the missing aired episodes, with the outbox filled', async () => {
+  it('markSeasonWatched logs a finished season as one entry, on the day chosen', async () => {
     await logEntry({ mediaKey: 'tv:9', season: 1, episode: 2 })
-    const created = await markSeasonWatched('tv:9', 1, await live(), eps(4))
+    const created = await markSeasonWatched('tv:9', 1, await live(), eps(4), { on: '2026-03-14' })
+    expect(created).toHaveLength(1)
+    expect(created[0]).toMatchObject({ season: 1, episode: null, rating: null, watchedOn: '2026-03-14', tags: [] })
+    expect(await db.outbox.count()).toBe(2)
+    // Nothing left to mark.
+    expect(await markSeasonWatched('tv:9', 1, await live(), eps(4))).toEqual([])
+  })
+
+  it('markSeasonWatched on a season still airing logs only the missing aired episodes', async () => {
+    await logEntry({ mediaKey: 'tv:9', season: 1, episode: 2 })
+    const list = [...eps(4), { number: 5, name: 'Soon', airDate: '2099-01-01', runtime: null }]
+    const created = await markSeasonWatched('tv:9', 1, await live(), list)
     expect(created.map((e) => e.episode)).toEqual([1, 3, 4])
     expect(created.every((e) => e.season === 1 && e.rating === null)).toBe(true)
     expect(await db.outbox.count()).toBe(4)
-    // Nothing left to mark.
-    expect(await markSeasonWatched('tv:9', 1, await live(), eps(4))).toEqual([])
+  })
+
+  it('markSeasonWatched "some time ago" carries the undated tag', async () => {
+    const [e] = await markSeasonWatched('tv:9', 3, [], eps(2), { undated: true })
+    expect(e.tags).toEqual([UNDATED_TAG])
   })
 
   it('markSeasonWatched without episodes logs one season entry', async () => {
@@ -260,5 +300,31 @@ describe('v2 film page helpers', () => {
     expect(unitLabel({ season: 1, episode: 3 })).toBe('s1 e3')
     expect(unitLabel({ season: 2, episode: null })).toBe('season 2')
     expect(unitLabel({})).toBe('')
+  })
+})
+
+describe('hero meta line (F7: the names link to person pages)', () => {
+  const film = { key: 'movie:603', type: 'movie' as const, tmdbId: 603, title: 'The Matrix', year: 1999, runtime: 136, directors: ['Lana Wachowski', 'Lilly Wachowski', 'Someone Else'], fetchedAt: 0 }
+  const show = { key: 'tv:1399', type: 'tv' as const, tmdbId: 1399, title: 'Game of Thrones', year: 2011, numberOfSeasons: 8, directors: ['David Benioff', 'D. B. Weiss'], fetchedAt: 0 }
+  it('metaParts splits the people out', async () => {
+    const { metaParts } = await import('./logic')
+    expect(metaParts(film)).toEqual({ lead: '1999 · 2h 16m', by: '', people: ['Lana Wachowski', 'Lilly Wachowski'] })
+    expect(metaParts(show)).toEqual({ lead: '2011 · 8 seasons', by: 'created by ', people: ['David Benioff'] })
+    expect(metaParts({ ...film, directors: undefined }).people).toEqual([])
+  })
+  it('metaLine reads as before', async () => {
+    const { metaLine } = await import('./logic')
+    expect(metaLine(film)).toBe('1999 · 2h 16m · Lana Wachowski & Lilly Wachowski')
+    expect(metaLine(show)).toBe('2011 · 8 seasons · created by David Benioff')
+    expect(metaLine({ ...show, directors: [], numberOfSeasons: 0 })).toBe('2011 · series')
+  })
+  it('linkPeople finds each name among the makers', async () => {
+    const { linkPeople } = await import('./logic')
+    const makers = [{ id: 9340, name: 'Lana Wachowski' }]
+    expect(linkPeople(['Lana Wachowski', 'Lilly Wachowski'], makers)).toEqual([
+      { name: 'Lana Wachowski', person: makers[0] },
+      { name: 'Lilly Wachowski', person: null },
+    ])
+    expect(linkPeople(['X'], undefined)).toEqual([{ name: 'X', person: null }])
   })
 })

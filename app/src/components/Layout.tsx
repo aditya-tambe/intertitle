@@ -36,6 +36,7 @@ import { TabBar } from './TabBar'
 import { Rail } from './Rail'
 import { usePullToSearch, useShortcuts } from './shortcuts'
 import { disarmVisible, entranceFor, runEntrance } from './entrances'
+import { factsOf, focusSelector } from './focusMemo'
 import { NotFound } from '../screens/NotFound'
 
 /* ---------------- screens (one chunk each) ---------------- */
@@ -46,6 +47,7 @@ const Stats = lazy(() => import('../screens/Stats').then((m) => ({ default: m.St
 const YearCard = lazy(() => import('../screens/YearCard').then((m) => ({ default: m.YearCard })))
 const FilmDetail = lazy(() => import('../screens/FilmDetail').then((m) => ({ default: m.FilmDetail })))
 const ShowDetail = lazy(() => import('../screens/ShowDetail').then((m) => ({ default: m.ShowDetail })))
+const Person = lazy(() => import('../screens/Person').then((m) => ({ default: m.Person })))
 const Settings = lazy(() => import('../screens/Settings').then((m) => ({ default: m.Settings })))
 // NotFound is tiny and main.tsx already imports its RouteError, so it ships in the entry chunk.
 
@@ -59,6 +61,7 @@ function preloadScreens() {
     () => import('../screens/YearCard'),
     () => import('../screens/FilmDetail'),
     () => import('../screens/ShowDetail'),
+    () => import('../screens/Person'),
     () => import('../screens/Settings'),
   ]
   const idle = (window as Window & { requestIdleCallback?: (cb: () => void) => number }).requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 1200))
@@ -153,14 +156,64 @@ function PageMounted({ loc, push }: { loc: ScreenLoc; push: boolean }) {
       announce(`${TITLES[name] ?? name}.`)
       return
     }
-    const g = view.querySelector<HTMLElement>('.page .giant, .page h1, h1')
-    if (g) {
-      if (!g.hasAttribute('tabindex')) g.setAttribute('tabindex', '-1')
-      g.focus({ preventScroll: true })
-    } else main.focus({ preventScroll: true })
+    // coming back (not a new page): focus returns to the row or control you left from, like the scroll does (A2)
+    const memo = push ? undefined : focusMemo.get(key)
+    const back = memo ? view.querySelector<HTMLElement>(memo) : null
+    if (back) {
+      focusQuietly(back)
+      return
+    }
+    const giant = () => view.querySelector<HTMLElement>('.page .giant, .page h1, h1')
+    const g = giant()
+    if (g) focusQuietly(g)
+    else main.focus({ preventScroll: true })
+    // what we want may arrive a moment later: diary rows wait for their titles, and a film page swaps its title
+    // when the data lands (focus then falls to <body>). Follow it until it shows up or you do something.
+    const lost = () => {
+      const a = document.activeElement
+      return !a || a === document.body || a === main
+    }
+    return followView(view, () => {
+      const row = memo ? view.querySelector<HTMLElement>(memo) : null
+      if (row) {
+        if (lost() || document.activeElement === g) focusQuietly(row)
+        return true
+      }
+      const ng = lost() ? giant() : null
+      if (ng) focusQuietly(ng)
+      return !memo && !!ng
+    })
   }, [loc.pathname]) // eslint-disable-line react-hooks/exhaustive-deps -- once per page
   return null
 }
+
+const focusMemo = new Map<string, string>()
+
+function focusQuietly(el: HTMLElement) {
+  if (!el.hasAttribute('tabindex') && !el.matches('a[href], button, input, select, textarea')) el.setAttribute('tabindex', '-1')
+  el.focus({ preventScroll: true })
+}
+
+/** Call check on every change to the page for 2s, until it returns true or the user presses, scrolls or types.
+ *  Returns stop (the page's effect cleanup, so a page left quickly doesn't move focus on the next one). */
+function followView(view: HTMLElement, check: () => boolean): () => void {
+  let done = false
+  const stop = () => {
+    if (done) return
+    done = true
+    mo.disconnect()
+    clearTimeout(t)
+    for (const ev of USER_EVENTS) document.removeEventListener(ev, stop, true)
+  }
+  const mo = new MutationObserver(() => {
+    if (check()) stop()
+  })
+  mo.observe(view, { childList: true, subtree: true })
+  const t = setTimeout(stop, 2000)
+  for (const ev of USER_EVENTS) document.addEventListener(ev, stop, { capture: true, passive: true })
+  return stop
+}
+const USER_EVENTS = ['keydown', 'pointerdown', 'wheel', 'touchstart'] as const
 
 export function Layout() {
   const location = useLocation()
@@ -284,6 +337,32 @@ export function Layout() {
     return () => main.removeEventListener('scroll', on)
   }, [])
 
+  /* ---- focus memory, per page (A2): the last control focused or pressed, found again on the way back ---- */
+  useEffect(() => {
+    const view = document.getElementById('view')
+    if (!view) return
+    const note = (el: Element | null) => {
+      if (!currentScrollKey) return
+      const sel = el ? focusSelector(factsOf(el)) : null
+      if (sel) focusMemo.set(currentScrollKey, sel)
+      else focusMemo.delete(currentScrollKey)
+    }
+    const onFocus = (e: FocusEvent) => {
+      // the page title takes focus on every arrival: that is not a place you left from
+      if (e.target instanceof Element && !e.target.matches('.giant')) note(e.target)
+    }
+    // a tap focuses nothing in Safari: remember the control pressed, so a stale keyboard spot isn't restored
+    const onPress = (e: PointerEvent) => {
+      if (e.target instanceof Element) note(e.target.closest('a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])'))
+    }
+    view.addEventListener('focusin', onFocus)
+    view.addEventListener('pointerdown', onPress, true)
+    return () => {
+      view.removeEventListener('focusin', onFocus)
+      view.removeEventListener('pointerdown', onPress, true)
+    }
+  }, [])
+
   /* ---- the tab you're on: back to the top, or (already there) the title rises again ---- */
   const onActiveTab = useCallback((e: ReactMouseEvent) => {
     e.preventDefault()
@@ -341,6 +420,7 @@ export function Layout() {
                     <Route path="year/:year" element={<YearCard />} />
                     <Route path="film/:tmdbId" element={<FilmDetail />} />
                     <Route path="show/:tmdbId" element={<ShowDetail />} />
+                    <Route path="person/:id" element={<Person />} />
                     <Route path="settings" element={<Settings />} />
                     <Route path="settings/:section" element={<Settings />} />
                     <Route path="*" element={<NotFound />} />

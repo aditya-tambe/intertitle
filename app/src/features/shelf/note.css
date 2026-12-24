@@ -1,0 +1,36 @@
+/* The note sheet (NoteSheet.tsx): the log sheet's scrim, sheet and review field (screens.css), sized for one line.
+   Phone: up from the bottom, riding on the keyboard (--nt-kb). Desktop: a small centred print, not the log's
+   two-column one. Notes in the want list sit under the waiting line. */
+.nt { z-index: 230; }
+.nt .nt-sheet { bottom: var(--nt-kb, 0px); padding-bottom: calc(20px + var(--sab)); transition: transform .55s var(--spring), bottom .2s ease-out; }
+.nt .lg-head { align-items: center; }
+.nt .lg-h { font-size: 64px; }
+.nt-for { margin: 4px 0 6px; overflow-wrap: anywhere; }
+.nt-cap { margin: 0 0 14px; max-width: 40ch; }
+.nt-field textarea { min-height: 0; resize: none; font-size: 1.0625rem; }
+.nt-left { min-height: 1.4em; margin: 6px 2px 0; text-align: right; }
+.nt-acts { display: flex; gap: 8px; margin-top: 8px; }
+.nt-acts .btn { flex: 1; justify-content: center; min-height: 52px; }
+.nt-acts .btn[disabled] { opacity: .45; }
+.rm .nt .nt-sheet { transition: none; }
+
+@media (min-width: 1000px) {
+  .nt .nt-sheet {
+    display: block; bottom: auto; width: 520px; height: auto; max-height: 80vh; overflow: auto;
+    padding: 18px 34px 28px; border-radius: 34px;
+  }
+  .nt .lg-grab { display: none; }
+  .nt .lg-h { font-size: 56px; }
+  .nt-acts { justify-content: flex-end; }
+  .nt-acts .btn { flex: none; min-width: 140px; }
+}
+
+/* the want list: the note under the poster, in the display face, like a pencilled line on the sleeve */
+.want-note {
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  width: 100%; margin: 4px 0 0; padding: 2px 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer;
+  font: italic 440 .875rem/1.25 var(--display); font-variation-settings: "SOFT" 100, "opsz" 14; overflow-wrap: anywhere;
+}
+.want-note:focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; border-radius: 4px; }
+@media (hover: hover) { .want-note:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; } }
+@media (min-width: 1000px) { .want-note { font-size: 1rem; } }

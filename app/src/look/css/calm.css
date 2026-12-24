@@ -61,18 +61,27 @@ html:where([data-tone="calm"]), :where(html[data-tone="calm"]) .film { --pop-rea
   :where(html[data-tone="calm"]) .shelf-head .giant.has-art { margin-top: 64px; }
 }
 @media (min-width: 1000px) {
-  :where(html[data-tone="calm"]) .today-hero .giant, :where(html[data-tone="calm"]) .diary-head .giant, :where(html[data-tone="calm"]) .shelf-head .giant, :where(html[data-tone="calm"]) .set-head .giant, :where(html[data-tone="calm"]) .stats-hero .giant:first-of-type { font-size: clamp(96px, 8vw, 140px) !important; }
+  /* .st-yr, not :first-of-type: that also caught the first number line ("17 logs.") and printed it at half size */
+  :where(html[data-tone="calm"]) .today-hero .giant, :where(html[data-tone="calm"]) .diary-head .giant, :where(html[data-tone="calm"]) .shelf-head .giant, :where(html[data-tone="calm"]) .set-head .giant, :where(html[data-tone="calm"]) .stats-hero .giant.st-yr { font-size: clamp(96px, 8vw, 140px) !important; }
+  /* the year's three number lines share one size (Blocks.tsx NumLines); calm keeps them a step above the title */
+  :where(html[data-tone="calm"]) .stats-hero .numl { --gmax: 150; }
   :where(html[data-tone="calm"]) .sec-head .disp { font-size: 56px; }
   /* desktop has the room: today keeps a title big enough to hold its half of the spread */
   :where(html[data-tone="calm"]) .today-hero .giant { font-size: clamp(150px, 15vw, 230px) !important; }
   :where(html[data-tone="calm"]) .page .shelf-head .giant.has-art .hero-art { width: 24%; right: 2%; }
   :where(html[data-tone="calm"]) .shelf-head .giant.has-art { margin-top: 56px; }
 }
+@media (min-width: 1000px) and (max-height: 760px) {
+  /* short windows: today's title steps down so tonight's pick and its log button fit the first screen (home.css) */
+  :where(html[data-tone="calm"]) .today-hero .giant { font-size: 140px !important; }
+}
 
-/* the slim header that takes over from the page title on scroll (look/Minibar.tsx; rendered in calm only) */
+/* the slim header that takes over from the page title on scroll (look/Minibar.tsx; rendered in calm only).
+   --minibar-h is its height under the safe area, for whatever must clear it */
+html:where([data-tone="calm"]) { --minibar-h: 50px; }
 :where(html[data-tone="calm"]) .minibar {
   position: fixed; top: 0; z-index: 60; display: flex; align-items: center; gap: 10px;
-  height: calc(50px + var(--sat, 0px)); padding: var(--sat, 0px) var(--gut) 0;
+  height: calc(var(--minibar-h) + var(--sat, 0px)); padding: var(--sat, 0px) var(--gut) 0;
   background: var(--paper); color: var(--ink); border-bottom: 1.5px solid var(--ink);
   transform: translateY(-101%); transition: transform .26s cubic-bezier(.2, 1, .3, 1); pointer-events: none;
 }
@@ -81,6 +90,8 @@ html:where([data-tone="calm"]), :where(html[data-tone="calm"]) .film { --pop-rea
   all: unset; cursor: pointer; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-family: var(--display); font-weight: 600; font-size: 1.5rem; line-height: 1; text-transform: lowercase;
   font-variation-settings: "SOFT" 100, "WONK" 1; letter-spacing: -.02em;
+  /* A10: the whole 50px bar is the tap-to-top target, not just the 24px line of type (block + line-height keeps the ellipsis) */
+  display: block; align-self: stretch; line-height: var(--minibar-h);
 }
 :where(html[data-tone="calm"]) .minibar button:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; border-radius: 4px; }
 :where(html[data-tone="calm"]).rm .minibar { transition: none; }
@@ -92,3 +103,10 @@ html:where([data-tone="calm"]), :where(html[data-tone="calm"]) .film { --pop-rea
 :where(html[data-tone="calm"]) .minibar button { transform: translateY(120%); transition: transform .36s var(--spring); }
 :where(html[data-tone="calm"]) .minibar.on button { transform: none; }
 :where(html[data-tone="calm"]).rm .minibar button { transition: none; }
+
+/* things that must clear the slim header: keyboard focus scrolls rows below it (A1), and the desktop diary's
+   sticky month column parks under it instead of sliding behind it (D3) */
+:where(html[data-tone="calm"]) .main { scroll-padding-top: calc(var(--minibar-h) + var(--sat, 0px) + 8px); }
+@media (min-width: 1000px) {
+  :where(html[data-tone="calm"]) .m-side { top: calc(var(--minibar-h) + 16px); }
+}

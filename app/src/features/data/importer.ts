@@ -176,7 +176,11 @@ export async function writePlan(
   const dedupe = newBulkDedupe()
   for (let i = 0; i < writes.entries.length; i += WRITE_BATCH) {
     const batch = writes.entries.slice(i, i + WRITE_BATCH)
-    const created = await logEntries(batch, { skipExisting: true, dedupe })
+    // marked on the row, so the export leaves it out on every device, not just this one
+    const created = await logEntries(
+      batch.map((e) => ({ ...e, source: 'letterboxd' as const })),
+      { skipExisting: true, dedupe },
+    )
     createdIds.push(...created.map((e) => e.id))
     reviewed += created.filter((e) => e.review.trim()).length
     done += batch.length

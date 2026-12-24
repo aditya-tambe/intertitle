@@ -2,7 +2,7 @@
 import { isValidElement, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { Icon, type IconName } from './Icon'
 import { animOK, clamp, haptic } from './motion'
-import { closeMenu, isMenuAction, menuSnapshot, registerMenuClose, subscribeMenu } from './menuStore'
+import { closeMenu, isMenuAction, menuSnapshot, registerMenuClose, subscribeMenu, type MenuAction, type MenuItem } from './menuStore'
 
 export function PopMenuHost() {
   const st = useSyncExternalStore(subscribeMenu, menuSnapshot, menuSnapshot)
@@ -57,7 +57,8 @@ export function PopMenuHost() {
         e.preventDefault()
         bs[(i - 1 + bs.length) % bs.length].focus()
       }
-      if (e.key === 'Tab') close(false, false)
+      // hand focus back to the opener first, so the browser's own Tab moves on from there instead of off the end of the page
+      if (e.key === 'Tab') close(true, false)
     }
     document.addEventListener('pointerdown', onDown, true)
     document.addEventListener('keydown', onKey)
@@ -88,7 +89,9 @@ export function PopMenuHost() {
     const underSheet = !!document.getElementById('app')?.inert // a sheet or search covers the bar
     const barTop = bar && !underSheet && getComputedStyle(bar).visibility !== 'hidden' ? bar.getBoundingClientRect().top : 0
     const H = barTop > 0 && barTop < innerHeight ? barTop : innerHeight
-    const r = m.getBoundingClientRect()
+    // offset sizes, not getBoundingClientRect: the menuin grow starts at scale(.7), so the box would read ~70% of
+    // its real size and the clamp above the tab bar would let the menu hang over it
+    const r = { width: m.offsetWidth, height: m.offsetHeight }
     const at = st.opts.at
     let x: number, y: number, ax: number, ay: number
     if (at instanceof Element) {
@@ -115,42 +118,72 @@ export function PopMenuHost() {
     haptic(12)
   }, [st])
 
-  let bi = 0
+  const item = (it: MenuAction, i: number) => {
+    // the step-in delay counts actions only, not section headings
+    const idx = st!.items.slice(0, i).filter(isMenuAction).length
+    const icon = it.icon == null ? null : typeof it.icon === 'string' ? <Icon name={it.icon as IconName} /> : isValidElement(it.icon) ? it.icon : null
+    const choice = it.checked !== undefined
+    return (
+      <button
+        type="button"
+        role={choice ? 'menuitemradio' : 'menuitem'}
+        aria-checked={choice ? it.checked : undefined}
+        aria-label={it.ariaLabel}
+        key={`${st!.n}-${i}`}
+        style={{ ['--i' as string]: Math.min(idx, 8) }}
+        onClick={() => {
+          const m = ref.current
+          if (!m || m.dataset.closing) return
+          closeMenu(false)
+          it.run()
+        }}
+      >
+        {icon}
+        <span>{it.label}</span>
+        {it.checked ? (
+          <span className="pm-ck" aria-hidden="true">
+            ✓
+          </span>
+        ) : null}
+      </button>
+    )
+  }
   return (
-    <div className="pop-menu" id="popmenu" role="menu" ref={ref} hidden>
+    <div className="pop-menu" id="popmenu" role="menu" aria-label={st?.opts.title} ref={ref} hidden>
       {st?.opts.title ? (
         <div className="pm-h" aria-hidden="true">
           {st.opts.title}
         </div>
       ) : null}
-      {st?.items.map((it, i) => {
-        if (!isMenuAction(it))
-          return (
-            <div className="pm-sec" aria-hidden="true" key={`s${i}`}>
-              {it.section}
-            </div>
+      {st
+        ? groupItems(st.items).map((g) =>
+            g.section === null ? (
+              g.items.map(([it, i]) => item(it, i))
+            ) : (
+              // each heading names its group, so "sort by" is heard with its choices (the heading itself is hidden)
+              <div className="pm-g" role="group" aria-label={g.section} key={`g${g.at}`}>
+                <div className="pm-sec" aria-hidden="true">
+                  {g.section}
+                </div>
+                {g.items.map(([it, i]) => item(it, i))}
+              </div>
+            ),
           )
-        const idx = bi++
-        const icon = it.icon == null ? null : typeof it.icon === 'string' ? <Icon name={it.icon as IconName} /> : isValidElement(it.icon) ? it.icon : null
-        return (
-          <button
-            type="button"
-            role="menuitem"
-            key={`${st.n}-${i}`}
-            style={{ ['--i' as string]: Math.min(idx, 8) }}
-            onClick={() => {
-              const m = ref.current
-              if (!m || m.dataset.closing) return
-              closeMenu(false)
-              it.run()
-            }}
-          >
-            {icon}
-            <span>{it.label}</span>
-          </button>
-        )
-      })}
+        : null}
     </div>
   )
+}
+
+/** Split a flat item list at its { section } headings. Items before the first heading stay ungrouped. */
+function groupItems(items: MenuItem[]) {
+  const groups: { section: string | null; at: number; items: [MenuAction, number][] }[] = []
+  items.forEach((it, i) => {
+    if (!isMenuAction(it)) groups.push({ section: it.section, at: i, items: [] })
+    else {
+      if (!groups.length) groups.push({ section: null, at: -1, items: [] })
+      groups[groups.length - 1].items.push([it, i])
+    }
+  })
+  return groups
 }
 

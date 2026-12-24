@@ -16,7 +16,8 @@ import { Img } from '../../look/type'
 import { RATING_QUIPS } from '../../look/starText'
 import { SPRING, animOK, haptic, press } from '../../look/motion'
 import { isMac } from '../../look/toastStore'
-import { cleanTag, dateWord, dayChips, numText, saveText, type Draft } from './draft'
+import { cleanTag, dateWord, dayChips, numText, saveText, UNDATED_WORD, type Draft } from './draft'
+import { UNDATED_TAG } from '../stats/compute'
 import { DatePicker } from './DatePicker'
 import { TvPicker } from './TvPicker'
 import { radioKeys, rove } from './radio'
@@ -79,10 +80,10 @@ export function LogRate(p: LogRateProps) {
 
   /* the date row */
   const chips = dayChips()
-  const custom = !chips.some(([iso]) => iso === d.date)
+  const custom = !d.undated && !chips.some(([iso]) => iso === d.date)
   const setDate = (iso: string, el?: Element | null) => {
     if (!iso || iso > today()) return
-    update({ date: iso })
+    update({ date: iso, undated: false })
     press(el ?? null)
     haptic(5)
   }
@@ -92,7 +93,7 @@ export function LogRate(p: LogRateProps) {
   }
 
   /* the save button grows with your answers, and bounces when it does */
-  const save = saveText({ rating: d.rating, liked: d.liked, date: d.date, unit: isTv ? unit : null }, { edit: editing, mode })
+  const save = saveText({ rating: d.rating, liked: d.liked, date: d.date, undated: d.undated, unit: isTv ? unit : null }, { edit: editing, mode })
   const lastText = useRef(save.text)
   useEffect(() => {
     if (lastText.current === save.text) return
@@ -107,7 +108,7 @@ export function LogRate(p: LogRateProps) {
     update({ tags: [...d.tags, c] })
     haptic(5)
   }
-  const sugg = allTags.filter((t) => !d.tags.includes(t)).slice(0, 16)
+  const sugg = allTags.filter((t) => t !== UNDATED_TAG && !d.tags.includes(t)).slice(0, 16)
   const nv = p.desk ? 3 : 4
 
   const title = media?.title ?? '…'
@@ -140,13 +141,31 @@ export function LogRate(p: LogRateProps) {
 
       <div className="lg-quick" role="radiogroup" aria-label="When did you watch it?" onKeyDown={radioKeys}>
         {chips.map(([iso, label], i) => (
-          <button className="chip" type="button" role="radio" data-dk={'ABC'[i]} key={iso} aria-checked={d.date === iso} tabIndex={rove(d.date === iso, i, true)} onClick={(e) => {
+          <button className="chip" type="button" role="radio" data-dk={'ABC'[i]} key={iso} aria-checked={!d.undated && d.date === iso} tabIndex={rove(!d.undated && d.date === iso, i, true)} onClick={(e) => {
               setCal(false)
               setDate(iso, e.currentTarget)
             }}>
             {label}
           </button>
         ))}
+        {/* an old film you're filling in: no day to name. Saved as today with the undated tag (Letterboxd's "watched") */}
+        <button
+          className="chip"
+          type="button"
+          role="radio"
+          data-dk="U"
+          aria-checked={d.undated}
+          tabIndex={d.undated ? 0 : -1}
+          onClick={(e) => {
+            setCal(false)
+            // a fresh pick stamps today; an entry that was already undated keeps the day it was first marked
+            if (!d.undated) update({ undated: true, date: today() })
+            press(e.currentTarget)
+            haptic(5)
+          }}
+        >
+          {UNDATED_WORD}
+        </button>
         <button
           className="chip lg-other"
           type="button"
@@ -281,7 +300,7 @@ export function LogRate(p: LogRateProps) {
             <kbd>{mode === 'ten' ? '1–0' : '1–5'}</kbd> rate · {mode === 'ten' ? null : <><kbd>again</kbd> for ½ · </>}
           </>
         )}
-        <kbd>T</kbd> today · <kbd>Y</kbd> last night · <kbd>H</kbd> love · <kbd>R</kbd> rewatch · <kbd>{isMac ? '⌘↵' : 'Ctrl ↵'}</kbd> {editing ? 'save' : 'log'}
+        <kbd>T</kbd> today · <kbd>Y</kbd> last night · <kbd>H</kbd> love · <kbd>R</kbd> rewatch · <kbd>{isMac ? '⌘↵' : 'ctrl ↵'}</kbd> {editing ? 'save' : 'log'}
       </div>
 
       <div className="lg-save">

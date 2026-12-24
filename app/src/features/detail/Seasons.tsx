@@ -1,7 +1,7 @@
 /**
  * Show page: seasons, each expanding to its episodes (loaded with useSeason). Every episode shows whether you've
  * watched it (its own entry, or covered by a season / whole-show entry) and a "log" that opens the log sheet on
- * that episode. "mark season watched" logs the aired, unwatched ones in one go (undo-able).
+ * that episode. "mark season watched" asks when, then logs the season in one go (undo-able; actions.ts).
  * The mockup has no seasons block; this one is built from its parts (.sec-head, .disp.h4, .meta, .btn.sm).
  */
 import { useId, useMemo, useState } from 'react'
@@ -10,10 +10,12 @@ import { formatFullDate, isFuture, today } from '../../lib/dates'
 import { plural } from '../../lib/text'
 import { useSeason } from '../../lib/tmdb'
 import { Icon } from '../../look/Icon'
+import { openMenu } from '../../look/menuStore'
 import { useOverlay } from '../../look/overlay'
 import { Stars } from '../../look/Stars'
 import { toast } from '../../look/toastStore'
-import { markSeasonWatched, undoLogged } from './actions'
+import { dayChips, UNDATED_WORD } from '../log/draft'
+import { markSeasonWatched, undoLogged, type SeasonWhen } from './actions'
 import { episodeEntries, episodeState, hasAired, indexWatches, realSeasons, seasonProgress, showProgress, type WatchIndex } from './logic'
 
 function EpisodeRow({ media, season, ep, idx }: { media: Media; season: number; ep: Episode; idx: WatchIndex }) {
@@ -68,6 +70,7 @@ function EpisodeRow({ media, season, ep, idx }: { media: Media; season: number; 
 
 function SeasonItem({ media, season, idx, entries, open, onToggle }: { media: Media; season: Season; idx: WatchIndex; entries: Entry[]; open: boolean; onToggle: () => void }) {
   const id = useId()
+  const o = useOverlay()
   const q = useSeason(open ? media.tmdbId : undefined, open ? season.number : undefined)
   const [marking, setMarking] = useState(false)
   const p = seasonProgress(idx, season)
@@ -82,10 +85,10 @@ function SeasonItem({ media, season, idx, entries, open, onToggle }: { media: Me
   const pct = p.total ? Math.round((p.watched / p.total) * 100) : 0
   const label = season.name.toLowerCase()
 
-  const mark = async () => {
+  const mark = async (when: SeasonWhen) => {
     setMarking(true)
     try {
-      const created = await markSeasonWatched(media.key, season.number, entries, episodes)
+      const created = await markSeasonWatched(media.key, season.number, entries, episodes, when)
       if (created.length) {
         const one = created.length === 1 && created[0].episode == null
         toast(one ? `logged ${label}.` : `logged ${plural(created.length, 'episode')} of ${label}.`, {
@@ -96,6 +99,19 @@ function SeasonItem({ media, season, idx, entries, open, onToggle }: { media: Me
     } finally {
       setMarking(false)
     }
+  }
+  // ask when first: most catch-ups are seasons watched long ago, which shouldn't land in this week
+  const askWhen = (at: HTMLElement) => {
+    const [[d0, w0], [d1, w1]] = dayChips()
+    openMenu(
+      [
+        { label: w0, run: () => void mark({ on: d0 }) },
+        { label: w1, run: () => void mark({ on: d1 }) },
+        { label: UNDATED_WORD, run: () => void mark({ undated: true }) },
+        { label: 'pick a day…', run: () => o.openLog({ mediaKey: media.key, season: season.number }) },
+      ],
+      { at, title: `when did you watch ${label}?` },
+    )
   }
 
   return (
@@ -122,7 +138,7 @@ function SeasonItem({ media, season, idx, entries, open, onToggle }: { media: Me
             {p.complete ? (
               <span className="kick">all watched.</span>
             ) : (
-              <button className="btn ghost sm" type="button" onClick={mark} disabled={marking || upcoming || announced}>
+              <button className="btn ghost sm" type="button" aria-haspopup="menu" onClick={(e) => askWhen(e.currentTarget)} disabled={marking || upcoming || announced}>
                 <Icon name="check" /> mark season watched
               </button>
             )}

@@ -7,7 +7,7 @@ import { useLocation, useNavigate } from 'react-router'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { eraseLocalData, isBackup, restoreBackup, type Backup } from '../../db/backup'
 import { useEntryCount } from '../../db/entries'
-import { MetaKeys, useMeta } from '../../db/meta'
+import { useMeta } from '../../db/meta'
 import { pendingCount } from '../../db/outbox'
 import { formatFullDate, toLocalDate } from '../../lib/dates'
 import { paths } from '../../lib/routes'
@@ -20,11 +20,13 @@ import { toast } from '../../look/toastStore'
 import { SubHead, TextField, Toggle } from '../settings/parts'
 import { count as fmt } from '../settings/format'
 import { syncNow } from '../sync/engine'
+import { holdUpdates } from '../../components/updateHold'
 import { ERASE_WORD, eraseConfirmed } from './erase'
 import { downloadBackup, downloadLetterboxdCsv, previewLetterboxdExport, type LetterboxdExportChoice } from './exporter'
 import { ImportBlock } from './ImportBlock'
 import { IMPORTED_IDS_KEY } from './importer'
 import { getImportState, resetImport, useImportState } from './importState'
+import './data.css'
 
 const fullDate = (ms: number) => formatFullDate(toLocalDate(new Date(ms))).toLowerCase()
 
@@ -32,10 +34,11 @@ function ExportBlock() {
   const [scope, setScope] = useState<LetterboxdExportChoice['scope']>('new')
   const [skipImported, setSkipImported] = useState(true)
   const [busy, setBusy] = useState(false)
-  const lastAt = useMeta<number | null>(MetaKeys.exportLastAt, null)
   const imported = useMeta<string[]>(IMPORTED_IDS_KEY, [])
   const preview = useLiveQuery(() => previewLetterboxdExport({ scope, skipImported }), [scope, skipImported])
   const count = preview?.count ?? 0
+  // from the entries themselves, so an export made on another device counts too
+  const lastAt = preview?.lastAt ?? null
   const onExport = async () => {
     setBusy(true)
     try {
@@ -53,7 +56,7 @@ function ExportBlock() {
         export.
       </h2>
       <p className="set-p">a csv in letterboxd's import format: tmdb id, title, year, rating, date, rewatch, tags and review. shows stay here; letterboxd is films only.</p>
-      <div className="setrows">
+      <div className="setrows data-rows">
         <div className="setrow set-choice">
           <span className="sr-txt">
             <b className="disp h4">which entries</b>
@@ -69,7 +72,7 @@ function ExportBlock() {
           />
           <p className="cap mo-cap">{lastAt ? `last export ${fullDate(lastAt)}.` : "you haven't exported yet, so new means everything."}</p>
         </div>
-        {(imported?.length ?? 0) > 0 && <Toggle on={skipImported} label="leave out letterboxd's own" sub="films that came from a letterboxd import are already there." onChange={setSkipImported} />}
+        {((imported?.length ?? 0) > 0 || (preview?.fromLetterboxd ?? 0) > 0) && <Toggle on={skipImported} label="leave out letterboxd's own" sub="films that came from a letterboxd import are already there." onChange={setSkipImported} />}
       </div>
       <div className="set-btns">
         <button className="btn primary" type="button" onClick={() => void onExport()} disabled={busy || !count}>
@@ -81,7 +84,7 @@ function ExportBlock() {
           ? ''
           : count
             ? `${fmt(count, 'film')} to export${preview.skippedTv ? ` · ${fmt(preview.skippedTv, 'tv entry', 'tv entries')} left out` : ''}.`
-            : preview.fromLetterboxd
+            : skipImported && preview.fromLetterboxd
               ? `all ${fmt(preview.fromLetterboxd, 'entry', 'entries')} came from letterboxd. switch the toggle off to export them anyway.`
               : scope === 'new' && lastAt
                 ? 'nothing new since your last export.'
@@ -112,12 +115,13 @@ function BackupBlock() {
       setPending({ b: parsed, name: file.name })
       setMode('merge')
     } catch {
-      setError(`${file.name} isn't an intertitle backup.`)
+      setError(`${file.name} isn't a love, cinema backup.`)
     }
   }
   const onRestore = async () => {
     if (!pending) return
     setBusy(true)
+    const release = holdUpdates() // a reload mid-restore would leave it half written
     try {
       const res = await restoreBackup(pending.b, { mode })
       toast(res.entries + res.watchlist ? `restored: ${fmt(res.entries, 'entry', 'entries')} and ${plural(res.watchlist, 'watchlist film')} updated.` : 'restored. this device was already up to date.')
@@ -129,6 +133,7 @@ function BackupBlock() {
           : "the restore didn't finish. your diary is unchanged.",
       )
     } finally {
+      release()
       setBusy(false)
     }
   }
@@ -213,6 +218,7 @@ function EraseBlock() {
   const onErase = async () => {
     if (!ok || getImportState().s === 'running') return
     setBusy(true)
+    const release = holdUpdates() // nor mid-erase
     try {
       if (syncing && !warned) {
         if (online && status.pending > 0) await syncNow()
@@ -230,6 +236,7 @@ function EraseBlock() {
       toast('erased. a clean slate.')
       navigate(paths.today, { replace: true })
     } finally {
+      release()
       setBusy(false)
     }
   }
@@ -273,7 +280,7 @@ export function DataPage() {
   }, [hash])
   return (
     <>
-      <SubHead title="your|data." cap="bring your letterboxd history in, take a copy out, or start again." />
+      <SubHead title="your data." cap="bring your letterboxd history in, take a copy out, or start again." />
       <ImportBlock />
       <ExportBlock />
       <BackupBlock />

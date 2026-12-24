@@ -169,7 +169,9 @@ html.rm .toast-bar { display: none; }
 .set-motion .mo-cap { flex: 1 1 100%; }
 @media (min-width: 1000px) {
   .set-head { min-height: 0; }
-  .set-head .hero-art { top: 30px; width: min(34%, 380px); aspect-ratio: 3 / 4; }
+  /* D16: the still sits whole inside the hero (it was cut by the window edge and the hero's bottom rule, its title
+     plate down to "B…"), so it reads as a print, not a crop */
+  .set-head .hero-art { top: 30px; right: calc(var(--gut) + 8px); margin-right: 0; width: min(22%, 260px); aspect-ratio: 3 / 4; }
   .set-head { padding-bottom: 44px; }
   .set-head .giant { margin-top: 70px; }
   .set-head > .cap { margin-top: 26px; }

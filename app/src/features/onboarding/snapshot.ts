@@ -42,10 +42,10 @@ export const LOGOS: Record<number, string> = {
   496243: '/eEGZWCv0OYbMLCaNsDl1cgrvnWR.png',
 }
 
-/** Two classics, then one trending film, and so on (the mockup's mix); no duplicates, posters only. */
-export function interleave(classics: MediaSummary[], trending: MediaSummary[]): MediaSummary[] {
+/** Two classics, then one well-loved film, and so on (the mockup's mix); no duplicates, posters only. */
+export function interleave(classics: MediaSummary[], others: MediaSummary[]): MediaSummary[] {
   const c = classics.slice()
-  const t = trending.slice()
+  const t = others.slice()
   const out: MediaSummary[] = []
   const seen = new Set<string>()
   while (c.length || t.length) {

@@ -1,28 +1,35 @@
 /**
  * Today's hero (mockup today.js render + pickHTML + stubHTML): the date line, the giant "today.", the week in one
  * line, last night's ticket stub, and tonight's pick printed in an arch under the giant (badge, shuffle, meta, calm
- * line, "watched it? log it").
+ * line, "watched it? log it"), its length chips (any · under 2h · under 100m · an episode), and "on this day": one
+ * quiet ticket for something watched on this date in an earlier year.
  */
 import { useLayoutEffect, useRef } from 'react'
 import { Link } from 'react-router'
 import { Topbar } from '../../components/Topbar'
 import type { Entry } from '../../db/db'
 import { backdropUrl, posterUrl } from '../../lib/tmdb'
-import { detailPathForKey } from '../../lib/routes'
+import { detailPathForKey, paths } from '../../lib/routes'
+import { mainTitle } from '../../lib/text'
 import { nightWord, setTonight } from '../../look/filmDay'
 import { Icon } from '../../look/Icon'
 import { animOK, announce, haptic, SPRING } from '../../look/motion'
 import { useOverlay } from '../../look/overlay'
 import { Marks } from '../../look/PosterCard'
 import { Stars } from '../../look/Stars'
+import { starWords } from '../../look/starText'
+import { toast } from '../../look/toastStore'
 import { Badge, Giant, Img } from '../../look/type'
-import { dateLine, heroQuip, metaFor, monthLine, nextCandidate, tonightQuip } from './logic'
+import { radioKeys, rove } from '../log/radio'
+import { dateLine, epCode, heroQuip, metaFor, monthLine, nextCandidate, PICK_LENGTHS, pickCaption, reviewSnippet, tonightQuip, yearsAgo, type PickLength } from './logic'
 import type { TodayData } from './useToday'
 
 const rise = (i: number) => ({ ['--i' as string]: i })
 
 /* the arch springs back in after a shuffle (survives the re-render that brings the new pick) */
 let justShuffled = false
+/* a length chip was just chosen: say which pick it landed on */
+let lengthChosen = false
 
 export function Hero({ d }: { d: TodayData }) {
   const heroRef = useRef<HTMLElement>(null)
@@ -67,6 +74,8 @@ export function Hero({ d }: { d: TodayData }) {
           </div>
         </div>
         <Pick d={d} />
+        {/* under last night's stub on a phone; under the pick on desktop (the pick stays on the first screen) */}
+        {d.memory ? <OnThisDay m={d.memory} d={d} /> : null}
       </div>
     </section>
   )
@@ -96,8 +105,56 @@ function LastNight({ entry, label, d }: { entry: Entry; label: 'today' | 'last n
   )
 }
 
+/* ---------------- on this day ---------------- */
+function OnThisDay({ m, d }: { m: NonNullable<TodayData['memory']>; d: TodayData }) {
+  const e = m.entry
+  const t = d.info(e.mediaKey)
+  const title = t?.title ?? '…'
+  const stars = (e.rating ?? 0) / 2
+  // a review marked as spoilers stays where it is
+  const quote = !e.spoilers && e.review.trim() ? reviewSnippet(e.review) : ''
+  const when = yearsAgo(m.years, nightWord())
+  const ep = e.season != null && e.episode != null ? epCode(e.season, e.episode) : ''
+  const said = [when, title, ep, stars ? starWords(stars) : '', e.liked ? 'loved' : '', quote ? `you wrote: ${quote}` : ''].filter(Boolean).join(', ')
+  return (
+    <Link className="th-otd" to={`${paths.diary}?uid=${encodeURIComponent(e.id)}`} aria-label={said}>
+      <span className="kick">{when}</span>
+      <span className="otd-l">
+        <span className="disp otd-t">{title}.</span>
+        {ep ? <span className="meta">{ep}</span> : null}
+        {stars ? <Stars rating={stars} /> : null}
+        <Marks liked={e.liked} />
+      </span>
+      {quote ? <span className="otd-q">&ldquo;{quote}&rdquo;</span> : null}
+    </Link>
+  )
+}
+
+/* ---------------- the length chips ---------------- */
+function LengthChips({ d }: { d: TodayData }) {
+  const opts = PICK_LENGTHS.filter((p) => p.id !== 'ep' || d.upNext.length)
+  const choose = (len: PickLength, el: HTMLElement) => {
+    if (len === d.len) return
+    haptic(5)
+    lengthChosen = true
+    justShuffled = animOK()
+    el.focus({ preventScroll: true })
+    d.chooseLength(len)
+  }
+  return (
+    <div className="chips th-len" role="radiogroup" aria-label="How long have you got?" onKeyDown={radioKeys}>
+      {opts.map((p, i) => (
+        <button className="chip" type="button" role="radio" key={p.id} aria-checked={d.len === p.id} aria-label={p.spoken} tabIndex={rove(d.len === p.id, i, true)} onClick={(e) => choose(p.id, e.currentTarget)}>
+          {p.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 /* ---------------- tonight's pick ---------------- */
 function Pick({ d }: { d: TodayData }) {
+  const o = useOverlay()
   const wrapRef = useRef<HTMLDivElement>(null)
   const tn = d.tonight
   const key = tn?.key ?? null
@@ -110,12 +167,46 @@ function Pick({ d }: { d: TodayData }) {
     w.getAnimations().forEach((a) => a.cancel())
     if (animOK()) w.animate([{ transform: 'rotate(3deg) scale(.94)', opacity: 0.3 }, { transform: 'rotate(3deg)', opacity: 1 }], { duration: 520, easing: SPRING })
   }, [key])
+  // a length chip landed on a new pick: say which (the chip itself only says it's checked)
+  useLayoutEffect(() => {
+    if (!lengthChosen || !key || d.pickLoading) return
+    lengthChosen = false
+    announce(`tonight's pick: ${d.info(key)?.title ?? ''}`)
+  }, [key, d.pickLoading]) // eslint-disable-line react-hooks/exhaustive-deps -- on a new pick only
 
+  // every state keeps the chips in the same place (th-pick > third child > key "len"), so a chip keeps focus while
+  // the pick it asked for loads
   if (!d.ready || d.pickLoading) {
     return (
-      <div className="th-pick" aria-hidden="true">
-        <div className="th-archwrap">
+      <div className="th-pick" aria-busy="true">
+        <div className="th-archwrap" aria-hidden="true">
           <div className="th-arch shape arch" />
+        </div>
+        {null}
+        {d.ready && d.len !== 'any' ? (
+          <div className="th-cap">
+            <LengthChips key="len" d={d} />
+          </div>
+        ) : null}
+      </div>
+    )
+  }
+
+  if (!tn && d.len !== 'any') {
+    return (
+      <div className="th-pick th-none">
+        <div className="th-archwrap">
+          <div className="th-arch arch th-empty">
+            <p className="disp h3">nothing that short on the list.</p>
+            <p className="cap">try another length, or find something short.</p>
+            <button className="btn sm th-find" type="button" data-open-search="">
+              find something <span className="arr" aria-hidden="true">→</span>
+            </button>
+          </div>
+        </div>
+        {null}
+        <div className="th-cap">
+          <LengthChips key="len" d={d} />
         </div>
       </div>
     )
@@ -148,7 +239,19 @@ function Pick({ d }: { d: TodayData }) {
     const w = wrapRef.current
     const swap = () => {
       justShuffled = animOK()
-      void setTonight(next, { add: false }).then(() => announce(`tonight's pick: ${d.info(next)?.title ?? ''}`))
+      // only a new suggestion: the pick stays unpinned, so the deck below stays open (the reader pins with "tonight")
+      void setTonight(next, { add: false, pinned: false }).then(
+        (restore) => {
+          const t = (d.info(next)?.title ?? 'that').toLowerCase()
+          toast(`tonight's pick: ${t}.`, {
+            undo: () => {
+              justShuffled = animOK()
+              void restore().catch(() => undefined)
+            },
+          })
+        },
+        () => undefined,
+      )
     }
     if (w && animOK()) {
       w.animate([{ transform: 'rotate(3deg)', opacity: 1 }, { transform: 'rotate(-1deg) scale(.94)', opacity: 0.3 }], { duration: 180, easing: 'ease-in', fill: 'forwards' })
@@ -177,14 +280,36 @@ function Pick({ d }: { d: TodayData }) {
           {title}.
         </h2>
         {t ? <p className="meta">{metaFor(t)}</p> : null}
-        <p className="cap th-quip">{tonightQuip(tn.addedAt, tn.source)}</p>
+        {/* once it's logged, where the pick came from no longer applies (logging takes it off the watchlist) */}
+        <p className={`cap th-quip${tn.note && !tn.done ? ' th-note' : ''}`}>
+          {pickCaption({
+            done: tn.done,
+            word: nightWord(),
+            note: tn.note,
+            episode: tn.episode,
+            again: tn.again,
+            len: d.len,
+            runtime: tn.runtime,
+            quip: tonightQuip(tn.addedAt, tn.source, undefined, tn.because ? mainTitle(d.info(tn.because)?.title ?? '') || null : null),
+          })}
+        </p>
         {tn.done ? (
           <p className="cap th-done">done and dusted. ✶</p>
+        ) : tn.episode ? (
+          <button
+            className="btn primary sm"
+            type="button"
+            aria-label={`Log season ${tn.episode.season} episode ${tn.episode.episode} of ${title}`}
+            onClick={() => o.openLog({ mediaKey: tn.key, season: tn.episode!.season, episode: tn.episode!.episode })}
+          >
+            log {epCode(tn.episode.season, tn.episode.episode)} <Icon name="plus" />
+          </button>
         ) : (
           <button className="btn primary sm" type="button" data-open-log={tn.key}>
             log <Icon name="plus" />
           </button>
         )}
+        <LengthChips key="len" d={d} />
       </div>
     </div>
   )

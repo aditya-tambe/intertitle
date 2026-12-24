@@ -165,8 +165,11 @@ img.no-fade { transition: none; }
 /* ================= M5 · patch helpers need no CSS (WAAPI) ================= */
 
 /* ================= M6 · posters ================= */
-/* corner fold: the quick-menu trigger on hover devices; touch uses long-press */
-@media (hover: none) { .pcw .pmore { display: none; } }
+/* corner fold: the quick-menu trigger on hover devices; touch uses long-press. On touch it is only visually
+   hidden (not display:none), so VoiceOver and TalkBack users, who cannot long-press a card, can still reach the menu */
+@media (hover: none) {
+  .pcw .pmore { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; opacity: 1; }
+}
 [data-own-menu] .pcw .pmore[data-fold] { display: none; }   /* screens with their own menu skip the global fold */
 @media (hover: hover) {
   .pcw .pmore {

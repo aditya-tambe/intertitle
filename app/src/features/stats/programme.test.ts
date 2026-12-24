@@ -5,7 +5,7 @@ describe('programme card', () => {
   it('is 9:16 at 1080 × 1920', () => {
     expect([W, H]).toEqual([1080, 1920])
     expect(W / H).toBeCloseTo(9 / 16)
-    expect(programmeFileName(2026)).toBe('intertitle-2026-programme.png')
+    expect(programmeFileName(2026)).toBe('love-cinema-2026.png')
   })
   it('words the count', () => {
     expect(countPhrase({ logs: 86, filmLogs: 86 })).toBe('86 films')

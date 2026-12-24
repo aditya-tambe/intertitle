@@ -1,0 +1,22 @@
+/* Person page (/person/:id): the film hero's markup and rules (screens.css, scale.css, calm.css) with a face where
+   the poster goes; these are only the differences. Tokens only (--bg/--fg/--pop), so it prints in every pair. */
+
+/* no photo on file: the name starts under the top bar, not under an empty poster's worth of space; the "seen" badge
+   keeps the corner above it */
+.person-hero.no-art { min-height: 0; }
+.person-hero.no-art .fh-type { padding-top: 28px; }
+.person-hero.no-art:has(.fh-badge) .fh-type { padding-top: 112px; }
+.person-hero .fh-act { flex-wrap: wrap; }
+.person-hero .fh-kick { font-variant-numeric: tabular-nums; }
+
+/* the work: one block per kind of credit */
+.person-work .sec-head { align-items: baseline; flex-wrap: wrap; }
+.pw-count { white-space: nowrap; }
+.pw-more { margin-top: 24px; }
+.pw-left { opacity: .72; font-weight: 700; }
+
+@media (min-width: 1000px) {
+  .person-hero.no-art .fh-type, .person-hero.no-art:has(.fh-badge) .fh-type { padding-top: 64px; width: 100%; }
+  .person-hero.no-art .fh-badge { right: 14%; top: 96px; }
+  .pw-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+}

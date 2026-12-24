@@ -25,7 +25,12 @@ import { pickFiles, useImportState } from '../data/importState'
 import { IMPORT_ACCEPT } from '../data/importUi'
 import { ChoiceRow, LinkRow, Toggle, type Choice } from './parts'
 import { count as fmt } from './format'
-import { detectedRegion, regionName, regionOptions } from './regions'
+import { autoRegionCap, regionName, regionOptions } from './regions'
+import { autoRegion } from '../../lib/region'
+import { setMeta } from '../../db/meta'
+import { HIDDEN_KEY } from '../today/forYou'
+import { useHidden } from '../today/hidden'
+import { plural } from '../../lib/text'
 
 const rmq = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null
 
@@ -195,7 +200,8 @@ function Feel({ s, set }: { s: Prefs; set: (p: Partial<Prefs>) => void }) {
 
 function Reading({ s, set }: { s: Prefs; set: (p: Partial<Prefs>) => void }) {
   const regionId = useId()
-  const auto = detectedRegion()
+  const auto = autoRegion()
+  const autoName = regionName(auto.country).toLowerCase()
   const options = regionOptions(s.region)
   return (
     <section className="blk dark set-reading" aria-labelledby="rd-h">
@@ -213,7 +219,7 @@ function Reading({ s, set }: { s: Prefs; set: (p: Partial<Prefs>) => void }) {
           </span>
           <span className="set-sel">
             <select id={regionId} value={s.region} onChange={(e) => set({ region: e.target.value })}>
-              <option value="auto">automatic · {regionName(auto).toLowerCase()}</option>
+              <option value="auto">automatic · {autoName}</option>
               {options.map((o) => (
                 <option value={o.value} key={o.value}>
                   {o.label.toLowerCase()}
@@ -221,7 +227,7 @@ function Reading({ s, set }: { s: Prefs; set: (p: Partial<Prefs>) => void }) {
               ))}
             </select>
           </span>
-          <p className="cap mo-cap">where to watch lists the services in this country.</p>
+          <p className="cap mo-cap">{s.region === 'auto' ? `where to watch lists the services in ${autoName}. ${autoRegionCap(auto.from)}` : 'where to watch lists the services in this country.'}</p>
         </div>
         <ChoiceRow label="week starts" value={s.weekStart} options={WEEK} onChange={(v) => set({ weekStart: v })} cap="for the diary's weeks and this week on today." />
         <ChoiceRow label="text size" value={s.textScale} options={TEXT} onChange={(v) => set({ textScale: v })} />
@@ -299,7 +305,7 @@ function History() {
         </button>
       </div>
       <p className="cap set-foot">
-        intertitle {__APP_VERSION__} · {count == null ? '…' : fmt(count, 'entry', 'entries')} in this browser. film data from tmdb, not endorsed by tmdb.
+        love, cinema {__APP_VERSION__} · {count == null ? '…' : fmt(count, 'entry', 'entries')} in this browser. film data from tmdb, not endorsed by tmdb.
       </p>
     </section>
   )
@@ -327,7 +333,26 @@ function More() {
         <LinkRow to={paths.data} label="your data" sub="import, export, backup, erase." />
         <LinkRow to={paths.about} label="about" sub="version, credits, the small print." />
       </div>
+      <TurnedDown />
     </section>
+  )
+}
+
+/** Suggestions turned down on Today's deck ('not for me') stay away for good; this is the only way back once the toast has gone. */
+function TurnedDown() {
+  const hidden = useHidden()
+  if (!hidden?.length) return null
+  const bring = () => {
+    const before = hidden
+    void setMeta(HIDDEN_KEY, [])
+    toast(`${plural(before.length, 'suggestion')} back in the deck.`, { undo: () => void setMeta(HIDDEN_KEY, before) })
+  }
+  return (
+    <div className="set-btns">
+      <button className="btn ghost" type="button" onClick={bring}>
+        bring back {plural(hidden.length, 'turned-down suggestion')}
+      </button>
+    </div>
   )
 }
 

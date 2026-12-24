@@ -10,6 +10,11 @@ export interface MenuAction {
   label: string
   icon?: IconName | ReactNode
   run: () => void
+  /** A choice among options (sort, filter): true/false makes it a menuitemradio with a drawn ✓, so the
+   *  state is spoken as "checked" instead of a ✓ glued to the label. Leave undefined for plain actions. */
+  checked?: boolean
+  /** Spoken name when the label is glyphs (star ratings: starWords(n)). */
+  ariaLabel?: string
 }
 export interface MenuSection {
   section: string

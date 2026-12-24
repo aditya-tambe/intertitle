@@ -2,13 +2,14 @@
  * The search overlay (mockup search.js). Mounted once by the Layout:
  *   <SearchOverlay open query onQueryChange onClose />
  * URL: /search?q=… (back closes it). The shell is the mockup's: .sx > .sx-scrim + .sx-panel > .sx-head + .sx-body,
- * input #sx-q (⌘K focuses it while open). A film link inside replaces the search entry in history.
+ * input #sx-q (⌘K focuses it while open). A film link inside is pushed on top of the search, so back returns to
+ * the same query and its results (the most common fix: opening the wrong amélie).
  *
  * Instant results (120ms debounce; old results stay up while the next ones load; a skeleton only the first time),
  * a ranking that finds the film you mean (rank.ts: yours, exact titles, how widely seen, "dune 2021" year hints),
  * your diary's matches first, people (yours first, then TMDB's with popularity ≥ 5) that open their films, a top
  * card only when it's earned, filters (all / films / shows / mine + decade + genre) and a zero state of recent
- * searches, moods, trending and your diary. Offline (or TMDB down) it searches your own titles.
+ * searches, moods, what's worth a look (trending but out at home, then well-loved films) and your diary. Offline (or TMDB down) it searches your own titles.
  * Keys: ↓ from the field into the results, arrows walk them, ↵ opens, ⌘↵ logs, W wants, Esc closes (Layout).
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
@@ -19,7 +20,8 @@ import { alive, db, type Entry, type Media, type MediaType } from '../../db/db'
 import { byNewest } from '../../db/entries'
 import { cacheSummary } from '../../db/media'
 import { toggleWatchlist } from '../../db/watchlist'
-import { getDetails, isRateLimitError, useTrending } from '../../lib/tmdb'
+import { getDetails, isRateLimitError } from '../../lib/tmdb'
+import { useSettledTrending } from '../../lib/settledPicks'
 import { detailPathForKey } from '../../lib/routes'
 import { useOnline } from '../../lib/useOnline'
 import { Icon } from '../../look/Icon'
@@ -27,7 +29,7 @@ import { PosterCard } from '../../look/PosterCard'
 import { useOverlay, useOverlayPresence } from '../../look/overlay'
 import { announce } from '../../look/motion'
 import { openMenu } from '../../look/menuStore'
-import { toast } from '../../look/toastStore'
+import { isMac, toast } from '../../look/toastStore'
 import { discoverHits, findPerson, hitToSummary, mediaToHit, multiSearch, personCredits, typedSearch, type Hit, type PersonHit } from './api'
 import { DECADES, GENRES, MOODS, diaryPeople, earnsTop, genreById, localMatch, parseQuery, passes, peopleIndex, rerank, tmdbPeople, titleMatch, nrm, type ParsedQuery, type TypeFilter } from './rank'
 import { DiaryRow, MoodTile, PersonRow, SkeletonGrid, SkeletonTop, TopCard, type PersonRowData } from './parts'
@@ -312,7 +314,8 @@ function SearchPanel({ open, query, onQueryChange, onClose }: SearchOverlayProps
   const topMine = useMemo(() => (top && lib ? lib.entries.filter((e) => e.mediaKey === top.key) : []), [top, lib])
 
   /* ---- zero state ---- */
-  const trending = useTrending('all', 'week', zero && online)
+  // trending, minus films still in cinemas or not out yet
+  const trending = useSettledTrending(zero && online)
   const zeroDiary = useMemo(() => {
     if (!lib) return []
     const seen = new Set<string>()
@@ -343,7 +346,7 @@ function SearchPanel({ open, query, onQueryChange, onClose }: SearchOverlayProps
     (key: string) => {
       remember()
       stash(key)
-      navigate(detailPathForKey(key), { replace: true })
+      navigate(detailPathForKey(key))
     },
     [remember, stash, navigate],
   )
@@ -445,7 +448,7 @@ function SearchPanel({ open, query, onQueryChange, onClose }: SearchOverlayProps
     list[Math.min(j, list.length - 1)]?.focus()
   }
 
-  // links inside: the film page replaces search in history; remember what was searched
+  // links inside: the film page goes on top of search in history (back reopens it); remember what was searched
   const onLinkCapture = (e: ReactMouseEvent) => {
     const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>('a[href^="/film/"], a[href^="/show/"]') : null
     if (!a) return
@@ -454,7 +457,7 @@ function SearchPanel({ open, query, onQueryChange, onClose }: SearchOverlayProps
     if (key) stash(key)
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return
     e.preventDefault()
-    navigate(new URL(a.href).pathname, { replace: true })
+    navigate(new URL(a.href).pathname)
   }
 
   /* ---- chips ---- */
@@ -475,8 +478,8 @@ function SearchPanel({ open, query, onQueryChange, onClose }: SearchOverlayProps
   const pickMenu = (f: 'decade' | 'genre', at: HTMLElement) => {
     const items =
       f === 'decade'
-        ? DECADES.map((d) => ({ label: `${String(d).slice(2)}s${decade === d ? ' ✓' : ''}`, run: () => setDecade(decade === d ? null : d) }))
-        : GENRES.map((g) => ({ label: `${g.label}${genre === g.id ? ' ✓' : ''}`, run: () => setGenre(genre === g.id ? null : g.id) }))
+        ? DECADES.map((d) => ({ label: `${String(d).slice(2)}s`, checked: decade === d, run: () => setDecade(decade === d ? null : d) }))
+        : GENRES.map((g) => ({ label: g.label, checked: genre === g.id, run: () => setGenre(genre === g.id ? null : g.id) }))
     openMenu(items, { at, title: f === 'decade' ? 'which decade?' : 'what kind?' })
   }
   const stickers: [string, string, () => void][] = []
@@ -492,7 +495,7 @@ function SearchPanel({ open, query, onQueryChange, onClose }: SearchOverlayProps
   /* ---- words ---- */
   const n = hits.length
   const note = offline ? (online ? ' · tmdb isn’t answering, so just your diary and list' : ' · offline, so just your diary and list') : ''
-  const hint = desk() ? ' · ↵ open · ⌘↵ log · W want' : ''
+  const hint = desk() ? ` · ↵ open · ${isMac ? '⌘↵' : 'ctrl ↵'} log · W want` : ''
   const status = zero ? '' : loading ? '' : n ? `${n} results${q.full ? ` for ${q.full}` : ''}${person ? ` with ${person.name}` : ''}.${top ? ` top result ${top.title}.` : ''}` : `no results for ${q.full || 'these filters'}`
 
   return (
@@ -608,11 +611,10 @@ function SearchPanel({ open, query, onQueryChange, onClose }: SearchOverlayProps
             </section>
             {trending.data?.length ? (
               <section className="sx-sec">
-                <h3 className="disp h3">trending this week.</h3>
+                <h3 className="disp h3">worth a look.</h3>
                 <div className="car">
-                  <div className="car-track" id="sx-trend" role="list" aria-label="Trending">
+                  <div className="car-track" id="sx-trend" role="list" aria-label="Worth a look">
                     {trending.data
-                      .filter((t) => t.posterPath)
                       .slice(0, 14)
                       .map((t) => (
                         <div role="listitem" key={t.key}>

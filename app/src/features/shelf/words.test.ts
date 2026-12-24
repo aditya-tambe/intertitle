@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Entry, Media } from '../../db/db'
 import { buildShelf } from './model'
-import { itemName, listCaption, statusPhrase, watchedShort } from './words'
+import { itemName, listCaption, statusPhrase, takeOffLabel, watchedShort } from './words'
 
 const base = { review: '', spoilers: false, tags: [], createdAt: 1, updatedAt: 1, deletedAt: null }
 const entries: Entry[] = [
@@ -29,5 +29,12 @@ describe('shelf words', () => {
   it('prints the last watch short, with the year only when it differs', () => {
     expect(watchedShort(film, '2026-12-01')).toBe('30 Nov')
     expect(watchedShort(show, '2026-12-01')).toBe('2 Mar 2024')
+  })
+})
+
+describe('takeOffLabel', () => {
+  it('names the logs only when there are several', () => {
+    expect(takeOffLabel(1)).toBe('take off shelf')
+    expect(takeOffLabel(3)).toBe('take off shelf · 3 logs')
   })
 })

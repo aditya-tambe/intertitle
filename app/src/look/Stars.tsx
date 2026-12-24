@@ -13,7 +13,8 @@ export interface StarsProps {
   className?: string
 }
 
-/** Display stars: `<span class="stars" role="img" aria-label="three stars">`. */
+/** Display stars: `<span class="stars" role="img" aria-label="three stars">`. The svgs are hidden, or
+ *  screen readers stop on each star as an unlabelled image inside the labelled one. */
 export function Stars({ rating, size, className = '' }: StarsProps) {
   if (!rating) return null
   const full = Math.floor(rating)
@@ -22,12 +23,12 @@ export function Stars({ rating, size, className = '' }: StarsProps) {
   return (
     <span className={cls} role="img" aria-label={starWords(rating)}>
       {Array.from({ length: full }, (_, i) => (
-        <svg viewBox="0 0 24 24" key={i}>
+        <svg viewBox="0 0 24 24" key={i} aria-hidden="true" focusable="false">
           <path d={STAR_PATH} />
         </svg>
       ))}
       {half ? (
-        <svg viewBox="0 0 24 24" className="half">
+        <svg viewBox="0 0 24 24" className="half" aria-hidden="true" focusable="false">
           <path d={STAR_PATH} style={{ clipPath: 'inset(0 50% 0 0)' }} />
         </svg>
       ) : null}

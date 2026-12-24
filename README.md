@@ -13,7 +13,7 @@ So this is opinionated on purpose:
 - **Your data is yours.** Import your whole Letterboxd history, export back to Letterboxd CSV whenever you like, or download a full JSON backup.
 - **No social features. No ads. No tracking.** The only outside calls are TMDB (film data, via a tiny proxy you own), Google Fonts, and Supabase if you switch sync on.
 
-What's in v1: the Log sheet, Diary, Shelf (posters or book spines), film and show pages with where-to-watch, Watchlist with "Spin the reel", Today ("Tonight", continue watching, trending, because-you-liked), Stats, a Year card that exports a 1080×1920 "Programme" PNG, Letterboxd import/export, settings ("Make it yours", account, data, about), a six-step welcome, optional sync with sign-in (username + password, Google, Apple behind a flag), and an installable offline PWA.
+What's in v1: the Log sheet, Diary, Shelf (posters or book spines), film and show pages with where-to-watch, Watchlist with "Spin the reel", Today ("Tonight", continue watching, suggestions from what you loved, because-you-liked), Stats, a Year card that exports a 1080×1920 "Programme" PNG, Letterboxd import/export, settings ("Make it yours", account, data, about), a six-step welcome, optional sync with sign-in (username + password, Google, Apple behind a flag), and an installable offline PWA.
 
 Film and TV data comes from [TMDB](https://www.themoviedb.org). *This product uses the TMDB API but is not endorsed or certified by TMDB.* Where-to-watch data is from [JustWatch](https://www.justwatch.com), via TMDB.
 

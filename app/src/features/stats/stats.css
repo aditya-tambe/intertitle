@@ -1,5 +1,7 @@
 /* Stats extras the mockup never needed: the year picker (links, so the chosen one is aria-current), the weekday
-   columns' count, and the year card page's head. Everything else comes from look/css. */
+   columns' count, and the year card page's head. Then the later blocks: hours against last year, every night (the
+   year as twelve punched months), months / years as columns, the longest run, languages / countries / shows as
+   bars, tv. Everything else comes from look/css. Two inks only: --fg on --bg, tints of --fg for "nothing". */
 .stats-hero .st-years { margin-top: 18px; position: relative; z-index: 3; }
 .st-years .chip[aria-current="true"] { background: var(--fg); color: var(--bg); }
 .st-wd .col .meta { font-size: .6875rem; }
@@ -7,4 +9,78 @@
 .yc-top .pgrid { margin-top: 4px; }
 @media (min-width: 900px) {
   .stats-hero.has-art .st-years { max-width: 60%; }
+}
+
+/* the quiet line under the hours */
+.nums .st-delta { margin: -.2em 0 .5em; font-size: .75rem; letter-spacing: .1em; font-variant-numeric: tabular-nums; }
+
+/* ---------- every night ---------- */
+.ev { list-style: none; margin: 0 0 14px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 14px; }
+.ev-m { min-width: 0; display: grid; gap: 7px; align-content: start; }
+.ev-l { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-size: .6875rem; letter-spacing: .1em; }
+.ev-l b { font-weight: 800; font-variant-numeric: tabular-nums; }
+.ev-g { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+.ev-h { display: none; }
+.ev-g i, .ev-key i { display: block; aspect-ratio: 1; border-radius: 50%; background: color-mix(in srgb, var(--fg) 15%, var(--bg)); }
+.ev-g i.fut { background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 22%, var(--bg)); }
+.ev-g i.k-watched, .ev-key i.k-watched { background: var(--fg); }
+.ev-g i.k-rewatch, .ev-key i.k-rewatch { background: var(--bg); box-shadow: inset 0 0 0 2px var(--fg); }
+/* a five-star night: a solid star, a touch bigger than a dot */
+.ev-g i.k-five, .ev-key i.k-five {
+  border-radius: 0; background: var(--fg); transform: scale(1.28);
+  clip-path: polygon(50% 0, 61.8% 35.4%, 100% 38.2%, 69.1% 61.8%, 80.9% 100%, 50% 76.4%, 19.1% 100%, 30.9% 61.8%, 0 38.2%, 38.2% 35.4%);
+}
+.ev-m.fut .ev-l { opacity: .55; }
+.ev-key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 12px; font-size: .6875rem; letter-spacing: .06em; }
+.ev-key span { display: inline-flex; align-items: center; gap: 6px; }
+.ev-key i { width: 10px; }
+.enter .ev-g i { animation: ev-in .5s var(--spring) both; animation-delay: calc(var(--m, 0) * 40ms + 200ms); }
+@keyframes ev-in { from { transform: scale(0); } }
+.enter .ev-g i.k-five { animation-name: ev-in-five; }
+@keyframes ev-in-five { from { transform: scale(0); } to { transform: scale(1.28); } }
+
+/* ---------- months / years as columns (the weekday columns' vocabulary) ---------- */
+.st-mo, .st-yrs { gap: 5px; }
+.st-mo .col .meta, .st-yrs .col .meta { font-size: .6875rem; font-variant-numeric: tabular-nums; }
+.st-mo .col-b, .st-yrs .col-b { border-radius: 8px 8px 3px 3px; }
+.st-mo .col-l, .st-yrs .col-l { font-size: 1.125rem; }
+.col-x { display: none; }
+.col-z { display: block; width: 100%; height: 0; border-top: 2px dotted color-mix(in srgb, var(--fg) 45%, var(--bg)); }
+.col.fut .col-l { opacity: .5; }
+.st-yrs-wrap { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; margin: 0 calc(var(--gut) * -1); padding: 0 var(--gut); outline-offset: -3px; }
+.st-yrs-wrap::-webkit-scrollbar { display: none; }
+.st-yrs.many { width: max-content; min-width: 100%; }
+.st-yrs.many .col { flex: none; width: 30px; }
+.st-yrs .col-l { font-size: 1rem; letter-spacing: -.02em; }
+
+/* ---------- longest run ---------- */
+.st-run .st-run-n { width: 100%; margin: 4px 0 10px; }
+
+/* ---------- ranked bars ---------- */
+.st-bars .bar-l b { font-size: 1.375rem; line-height: 1.05; overflow-wrap: anywhere; }
+.st-bars .bar-l .meta { flex: none; font-variant-numeric: tabular-nums; }
+.st-bars .bar { height: 12px; }
+
+/* ---------- tv ---------- */
+.st-tv-nums { margin-bottom: 18px; }
+.st-tv-n { margin: 0; font-size: 44px; line-height: 1; letter-spacing: -.03em; }
+.st-tv-n b { font-weight: inherit; font-variant-numeric: tabular-nums lining-nums; }
+.st-tv-n + .st-tv-n { font-style: italic; font-weight: 440; }
+.st-tv-nums .cap { margin-top: 12px; }
+
+@media (min-width: 700px) {
+  .ev { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px 22px; }
+}
+@media (min-width: 1000px) {
+  .ev { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 26px 30px; }
+  .ev-g { gap: 4px; }
+  .ev-l { font-size: .75rem; }
+  .ev-key { font-size: .75rem; }
+  .ev-key i { width: 12px; }
+  .col-x { display: inline; }
+  .st-mo .col-l { font-size: 1rem; }
+  .st-bars .bar-l b { font-size: 1.625rem; }
+  .st-tv-grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 60px; align-items: start; }
+  .st-tv-n { font-size: 72px; }
+  .st-tv-nums { margin: 0; }
 }

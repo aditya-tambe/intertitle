@@ -9,6 +9,7 @@ import {
   isLate,
   spinPick,
   tonightPicks,
+  showsInProgress,
   tonightReason,
   watchlistNoun,
   type WatchlistRow,
@@ -212,5 +213,14 @@ describe('Spin the reel', () => {
   it('handles one or no items', () => {
     expect(spinPick([rows[0]], Math.random, 'a')?.item.mediaKey).toBe('a')
     expect(spinPick([], Math.random)).toBeNull()
+  })
+})
+
+describe('showsInProgress', () => {
+  it('lists shows with a season or episode log, newest first, capped', () => {
+    const e = (mediaKey: string, watchedOn: string, season: number | null = 1, deletedAt: number | null = null) => ({ mediaKey, watchedOn, season, deletedAt })
+    const list = [e('tv:1', '2026-01-01'), e('tv:2', '2026-03-01'), e('tv:1', '2026-04-01'), e('tv:3', '2026-05-01', null), e('movie:4', '2026-06-01'), e('tv:5', '2026-07-01', 1, 9)]
+    expect(showsInProgress(list)).toEqual(['tv:1', 'tv:2'])
+    expect(showsInProgress(list, 1)).toEqual(['tv:1'])
   })
 })

@@ -41,7 +41,8 @@ export function Giant({ text, as = 'h1', fit = 0.96, max = 320, maxD = 0, lazy =
   const own = useRef<HTMLElement | null>(null)
   const lines = String(text).split('|')
   const lastLine = lines[lines.length - 1]
-  const desc = /[gjpqy,]/.test(lastLine) ? ' desc' : ''
+  // giants print lowercase (CSS), so a title's capital G still hangs a descender: test the lowercased line
+  const desc = /[gjpqy,]/.test(lastLine.toLowerCase()) ? ' desc' : ''
   const pieces = lines.map(glyphs)
   // each line's first piece index, so --ci runs on across lines without a counter mutated during render
   const starts = pieces.map((_, li) => pieces.slice(0, li).reduce((n, p) => n + p.length, 0))

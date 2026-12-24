@@ -23,7 +23,10 @@ export function keepOnWatchlist(mediaKey: string): Promise<void> {
   return restoreWatchlistItem(mediaKey)
 }
 
-/** Continue watching's one-tap log: an unrated entry for one episode, dated today. */
-export function logEpisode(mediaKey: string, season: number, episode: number): Promise<Entry> {
-  return logEntry({ mediaKey, season, episode })
+/**
+ * Continue watching's one-tap log: an unrated entry for one episode. Dated today unless `watchedOn` says otherwise
+ * (Today's up next passes the log sheet's default day, so a morning tap counts for last night).
+ */
+export function logEpisode(mediaKey: string, season: number, episode: number, watchedOn?: string): Promise<Entry> {
+  return logEntry(watchedOn ? { mediaKey, season, episode, watchedOn } : { mediaKey, season, episode })
 }

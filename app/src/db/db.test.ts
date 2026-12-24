@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { resetDb } from '../test/db'
 import { db } from './db'
-import { deleteEntry, logEntries, logEntry, restoreEntry, subscribeEntryLogged, updateEntry, allTags } from './entries'
+import { deleteEntry, logEntries, logEntry, markExported, restoreEntry, subscribeEntryLogged, updateEntry, allTags } from './entries'
 import { addToWatchlist, bulkAddWatchlist, isOnWatchlist, removeFromWatchlist, restoreWatchlistItem, setWatchlistNote, toggleWatchlist } from './watchlist'
 import { getMeta, setMeta, deleteMeta } from './meta'
 import { ackOutbox, dedupeOutbox, pendingCount, readOutbox, seedOutboxFromAll } from './outbox'
@@ -9,6 +9,19 @@ import { applyRemote, eraseLocalData, exportBackup, restoreBackup } from './back
 import { cacheSummary, putMedia } from './media'
 
 beforeEach(resetDb)
+
+describe('markExported', () => {
+  beforeEach(resetDb)
+  it('stamps the rows, newer than before, and queues them to sync', async () => {
+    const e = await logEntry({ mediaKey: 'movie:1' })
+    await ackOutbox((await readOutbox()).map((o) => o.id!))
+    await markExported([e.id, 'gone'], 777)
+    const after = (await db.entries.get(e.id))!
+    expect(after.exportedAt).toBe(777)
+    expect(after.updatedAt).toBeGreaterThan(e.updatedAt - 1)
+    expect((await readOutbox()).map((o) => o.rowKey)).toEqual([e.id])
+  })
+})
 
 describe('entries repo', () => {
   it('logs with accession numbers, rewatch detection and an outbox row', async () => {

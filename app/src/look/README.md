@@ -124,7 +124,7 @@ See `src/features/detail/FilmPage.tsx` for a working example.
 | `<Sticker>` | Tilted label chip. `as` span\|button, `tilt` deg, aria props, `onClick`. |
 | `<Img>` | `<img>` that fades in (`fade` → `ok`), always loads CORS, and asks TMDB for the size that's sharp in its box on this screen (`fitImageUrl`). Use `backdropUrl(path, 'w1280')` for wide stills. `exact` loads `src` as is. |
 | `<HeroArt src>` | Art overlapping the giant. `src` (url or list), `shape` arch\|circle\|rect\|fan, `bleed` right\|left\|top\|bottom, `tilt`, `sticker` text, `w`/`wD`, `shapeClass`. |
-| `<PosterCard mediaKey title>` | Exact mockup `.pcw > .pc` markup. `year`, `posterPath` or `src`, `size` (w342), `stars` 0–5, `liked`, `rewatch`, `sub`, `flag`, `tag` 'a'\|'button', `to`, `onClick`, `menu`+`onMenu` (screen-owned menu; wrap in `[data-own-menu]`), `className`, `loading`. Links to the film/show page; long-press / right-click / ⋯ / '.' open the global quick menu. |
+| `<PosterCard mediaKey title>` | Exact mockup `.pcw > .pc` markup; its link label (`posterLabel`) speaks every fact the card prints. `year`, `posterPath` or `src`, `size` (w342), `stars` 0–5, `liked`, `rewatch`, `sub`, `flag`, `tag` 'a'\|'button', `to`, `onClick`, `menu`+`onMenu` (screen-owned menu; wrap in `[data-own-menu]`), `className`, `loading`. Links to the film/show page; long-press / right-click / ⋯ / '.' open the global quick menu. |
 | `<PosterImg>` | The poster on its plate used inside cards (`src`). |
 | `<Stars rating>` | Display, 0–5 in halves. `size` lg\|xl\|40. |
 | `<StarsInput value onChange>` | Half-star slider (`.lg-stars`): drag, tap-to-clear, arrows, Home/End, digit keys (`digitKeys`). `id`, `label`. Entries store 1–10; divide by 2. |
@@ -156,15 +156,20 @@ whirls). Draining bar pauses on hover/focus; fling sideways or down to dismiss; 
 
 ### Menus (`menuStore.ts`, host `PopMenu.tsx`)
 
-`openMenu(items, { at: element | {x,y}, title })` with items `{ label, icon?, run }` or `{ section }`;
-`closeMenu()`. The **poster quick menu** (open, log it, ± want with undo, watch tonight with undo + "see it →")
+`openMenu(items, { at: element | {x,y}, title })` with items `{ label, icon?, run, checked?, ariaLabel? }` or `{ section }`;
+`closeMenu()`. A choice (sort, filter) passes `checked: true/false` instead of gluing " ✓" to its label: it becomes a
+`menuitemradio` and the ✓ is drawn. `ariaLabel` names glyph labels (`starWords(n)` for "★★★★"). Each `{ section }`
+heading names a `role="group"` around the items under it. Tab closes the menu and hands focus back to its opener. The **poster quick menu** (open, log it, ± want with undo, watch tonight with undo + "see it →")
 is installed once by the Layout for every `.pc` card; screens get it for free.
 
 ### Film day + tonight (`filmDay.ts`, `useFilmDay()`)
 
 `filmDay()` = today's date with a 4am rollover; `filmDayShift(n)`, `nightWord()`. Tonight's pick:
 `getTonight()`, `setTonight(key, {add, pinned})` → undo fn, `clearTonight()`, `useTonight()` (db.meta
-`today.tonight`).
+`today.tonight`). Tonight's pick has length chips: meta `today.length` = { date, len: 'any'|'2h'|'100m'|'ep' },
+holding for the film day (features/today/logic.ts `lengthFor`). Suggestions turned down on the deck live in meta
+`foryou.hidden` (features/today/hidden.ts). The deck's 'seen it' presets the log sheet to 'some time ago'
+(features/log/keep.ts `presetLog`).
 
 ---
 
@@ -215,14 +220,19 @@ year, settings) · `?` lists keys · Esc closes. Phone: pull down at the top of 
   Matches the screens itself (`<Routes location={screen}>`) so overlays keep the screen underneath. Per page:
   giants fitted, scroll restored per route (film pages pushed fresh start at the top), entrance (full once per
   route per session, quick after), document title, focus to the page's giant h1 (tab-bar/rail users keep their
-  place and hear the title). First run redirects to `/welcome` until meta `onboarding.done`.
+  place and hear the title; going back focuses the control you left from, `components/focusMemo.ts`). First run
+  redirects to `/welcome` until meta `onboarding.done`.
+- `UpdatePrompt.tsx`: a waiting build reloads the app while it's in the background, never under a log sheet or
+  long work: an import or erase takes `holdUpdates()` (`components/updateHold.ts`) and releases it when done.
+- `.main` has scroll-padding for the tab bar, a showing toast and (calm) the slim header (`--minibar-h`), so
+  keyboard focus never lands under them.
 - `TabBar.tsx` / `Rail.tsx`: sliding pills (`syncPills()` re-places them), swatches + "film only" note.
 - `Topbar.tsx`: page-head bar (`back`, `search`, `palette`, children).
 - `look/nav.ts`: page moves are view transitions (direction from the screen order, poster → film morph and the
   way home). Every `navigate()` gets `viewTransition: true` unless it says otherwise; `skipNavTransition()`.
 - Screens are `React.lazy` chunks in `src/screens/*` (named exports), preloaded on idle.
 
-Routes: `/`, `/diary` (`?uid=`), `/shelf` (`?want`), `/stats`, `/year/:year`, `/film/:id`, `/show/:id`,
+Routes: `/`, `/diary` (`?uid=`), `/shelf` (`?want`), `/stats`, `/year/:year`, `/film/:id`, `/show/:id`, `/person/:id`,
 `/settings`, `/settings/account|data|about`, `/welcome` (bare), overlays above, `*` → not found.
 Redirects: `/watchlist` → `/shelf?want`, `/settings/appearance` → `/settings`.
 

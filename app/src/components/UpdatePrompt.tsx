@@ -3,7 +3,8 @@
  * vite.config.ts uses registerType 'prompt': a new build's worker installs in the background and waits. An installed
  * app is rarely reloaded, so waiting for a tap left it on an old build while the browser tab showed the new one
  * (AUDIT-PLAN D15). Now the waiting build takes over by itself at a moment nobody is reading:
- *   - while the app is in the background (you switched away), unless a log sheet is open, or
+ *   - while the app is in the background (you switched away), unless a log sheet is open or long work holds it
+ *     (an import, an erase: updateHold.ts; it then goes as soon as that work ends, if you are still away), or
  *   - in the first seconds after launch, before you've started doing anything.
  * The app comes back on the same URL and says "updated." While you're using it, the toast still offers "reload".
  * Theme-color is look/statusBar.ts's job.
@@ -11,6 +12,7 @@
 import { useEffect } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { toast } from '../look/toastStore'
+import { onUpdatesReleased, updatesHeld } from './updateHold'
 
 /** Look for a new build once an hour while the app is open and visible. */
 const UPDATE_CHECK_MS = 60 * 60 * 1000
@@ -20,8 +22,8 @@ const UPDATE_TOAST_MS = 60 * 60 * 1000
 const LAUNCH_WINDOW_MS = 4000
 const FLAG = 'intertitle-updated'
 
-/** A log or edit sheet holds an unsaved draft: never reload under it. */
-const busy = () => /^\/(log|entry)(\/|$)/.test(location.pathname)
+/** A log or edit sheet holds an unsaved draft, or an import or erase is running: never reload under it. */
+const busy = () => updatesHeld() || /^\/(log|entry)(\/|$)/.test(location.pathname)
 
 export function UpdatePrompt() {
   const {
@@ -84,7 +86,12 @@ export function UpdatePrompt() {
       } else show()
     }
     document.addEventListener('visibilitychange', onVisibility)
-    return () => document.removeEventListener('visibilitychange', onVisibility)
+    // the import that held us back has finished while you were away: take the new build now
+    const offRelease = onUpdatesReleased(() => document.visibilityState === 'hidden' && !busy() && apply())
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      offRelease()
+    }
   }, [needRefresh, updateServiceWorker])
 
   return null

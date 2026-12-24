@@ -11,11 +11,12 @@
  * ask first. Focus is trapped in the sheet while it's up.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useBlocker, type BlockerFunction } from 'react-router'
 import { deleteEntry, logEntry, restoreEntry, updateEntry, useEntriesFor, useEntry } from '../../db/entries'
 import { useMedia } from '../../db/media'
 import { isOnWatchlist, removeFromWatchlist, restoreWatchlistItem } from '../../db/watchlist'
 import { posterUrl } from '../../lib/tmdb'
-import { formatFullDate } from '../../lib/dates'
+import { formatFullDate, today } from '../../lib/dates'
 import { pad4 } from '../../lib/text'
 import { reportStorageError } from '../../lib/storage'
 import { useMediaQuery } from '../../lib/useMedia'
@@ -28,7 +29,8 @@ import { menuOpen, openMenu } from '../../look/menuStore'
 import { toast } from '../../look/toastStore'
 import { ratingFromDigit, snapRating, starText } from '../../look/starText'
 import { useTonight } from '../../look/filmDay'
-import { dayChips, draftFromEntry, entryFields, freshDraft, isDirty, numText, unitShort, type Draft } from './draft'
+import { dayChips, draftFromEntry, entryFields, freshDraft, isDirty, numText, UNDATED_WORD, unitShort, type Draft } from './draft'
+import { clearPreset, dropKept, keepDraft, keptDraft, peekPreset } from './keep'
 import { defaultUnit, entriesForUnit, unitFrom, WHOLE, type Unit } from './logic'
 import { LogPick } from './LogPick'
 import { LogRate } from './LogRate'
@@ -61,7 +63,7 @@ export function LogSheet({ open, mediaKey, entryId, season, episode, onClose }: 
   if (!mounted) return null
   const t: Target = open ? cur : held
   const sig = sigOf(t)
-  return <LogFlow key={sig} target={t} open={open} shown={shown} onClose={onClose} />
+  return <LogFlow key={sig} sig={sig} target={t} open={open} shown={shown} onClose={onClose} />
 }
 
 /* ---------------------------------------------------------------------------------------------------------------- */
@@ -91,7 +93,7 @@ interface Stamp {
   small2?: string
 }
 
-function LogFlow({ target, open, shown, onClose }: { target: Target; open: boolean; shown: boolean; onClose: () => void }) {
+function LogFlow({ sig, target, open, shown, onClose }: { sig: string; target: Target; open: boolean; shown: boolean; onClose: () => void }) {
   const [settings] = useSettings()
   const mode = settings.rating
   const hidePosters = settings.posters === 'hide'
@@ -99,9 +101,16 @@ function LogFlow({ target, open, shown, onClose }: { target: Target; open: boole
   const editing = !!target.entryId
   const entry = useEntry(target.entryId)
 
-  const [draft, setDraft] = useState<Draft | null>(() =>
-    target.mediaKey ? freshDraft(target.mediaKey, target.season != null ? unitFrom(target.season, target.episode) : null) : null,
-  )
+  // a draft this same sheet kept before a reload (or the phone dropping the tab) picks up where it was
+  const [kept] = useState(() => keptDraft(sig))
+  const [draft, setDraft] = useState<Draft | null>(() => {
+    if (editing) return null
+    if (!target.mediaKey) return kept
+    if (kept?.key === target.mediaKey) return kept
+    const d = freshDraft(target.mediaKey, target.season != null ? unitFrom(target.season, target.episode) : null)
+    const p = peekPreset(target.mediaKey)
+    return p ? { ...d, ...p, ...(p.undated ? { date: today() } : null) } : d
+  })
   const [base, setBase] = useState<Draft | null>(null)
   const [saving, setSaving] = useState(false)
   const [stamp, setStamp] = useState<Stamp | null>(null)
@@ -110,9 +119,16 @@ function LogFlow({ target, open, shown, onClose }: { target: Target; open: boole
   // edit mode: the draft starts from the entry, once it has loaded (set during render: no extra pass)
   if (editing && entry && !draft) {
     const d = draftFromEntry(entry)
-    setDraft(d)
+    setDraft(kept?.key === entry.mediaKey ? kept : d)
     setBase(d)
   }
+  useEffect(() => clearPreset(), [])
+  const told = useRef(false)
+  useEffect(() => {
+    if (told.current || !kept || draft !== kept) return
+    told.current = true
+    toast('picked up your draft.')
+  }, [draft, kept])
 
   const step: 'pick' | 'rate' | 'loading' | 'missing' = draft ? 'rate' : editing ? (entry === null ? 'missing' : 'loading') : 'pick'
 
@@ -162,14 +178,23 @@ function LogFlow({ target, open, shown, onClose }: { target: Target; open: boole
   const close = useCallback(() => {
     if (closed.current) return
     closed.current = true
+    dropKept(sig)
     onClose()
-  }, [onClose])
+  }, [onClose, sig])
 
-  const confirmDiscard = useCallback(() => {
+  /** "discard this log?" Discard runs `discard` (close the sheet, or let a blocked back go through); keep stays. */
+  const confirmDiscard = useCallback((discard: () => void = close, keep?: () => void) => {
     openMenu(
       [
-        { label: editing ? 'discard changes' : 'discard it', icon: 'trash', run: close },
-        { label: 'keep going', icon: 'back', run: () => headRef.current?.focus({ preventScroll: true }) },
+        { label: editing ? 'discard changes' : 'discard it', icon: 'trash', run: discard },
+        {
+          label: 'keep going',
+          icon: 'back',
+          run: () => {
+            keep?.()
+            headRef.current?.focus({ preventScroll: true })
+          },
+        },
       ],
       // scrolled down, the close button in the slim bar is the one that was tapped (E15)
       { at: (sheetRef.current?.classList.contains('scrolled') ? sheetRef.current.querySelector<HTMLElement>('.lg-mini-bar .ibtn') : null) ?? closeBtn.current, title: editing ? 'discard your changes?' : 'discard this log?' },
@@ -184,6 +209,50 @@ function LogFlow({ target, open, shown, onClose }: { target: Target; open: boole
     if (dirtyRef.current) confirmDiscard()
     else close()
   }, [confirmDiscard, close])
+
+  // the back button / gesture (and anything else that moves the URL away) asks too, like Esc and ×; close() and a
+  // save set closed first, so they go straight through
+  const blocker = useBlocker(
+    useCallback<BlockerFunction>(
+      ({ currentLocation: a, nextLocation: b }) => dirtyRef.current && !closed.current && (a.pathname !== b.pathname || a.search !== b.search),
+      [],
+    ),
+  )
+  const blockedAt = blocker.state === 'blocked' ? blocker.location.key : null
+  const blockerRef = useRef(blocker)
+  const confirmRef = useRef(confirmDiscard)
+  useLayoutEffect(() => {
+    blockerRef.current = blocker
+    confirmRef.current = confirmDiscard
+  })
+  // once per blocked move (a second back while asking asks again)
+  useEffect(() => {
+    if (!blockedAt) return
+    confirmRef.current(
+      () => {
+        const b = blockerRef.current
+        if (b.state !== 'blocked') return
+        closed.current = true
+        dropKept(sig)
+        b.proceed()
+      },
+      () => {
+        const b = blockerRef.current
+        if (b.state === 'blocked') b.reset()
+      },
+    )
+  }, [blockedAt, sig])
+
+  // the half-written draft outlives a reload; nothing to lose, nothing kept
+  useEffect(() => {
+    if (closed.current) return
+    if (!draft) {
+      if (!editing) dropKept(sig)
+      return
+    }
+    if (dirty) keepDraft(sig, draft)
+    else dropKept(sig)
+  }, [draft, dirty, editing, sig])
   useOverlayEscape(
     useCallback(() => {
       if (!dirtyRef.current) return false
@@ -257,7 +326,7 @@ function LogFlow({ target, open, shown, onClose }: { target: Target; open: boole
     const title = media?.title ?? 'that'
     // the stamp lands (~420ms) and is read; then the sheet leaves and takes the stamp with it (E11)
     const after = (fn: () => void) => (animOK() ? setTimeout(fn, 760) : fn())
-    const small = `${formatFullDate(fields.watchedOn).toLowerCase()}${draft.rating && mode !== 'like' ? ` · ${mode === 'ten' ? `${Math.round(draft.rating * 2)}/10` : starText(draft.rating)}` : ''}`
+    const small = `${draft.undated ? UNDATED_WORD : formatFullDate(fields.watchedOn).toLowerCase()}${draft.rating && mode !== 'like' ? ` · ${mode === 'ten' ? `${Math.round(draft.rating * 2)}/10` : starText(draft.rating)}` : ''}`
     const u = unitShort(isTv ? unit : null)
     haptic([12, 50, 30])
     try {
@@ -404,7 +473,7 @@ function LogFlow({ target, open, shown, onClose }: { target: Target; open: boole
       else if ((c === 'ArrowRight' || c === 'ArrowLeft') && mode !== 'like' && (!ae || ae === sheet || ae.id === 'lg-h' || ae === document.body)) A.setRating(A.rating + (c === 'ArrowRight' ? 0.5 : -0.5))
       else if (c === 'KeyT' || c === 'KeyY') {
         const [iso] = dayChips()[c === 'KeyT' ? 0 : 1]
-        A.update({ date: iso })
+        A.update({ date: iso, undated: false })
         press(sheet.querySelector(`[data-dk="${c === 'KeyT' ? 'A' : 'B'}"]`))
         haptic(5)
       } else if (c === 'KeyH') A.toggle('liked')

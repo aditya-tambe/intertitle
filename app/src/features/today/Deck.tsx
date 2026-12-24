@@ -1,8 +1,8 @@
 /**
  * The "tonight?" deck (mockup today.js deckHTML + renderDeck + wireDeck): a stack of posters from the watchlist with
- * a trending wildcard every third card. Right = tonight (pins it, adds it to the watchlist, files the card into the
- * ticket stub under the heading), left = not tonight (gone for this session), ↑ / "seen it" = open the log sheet for
- * it. Drag with velocity, buttons, or ← → ↑ on a focused deck; Backspace / ⌘Z undo. Once tonight is set the deck
+ * a suggestion (forYou.ts) every third card. Right = tonight (pins it, adds it to the watchlist, files the card into the
+ * ticket stub under the heading), left = not tonight (a watchlist card: gone for this session; a suggestion: "not for
+ * me", for good, hidden.ts, with undo), ↑ / "seen it" = open the log sheet for it, already on "some time ago". Drag with velocity, buttons, or ← → ↑ on a focused deck; Backspace / ⌘Z undo. Once tonight is set the deck
  * settles ("sorted. enjoy.") until you ask to keep swiping.
  *
  * Cards are React elements; the flights (throw, file-into-stub, flick up) use a fixed-position clone so React can
@@ -14,6 +14,8 @@ import { cacheSummary } from '../../db/media'
 import { posterUrl } from '../../lib/tmdb'
 import { detailPathForKey } from '../../lib/routes'
 import { setTonight } from '../../look/filmDay'
+import { presetLog } from '../log/keep'
+import { hideSuggestion } from './hidden'
 import { Icon } from '../../look/Icon'
 import { animOK, announce, clamp, haptic, SOFT, SPRING, wob } from '../../look/motion'
 import { useOverlay } from '../../look/overlay'
@@ -27,7 +29,10 @@ type Dir = 'l' | 'r' | 'u'
 interface Gone {
   key: string
   dir: Dir
-  /** right swipes: restores the previous pin (and takes the film back off the watchlist if we added it) */
+  /**
+   * right swipes: restores the previous pin (and takes the film back off the watchlist if we added it);
+   * left on a suggestion: takes back "not for me"
+   */
   undo?: () => Promise<void>
 }
 
@@ -41,6 +46,8 @@ const session = {
 }
 
 const lower = (t: TitleInfo | undefined) => (t?.title ?? 'that').toLowerCase()
+/** a suggestion card (forYou.ts), not one from your watchlist */
+const isSuggestion = (d: TodayData, k: string) => !d.watchlist.some((w) => w.mediaKey === k)
 
 function flyer(el: HTMLElement, rect: DOMRect, cur: string): HTMLElement {
   const f = el.cloneNode(true) as HTMLElement
@@ -89,10 +96,10 @@ export function Deck({ d }: { d: TodayData }) {
   const heading = shown && !landing ? 'tonight.' : d.tonight ? 'something else?' : 'tonight?'
 
   const order = d.ready
-    ? deckOrder({ watchlist: d.watchOrder, trending: d.trendingKeys, seen: d.seen, removed: session.removed, front: session.front, tonight: d.tonight?.key }).filter((k) => !!d.info(k)?.title)
+    ? deckOrder({ watchlist: d.watchOrder, suggested: d.suggestedKeys, seen: d.seen, removed: session.removed, front: session.front, tonight: d.tonight?.key }).filter((k) => !!d.info(k)?.title)
     : []
   const top = order.slice(0, 3)
-  const fresh = d.ready && deckOrder({ watchlist: d.watchOrder, trending: d.trendingKeys, seen: d.seen, removed: new Set(), tonight: d.tonight?.key }).length > 0
+  const fresh = d.ready && deckOrder({ watchlist: d.watchOrder, suggested: d.suggestedKeys, seen: d.seen, removed: new Set(), tonight: d.tonight?.key }).length > 0
 
   // latest values for the native listeners
   const live = useRef({ top, settled, d, o })
@@ -133,9 +140,21 @@ export function Deck({ d }: { d: TodayData }) {
     const motion = animOK()
 
     if (dir === 'l') {
-      session.gone.push({ key: k, dir: 'l' })
+      const g: Gone = { key: k, dir: 'l' }
+      session.gone.push(g)
       haptic(8)
-      announce(`not tonight: ${t?.title ?? ''}`)
+      if (isSuggestion(d, k)) {
+        // a suggestion you turn down stays turned down (a watchlist card is only skipped for tonight)
+        const name = lower(t)
+        const hid = hideSuggestion(k)
+        g.undo = () => hid.then((u) => u())
+        hid.then(
+          () => {
+            toast(`not for me: ${name}.`, { undo: () => void undo(g), speak: `${t?.title ?? ''}: not for you. it won't be suggested again.` })
+          },
+          () => announce(`not tonight: ${t?.title ?? ''}`),
+        )
+      } else announce(`not tonight: ${t?.title ?? ''}`)
       if (motion) {
         const f = flyer(el, rect, cur)
         const vx = Math.abs(v.vx || 0)
@@ -157,7 +176,11 @@ export function Deck({ d }: { d: TodayData }) {
       announce(`seen it: ${t?.title ?? ''}. log it.`)
       const s = d.summary(k)
       if (s) void cacheSummary(s).catch(() => undefined)
-      const go = () => o.openLog({ mediaKey: k })
+      // you've seen it, but not tonight: the sheet starts on "some time ago" (one tap to change)
+      const go = () => {
+        presetLog(k, { undated: true })
+        o.openLog({ mediaKey: k })
+      }
       el.style.visibility = 'hidden'
       bump()
       if (motion) {
@@ -269,7 +292,8 @@ export function Deck({ d }: { d: TodayData }) {
     if (g) {
       const el = deck.querySelector<HTMLElement>(`.dcard[data-key="${CSS.escape(g.key)}"]`)
       if (!el) {
-        if (!live.current.top.includes(g.key)) incoming.current = null
+        // a suggestion coming back from "not for me" turns up once the list has it again
+        if (!live.current.top.includes(g.key) && !live.current.d.hidden.has(g.key)) incoming.current = null
         return
       }
       incoming.current = null
@@ -320,8 +344,8 @@ export function Deck({ d }: { d: TodayData }) {
     if (g.dir === 'r') {
       session.live = true
       setHold(null)
-      await g.undo?.().catch(() => undefined)
     }
+    await g.undo?.().catch(() => undefined)
     incoming.current = g
     bump()
     announce(`brought back ${d.info(g.key)?.title ?? ''}`)
@@ -469,7 +493,12 @@ export function Deck({ d }: { d: TodayData }) {
   /* ---------------- render ---------------- */
   const t0 = top[0] ? d.info(top[0]) : undefined
   const tonightTitle = shown ? d.info(shown)?.title : undefined
-  const label = settled ? `Tonight is sorted: ${tonightTitle ?? ''}.` : !top.length ? "Tonight suggestions: that's the lot." : `Tonight suggestions: ${t0?.title ?? ''}. Swipe or use the arrow keys: right for tonight, left to skip, up if you've seen it.`
+  const topSug = !!top[0] && isSuggestion(d, top[0])
+  const label = settled
+    ? `Tonight is sorted: ${tonightTitle ?? ''}.`
+    : !top.length
+      ? "Tonight suggestions: that's the lot."
+      : `Tonight suggestions: ${t0?.title ?? ''}${topSug ? ', a suggestion' : ', from your watchlist'}. Swipe or use the arrow keys: right for tonight, left ${topSug ? "if it's not for you" : 'to skip'}, up if you've seen it.`
   const stubInfo = shown ? d.info(shown) : undefined
 
   return (
@@ -534,22 +563,23 @@ export function Deck({ d }: { d: TodayData }) {
           </div>
           <div className="deck-act">
             <span className="dk-a">
-              <button className="ibtn big" type="button" data-deck="skip" aria-label="Skip" disabled={settled || !top.length} onClick={() => act('l')}>
+              <button className="ibtn big" type="button" data-deck="skip" aria-label={topSug ? 'Not for me' : 'Skip'} disabled={settled || !top.length} onClick={() => act('l')}>
                 <Icon name="x" />
               </button>
-              <span className="dk-l" aria-hidden="true">skip</span>
+              <span className="dk-l" aria-hidden="true">{topSug ? 'not for me' : 'skip'}</span>
             </span>
             <span className="dk-a">
-              <button className="ibtn" type="button" data-deck="undo" aria-label="Undo last swipe" onClick={() => void undo()}>
+              {/* nothing swiped this session: nothing to bring back (session.gone changes always come with a bump()) */}
+              <button className="ibtn" type="button" data-deck="undo" aria-label="Undo last swipe" disabled={!session.gone.length} onClick={() => void undo()}>
                 <Icon name="undo" />
               </button>
               <span className="dk-l" aria-hidden="true">undo</span>
             </span>
             <span className="dk-a">
-              <button className="ibtn" type="button" data-deck="seen" aria-label="Seen it already: log" disabled={settled || !top.length} onClick={() => act('u')}>
+              <button className="ibtn" type="button" data-deck="seen" aria-label="Seen it already: log it" disabled={settled || !top.length} onClick={() => act('u')}>
                 <Icon name="plus" />
               </button>
-              <span className="dk-l" aria-hidden="true">log</span>
+              <span className="dk-l" aria-hidden="true">seen it</span>
             </span>
             <span className="dk-a">
               <button className="ibtn big fill" type="button" data-deck="tonight" aria-label="Tonight" disabled={settled || !top.length} onClick={() => act('r')}>

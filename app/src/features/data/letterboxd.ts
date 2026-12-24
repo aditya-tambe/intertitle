@@ -320,9 +320,13 @@ export function planToWrites(plan: ImportPlan, matches: Map<string, string>, onl
 export const LB_EXPORT_COLUMNS = ['tmdbID', 'Title', 'Year', 'Rating', 'WatchedDate', 'Rewatch', 'Tags', 'Review'] as const
 
 export interface ExportOptions {
-  /** Only entries created after this time (ms). */
+  /** Only entries never exported (no exportedAt). */
+  fresh?: boolean
+  /** Only entries created after this time (ms): this device's last export, for rows from before exportedAt. */
   since?: number
-  /** Entry ids to leave out (ones that came from Letterboxd). */
+  /** Leave out entries a Letterboxd import wrote (source 'letterboxd'). */
+  skipLetterboxd?: boolean
+  /** Entry ids to leave out too (this device's import list, for rows from before source). */
   exclude?: Set<string>
 }
 
@@ -340,7 +344,9 @@ export function exportableEntries(entries: Entry[], opts: ExportOptions = {}): {
   const films: Entry[] = []
   for (const e of entries) {
     if (e.deletedAt) continue
+    if (opts.fresh && e.exportedAt) continue
     if (opts.since != null && e.createdAt <= opts.since) continue
+    if (opts.skipLetterboxd && e.source === 'letterboxd') continue
     if (opts.exclude?.has(e.id)) continue
     if (parseMediaKey(e.mediaKey)?.type !== 'movie') {
       skippedTv++

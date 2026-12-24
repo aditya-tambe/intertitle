@@ -15,11 +15,13 @@ compatibility_date = "2026-11-01"
 
 # The built app (npm run build in ../app). Unknown paths fall back to index.html so client-side
 # routes like /diary or /film/123 load the app. /api/* (and the bare /tmdb, /img, /health
-# routes) run the Worker code first.
+# routes) run the Worker code first. So do film and show pages, which get link-preview tags
+# (title, line, poster) for chat apps, and /poster/*, the poster those tags point to.
 [assets]
 directory = "../app/dist"
+binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*", "/tmdb/*", "/img/*", "/health"]
+run_worker_first = ["/api/*", "/tmdb/*", "/img/*", "/health", "/film/*", "/show/*", "/poster/*"]
 
 # Once a day (04:17 UTC) the Worker pings the sync database so Supabase's free plan doesn't pause
 # it after a week without traffic (src/index.ts keepAwake). Needs two secrets, the same values as

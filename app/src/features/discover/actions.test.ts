@@ -54,4 +54,9 @@ describe('one-tap episode log', () => {
     expect(e).toMatchObject({ mediaKey: 'tv:95396', season: 1, episode: 2, rating: null, accession: 1 })
     expect(await db.entries.count()).toBe(1)
   })
+
+  it('takes a watch date when given one (Today passes the log sheet\'s default day)', async () => {
+    const e = await logEpisode('tv:1399', 1, 4, '2026-12-22')
+    expect(e).toMatchObject({ season: 1, episode: 4, watchedOn: '2026-12-22' })
+  })
 })

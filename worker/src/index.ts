@@ -12,9 +12,14 @@
  *
  * It also serves the built app itself (wrangler.toml [assets] → app/dist), so one deploy puts
  * the app and its proxy on one URL: pages are static files, and /api/* reaches this code.
+ *
+ * Film and show pages (/film/<id>, /show/<id>) come through here too, to carry link-preview tags: a shared link
+ * shows the title, a line about it and its poster in WhatsApp, iMessage and the rest (titlePage below).
  */
 
 export interface Env {
+  /** The built app's files (wrangler.toml [assets] binding). */
+  ASSETS: Fetcher
   /** Either TMDB's long "API Read Access Token" or the short "API Key". Both work. */
   TMDB_TOKEN: string
   /**
@@ -118,6 +123,10 @@ export default {
 
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url)
+    // A film or show page: the app, plus that title's link-preview tags.
+    const page = /^\/(film|show)\/(\d{1,9})\/?$/.exec(url.pathname)
+    if (page && request.method === 'GET') return titlePage(request, url, env, ctx, page[1] === 'film' ? 'movie' : 'tv', page[2])
+    if (url.pathname.startsWith('/film/') || url.pathname.startsWith('/show/')) return env.ASSETS.fetch(request)
     // Deployed together with the app (wrangler.toml [assets]), the app calls /api/tmdb/* and
     // /api/img/* on its own origin, exactly like the dev server. Strip the prefix; the bare
     // /tmdb, /img and /health routes keep working for a separately hosted app.
@@ -140,6 +149,18 @@ export default {
     }
 
     const ip = request.headers.get('CF-Connecting-IP') ?? 'local'
+
+    // A title's poster for link previews. It only ever serves the poster of a real title, at one size.
+    const poster = /^\/poster\/(movie|tv)\/(\d{1,9})$/.exec(url.pathname)
+    if (poster) {
+      if (env.REQUIRE_ORIGIN !== '0' && !sameOrigin && embeddedElsewhere(request, url.origin, env.ALLOWED_ORIGINS ?? '')) {
+        return json({ error: 'Origin not allowed' }, 403, {})
+      }
+      const meta = await titleMeta(poster[1] as Kind, poster[2], env, ctx, ip)
+      if (!meta?.poster) return json({ error: 'No poster' }, 404, {})
+      return image(new URL(`/img/${PREVIEW_SIZE}${meta.poster}`, url), ctx, () => overLimit(`img ${ip}`, positive(env.IMG_RATE_LIMIT_PER_MIN, 3000)))
+    }
+
     const known = env.REQUIRE_ORIGIN === '0' || Boolean(cors['Access-Control-Allow-Origin']) || sameOrigin || isLocalHost(url.hostname)
 
     if (url.pathname.startsWith('/img/')) {
@@ -177,6 +198,122 @@ export default {
     if (res.ok) ctx.waitUntil(cache.put(cacheKey, out.clone()))
     return withHeaders(out, cors)
   },
+}
+
+type Kind = 'movie' | 'tv'
+type Meta = { title: string; year: string; overview: string; poster: string | null }
+/** 500 × 750: big enough for a large preview, small enough for WhatsApp (it skips images over about 600 KB). */
+const PREVIEW_SIZE = 'w500'
+
+/** How long a link-preview crawler's page waits for TMDB before it goes out without the tags. */
+const META_WAIT_MS = 3000
+
+/**
+ * A title's name, year, overview and poster path, for link previews. Edge-cached for a day, and an id TMDB doesn't
+ * know for an hour, so a made-up id can't send every request on to TMDB. Null when TMDB doesn't know it, is slower
+ * than `waitMs`, or this IP is over the rate limit: the page then opens without the tags. A slow answer is still
+ * cached when it comes, so the next request has it. With `waitMs` 0 it only reads the cache.
+ */
+async function titleMeta(kind: Kind, id: string, env: Env, ctx: ExecutionContext, ip: string, waitMs = META_WAIT_MS): Promise<Meta | null> {
+  if (!env.TMDB_TOKEN) return null
+  const cacheKey = new Request(`https://meta.cache/${kind}/${id}`, { method: 'GET' })
+  const hit = await caches.default.match(cacheKey)
+  if (hit) {
+    const cached = (await hit.json().catch(() => null)) as Meta | null
+    return cached?.title ? cached : null // an empty title marks an id TMDB doesn't know
+  }
+  if (waitMs <= 0 || overLimit(ip, positive(env.RATE_LIMIT_PER_MIN, 600))) return null
+  const store = (meta: Meta, maxAge: number) =>
+    caches.default.put(cacheKey, new Response(JSON.stringify(meta), { headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${maxAge}` } }))
+  const answer = upstreamApi(`/${kind}/${id}`, new URLSearchParams({ language: 'en-US' }), env.TMDB_TOKEN)
+    .then(async (res): Promise<{ meta: Meta | null; saved: Promise<void> }> => {
+      // Only a plain "not found" is worth remembering; a 5xx or 429 may be fine a minute later.
+      if (res.status === 404) return { meta: null, saved: store(UNKNOWN, 60 * 60) }
+      const meta = res.ok ? metaFrom(await res.json().catch(() => null)) : null
+      return { meta, saved: meta ? store(meta, DAY) : Promise.resolve() }
+    })
+    .catch(() => ({ meta: null, saved: Promise.resolve() }))
+  const first = await Promise.race([answer, new Promise<null>((done) => setTimeout(() => done(null), waitMs))])
+  // Too slow for this request: let the answer land in the cache after the response has gone.
+  ctx.waitUntil(answer.then((a) => a.saved).catch(() => {}))
+  return first?.meta ?? null
+}
+
+const UNKNOWN: Meta = { title: '', year: '', overview: '', poster: null }
+
+/** The preview fields from TMDB's /movie/<id> or /tv/<id> answer. Null when it has no name. */
+export function metaFrom(d: unknown): Meta | null {
+  const o = (d && typeof d === 'object' ? d : {}) as Record<string, unknown>
+  const str = (v: unknown) => (typeof v === 'string' ? v : '')
+  const meta: Meta = {
+    title: (str(o.title) || str(o.name)).trim(),
+    year: (str(o.release_date) || str(o.first_air_date)).slice(0, 4),
+    overview: str(o.overview),
+    poster: IMG_FILE.test(str(o.poster_path)) ? str(o.poster_path) : null,
+  }
+  return meta.title ? meta : null
+}
+
+// Link-preview crawlers that say who they are. iMessage's says "facebookexternalhit … Twitterbot"; Signal's "WhatsApp".
+const PREVIEW_BOTS = /facebookexternalhit|facebot|twitterbot|whatsapp|slackbot|telegrambot|discordbot|linkedinbot|skypeuripreview|microsoftpreview|redditbot|pinterest|embedly|iframely|mastodon|bluesky|cardyb|vkshare|googlebot|bingbot|applebot|duckduckbot|yandex/i
+
+/**
+ * Is this page request likely a link-preview crawler, which needs the tags in the HTML? A person's browser opening
+ * the link says so with Sec-Fetch-Dest: document, and the app draws the page itself, so it needn't wait on TMDB.
+ * Anything else (a crawler we don't know, an old browser) gets the wait, so previews don't go missing.
+ */
+export function wantsPreview(headers: Headers): boolean {
+  if (PREVIEW_BOTS.test(headers.get('User-Agent') ?? '')) return true
+  return headers.get('Sec-Fetch-Dest') !== 'document'
+}
+
+/** "A family saga about…", cut at a word to about 200 characters. */
+export function shortLine(text: string, max = 200): string {
+  const t = text.replace(/\s+/g, ' ').trim()
+  if (t.length <= max) return t
+  const cut = t.slice(0, max)
+  return `${cut.slice(0, cut.lastIndexOf(' ') > max / 2 ? cut.lastIndexOf(' ') : max).replace(/[\s,;:.-]+$/, '')}…`
+}
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
+/** The preview tags for a title, as HTML for the page's <head>. */
+export function previewTags(kind: Kind, id: string, meta: Meta, origin: string, path: string): string {
+  const name = `${meta.title}${meta.year ? ` (${meta.year})` : ''}`
+  const og: [string, string][] = [
+    ['og:site_name', 'Love, Cinema'],
+    ['og:type', kind === 'movie' ? 'video.movie' : 'video.tv_show'],
+    ['og:title', name],
+    ['og:url', origin + path],
+  ]
+  if (meta.overview) og.push(['og:description', shortLine(meta.overview)])
+  if (meta.poster) {
+    og.push(['og:image', `${origin}/poster/${kind}/${id}`], ['og:image:type', 'image/jpeg'], ['og:image:width', '500'], ['og:image:height', '750'], ['og:image:alt', `Poster for ${name}`])
+  }
+  const tags = og.map(([p, c]) => `<meta property="${p}" content="${esc(c)}" />`)
+  tags.push(`<meta name="twitter:card" content="${meta.poster ? 'summary_large_image' : 'summary'}" />`)
+  return `\n    ${tags.join('\n    ')}\n  `
+}
+
+/**
+ * The app's page with this title's name, line and poster in its head. If TMDB can't say, the plain page. Only
+ * crawlers wait for TMDB; a person gets the page at once, with the tags only if they're already cached.
+ */
+async function titlePage(request: Request, url: URL, env: Env, ctx: ExecutionContext, kind: Kind, id: string): Promise<Response> {
+  const ip = request.headers.get('CF-Connecting-IP') ?? 'local'
+  const waitMs = wantsPreview(request.headers) ? META_WAIT_MS : 0
+  const [app, meta] = await Promise.all([env.ASSETS.fetch(new Request(new URL('/', url), { headers: { Accept: 'text/html' } })), titleMeta(kind, id, env, ctx, ip, waitMs).catch(() => null)])
+  if (!meta || !app.ok || !(app.headers.get('Content-Type') ?? '').includes('text/html')) return app
+  const name = `${meta.title}${meta.year ? ` (${meta.year})` : ''}`
+  const out = new HTMLRewriter()
+    .on('title', { element: (e) => void e.setInnerContent(`${name} · Love, Cinema`) })
+    .on('meta[name="description"]', { element: (e) => void (meta.overview && e.setAttribute('content', shortLine(meta.overview))) })
+    .on('head', { element: (e) => void e.append(previewTags(kind, id, meta, url.origin, url.pathname), { html: true }) })
+    .transform(app)
+  const res = new Response(out.body, out)
+  res.headers.delete('ETag') // this page differs from the plain one the tag names
+  res.headers.delete('Content-Length')
+  return res
 }
 
 /** GET the TMDB API, trying each hostname in turn on a network error or a 5xx. */
@@ -237,8 +374,19 @@ async function image(url: URL, ctx: ExecutionContext, limit: () => number): Prom
   return out
 }
 
+/**
+ * Is this poster request an <img> on some other website? Chat apps fetch the poster with no Referer and no
+ * Sec-Fetch-Site, so they pass. A browser loading it inside someone else's page sends a Referer, or with a
+ * no-referrer policy at least Sec-Fetch-Site: cross-site, and every such view would be a Worker request we pay for.
+ */
+export function embeddedElsewhere(request: Request, self: string, list: string): boolean {
+  const site = request.headers.get('Sec-Fetch-Site')
+  const fromBrowserPage = request.headers.has('Referer') || site === 'cross-site' || site === 'same-site'
+  return fromBrowserPage && !refererAllowed(request, self, list)
+}
+
 /** Does the Referer name a page of this site, or of one on ALLOWED_ORIGINS? */
-function refererAllowed(request: Request, self: string, list: string): boolean {
+export function refererAllowed(request: Request, self: string, list: string): boolean {
   try {
     const from = new URL(request.headers.get('Referer') ?? '').origin
     return from === self || originAllowed(from, list)
@@ -250,7 +398,7 @@ function refererAllowed(request: Request, self: string, list: string): boolean {
 const positive = (v: string | undefined, fallback: number) => (Number(v) > 0 ? Number(v) : fallback)
 
 /** Exact match, or a "scheme://*.domain" entry matching any subdomain of domain. */
-function originAllowed(origin: string, list: string): boolean {
+export function originAllowed(origin: string, list: string): boolean {
   if (!origin) return false
   return list
     .split(',')

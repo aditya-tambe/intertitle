@@ -15,6 +15,8 @@ export interface SwipeHandlers {
   menu: (id: string, anchor: HTMLElement) => void
   /** A click on [data-jump] (month index). */
   jump?: (target: string) => void
+  /** A click on a run row's [data-runtoggle]: open or fold the binge's episode rows. */
+  toggle?: (id: string, li: HTMLElement) => void
 }
 
 const OPEN_X = -150
@@ -53,7 +55,8 @@ export function useSwipeRows(root: RefObject<HTMLElement | null>, h: SwipeHandle
     const onDown = (e: PointerEvent) => {
       const t = e.target instanceof Element ? e.target : null
       const top = t?.closest<HTMLElement>('.sr-top')
-      if (!top || !el.contains(top) || e.button !== 0 || t?.closest('button')) return
+      // a run row's whole face is its open/fold button, so that one still swipes
+      if (!top || !el.contains(top) || e.button !== 0 || t?.closest('button:not([data-runtoggle])')) return
       const li = top.parentElement as HTMLElement
       drag = { top, li, id: e.pointerId, sx: e.clientX, sy: e.clientY, base: li.classList.contains('open') ? OPEN_X : 0, lock: null, dx: 0 }
     }
@@ -125,6 +128,19 @@ export function useSwipeRows(root: RefObject<HTMLElement | null>, h: SwipeHandle
       if (jump && h.jump) {
         e.preventDefault()
         h.jump(jump.dataset.jump ?? '')
+        return
+      }
+      const tog = t.closest<HTMLElement>('[data-runtoggle]')
+      const togLi = tog?.closest<HTMLElement>('.swipe-row')
+      if (tog && togLi && h.toggle) {
+        e.preventDefault()
+        if (open) {
+          // a tap on an open (swiped) row closes it first, like anywhere else
+          const wasThis = togLi.classList.contains('open')
+          closeOpen()
+          if (wasThis) return
+        }
+        h.toggle(togLi.dataset.uid ?? '', togLi)
         return
       }
       const act = t.closest<HTMLElement>('[data-act]')

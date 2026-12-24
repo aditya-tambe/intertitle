@@ -15,7 +15,7 @@ import type { TopFilm, Totals } from './compute'
 export const W = 1080
 export const H = 1920
 
-export const programmeFileName = (year: number | string) => `intertitle-${year}-programme.png`
+export const programmeFileName = (year: number | string) => `love-cinema-${year}.png`
 
 /** The count line's words: "86 films" (or "104 watches" when TV is in the mix). */
 export function countPhrase(t: Pick<Totals, 'logs' | 'filmLogs'>): string {

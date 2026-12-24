@@ -1,8 +1,9 @@
 /**
  * The shelf's "want." panel (mockup shelf.js wantBody): the watchlist, longest-waiting first, with a sort sticker
  * and (over 20 titles) films / shows / decade chips. Tonight's pick wears a "tonight" flag and sits first.
- * Menu: watching it tonight (or not tonight), log it, drop it (soft remove with undo).
- * Empty: three trending titles to save.
+ * Menu: watching it tonight (or not tonight), log it, a note (why it's on the list; shown under the poster), drop it
+ * (soft remove with undo).
+ * Empty: three titles to save, trending but out at home, else well loved (never one still in cinemas).
  */
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
@@ -10,7 +11,7 @@ import type { Media, WatchlistItem } from '../../db/db'
 import { addToWatchlist, removeFromWatchlist, restoreWatchlistItem } from '../../db/watchlist'
 import { detailPathForKey } from '../../lib/routes'
 import { plural } from '../../lib/text'
-import { useTrending } from '../../lib/tmdb'
+import { useSettledTrending } from '../../lib/settledPicks'
 import { PosterCard } from '../../look/PosterCard'
 import { Giant } from '../../look/type'
 import { openMenu, type MenuItem } from '../../look/menuStore'
@@ -22,6 +23,8 @@ import { clearTonight, setTonight } from '../../look/filmDay'
 import { decadeOf } from './model'
 import { useIncremental, type ShelfView, type WantSort } from './hooks'
 import { useOwnMenu } from './useOwnMenu'
+import { editWatchNote } from './note'
+import './note.css'
 import { useStable } from '../diary/useStable'
 
 const WSORTS: [WantSort, string][] = [
@@ -87,7 +90,8 @@ export function Want({ list, media, seen, tonight, view, setView }: Props) {
     const opts = WSORTS.filter(([v]) => v !== 'shortest' || allHaveRt)
     openMenu(
       opts.map(([v, l]) => ({
-        label: `${l}${view.wsort === v ? ' ✓' : ''}`,
+        label: l,
+        checked: view.wsort === v,
         run: () => {
           setView({ wsort: v })
           setTimeout(() => boing(anchor), 20)
@@ -97,8 +101,8 @@ export function Want({ list, media, seen, tonight, view, setView }: Props) {
     )
   }
   const openDecade = (anchor: HTMLElement) => {
-    const items: MenuItem[] = [{ label: `any decade${view.wdecade === 'all' ? ' ✓' : ''}`, run: () => setView({ wdecade: 'all' }) }]
-    for (const d of decades) items.push({ label: `${d}s${view.wdecade === d ? ' ✓' : ''}`, run: () => setView({ wdecade: d }) })
+    const items: MenuItem[] = [{ label: 'any decade', checked: view.wdecade === 'all', run: () => setView({ wdecade: 'all' }) }]
+    for (const d of decades) items.push({ label: `${d}s`, checked: view.wdecade === d, run: () => setView({ wdecade: d }) })
     openMenu(items, { at: anchor, title: 'decade' })
   }
 
@@ -106,6 +110,7 @@ export function Want({ list, media, seen, tonight, view, setView }: Props) {
     const m = media?.get(key)
     const title = m?.title ?? 'that'
     const isTonight = tonight === key
+    const hasNote = !!list.find((w) => w.mediaKey === key)?.note
     openMenu(
       [
         isTonight
@@ -116,6 +121,7 @@ export function Want({ list, media, seen, tonight, view, setView }: Props) {
               run: () => void setTonight(key, { add: false }).then((undo) => toast(`${title.toLowerCase()} tonight.`, { undo: () => void undo() })),
             },
         { label: 'log', icon: 'plus', run: () => overlay.openLog({ mediaKey: key }) },
+        { label: hasNote ? 'edit note' : 'note', icon: 'pencil', run: () => editWatchNote(key) },
         { label: key.startsWith('tv:') ? 'show page' : 'film page', icon: 'arrow', run: () => navigate(detailPathForKey(key)) },
         { label: 'share', icon: 'share', run: () => void shareTitle(key, m ? titleLine(m) : 'Love, Cinema') },
         { label: 'drop it', icon: 'trash', run: () => drop(key, title) },
@@ -175,6 +181,11 @@ export function Want({ list, media, seen, tonight, view, setView }: Props) {
                     onMenu={(a) => quickWant(w.mediaKey, a)}
                   />
                   <p className="kick wait">{waitText(w.addedAt)}</p>
+                  {w.note ? (
+                    <button className="want-note" type="button" aria-label={`note: ${w.note}. edit the note for ${m?.title ?? 'this title'}`} onClick={() => editWatchNote(w.mediaKey)}>
+                      {w.note}
+                    </button>
+                  ) : null}
                 </div>
               )
             })}
@@ -201,12 +212,12 @@ export function Want({ list, media, seen, tonight, view, setView }: Props) {
 }
 
 function WantEmpty({ seen }: { seen: Set<string> }) {
-  const { data } = useTrending('all', 'week')
-  const picks = (data ?? []).filter((s) => s.posterPath && !seen.has(s.key)).slice(0, 3)
+  const { data } = useSettledTrending()
+  const picks = (data ?? []).filter((s) => !seen.has(s.key)).slice(0, 3)
   return (
     <div className="sh-empty want-empty">
       <Giant text="nothing queued." as="p" fit={0.92} max={150} />
-      <p className="cap">here's what everyone else is watching. tap one to save it for later.</p>
+      <p className="cap">here are a few worth a look. tap one to save it for later.</p>
       {picks.length ? (
         <div className="pgrid want-picks" role="list">
           {picks.map((s) => (

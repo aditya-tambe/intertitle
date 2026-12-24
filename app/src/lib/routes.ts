@@ -18,6 +18,8 @@ export const paths = {
   watchlist: '/shelf?want',
   film: (tmdbId: number | string) => `/film/${tmdbId}`,
   show: (tmdbId: number | string) => `/show/${tmdbId}`,
+  /** A person's page: what they made, and what of it you've seen (TMDB person id). */
+  person: (tmdbId: number | string) => `/person/${tmdbId}`,
   /** Overlay: the log sheet editing an entry. */
   entry: (id: string) => `/entry/${encodeURIComponent(id)}`,
   year: (year: number | string) => `/year/${year}`,

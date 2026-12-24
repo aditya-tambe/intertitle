@@ -7,7 +7,7 @@ import { db } from './db'
 
 /** Known keys. Features may add their own, prefixed with their feature name. */
 export const MetaKeys = {
-  /** number (ms, server time) — the pull cursor. */
+  /** number (ms, server time) — the old shared pull cursor; now only read once to seed pullCursorKey's two. */
   syncLastPulledAt: 'sync.lastPulledAt',
   /** number (ms) — last successful sync, for the status line. */
   syncLastSyncedAt: 'sync.lastSyncedAt',
@@ -17,9 +17,17 @@ export const MetaKeys = {
   importLastRun: 'import.lastRun',
   /** number (ms) — last Letterboxd CSV export (for "only new since last export"). */
   exportLastAt: 'export.lastAt',
+  /** number (ms) — last backup file saved (the backup nudge stays quiet for a week after). */
+  backupLastAt: 'backup.lastAt',
   /** string[] — recent searches, newest first (max 10). */
   searchRecent: 'search.recent',
 } as const
+
+/**
+ * number (ms, server time) — one table's pull cursor. The two tables pull side by side, so a shared cursor could
+ * jump past a watchlist change made after that table's pull had finished (engine.ts pullAll).
+ */
+export const pullCursorKey = (table: 'entries' | 'watchlist') => `${MetaKeys.syncLastPulledAt}.${table}`
 
 export async function getMeta<T>(key: string): Promise<T | undefined> {
   return (await db.meta.get(key))?.value as T | undefined

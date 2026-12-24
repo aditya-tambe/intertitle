@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { eraseLocalData } from '../../db/backup'
 import { db, type Entry, type SyncedTable, type WatchlistItem } from '../../db/db'
 import { deleteEntry, logEntries, logEntry, updateEntry } from '../../db/entries'
-import { getMeta, MetaKeys, setMeta } from '../../db/meta'
+import { getMeta, MetaKeys, pullCursorKey, setMeta } from '../../db/meta'
 import { dedupeOutbox, pendingCount, readOutbox } from '../../db/outbox'
 import { toggleWatchlist } from '../../db/watchlist'
 import { resetDb } from '../../test/db'
@@ -210,7 +210,7 @@ describe('pull + merge', () => {
     server.clock += 60_000
     server.write('entries', [toRecord('entries', entry({ id: 'p' }), USER)])
     await pullAll(server)
-    const c1 = (await getMeta<number>(MetaKeys.syncLastPulledAt))!
+    const c1 = (await getMeta<number>(pullCursorKey('entries')))!
     expect(c1).toBe(Date.parse(server.tables.entries.get('p')!.server_updated_at!.replace('123+00:00', 'Z')))
     // Ten minutes later, one more row: it comes back with p (inside the 5s overlap), but not o.
     server.clock += 600_000
@@ -224,7 +224,46 @@ describe('pull + merge', () => {
     }
     await pullAll(server)
     expect(pulled).toBe(2)
-    expect(await getMeta<number>(MetaKeys.syncLastPulledAt)).toBeGreaterThan(c1)
+    expect(await getMeta<number>(pullCursorKey('entries'))).toBeGreaterThan(c1)
+  })
+
+  it('moves from the old shared cursor to one per table', async () => {
+    server.write('entries', [toRecord('entries', entry({ id: 'o' }), USER)], Date.UTC(2026, 0, 1))
+    await setMeta(MetaKeys.syncLastPulledAt, Date.UTC(2026, 5, 1))
+    await pullAll(server)
+    expect(await db.entries.get('o')).toBeUndefined() // older than the old cursor: not read again
+    expect(await getMeta(MetaKeys.syncLastPulledAt)).toBeUndefined()
+    expect(await getMeta(pullCursorKey('entries'))).toBe(Date.UTC(2026, 5, 1))
+    expect(await getMeta(pullCursorKey('watchlist'))).toBe(Date.UTC(2026, 5, 1))
+  })
+
+  it('keeps a watchlist change made while a long entries pull is still paging', async () => {
+    // a first pull of a big diary: the entries pull needs two pages, the watchlist pull is done after one
+    const rows = Array.from({ length: 1001 }, (_, i) => toRecord('entries', entry({ id: `r-${String(i).padStart(5, '0')}` }), USER))
+    server.write('entries', rows)
+    server.write('watchlist', [toRecord('watchlist', { mediaKey: 'movie:129', addedAt: 1, updatedAt: 1, deletedAt: null }, USER)])
+    let watchlistDone!: () => void
+    const wlDone = new Promise<void>((r) => (watchlistDone = r))
+    let injected = false
+    const pull = server.pullPage.bind(server)
+    server.pullPage = async (table, since, after, limit) => {
+      if (table === 'entries' && after && !injected) {
+        injected = true
+        await wlDone
+        // meanwhile phone B takes it off the watchlist, then logs a film 10s later
+        server.clock += 60_000
+        server.write('watchlist', [toRecord('watchlist', { mediaKey: 'movie:129', addedAt: 1, updatedAt: 5000, deletedAt: 5000 }, USER)])
+        server.clock += 10_000
+        server.write('entries', [toRecord('entries', entry({ id: 'late' }), USER)])
+      }
+      const page = await pull(table, since, after, limit)
+      if (table === 'watchlist' && !page.length) watchlistDone()
+      return page
+    }
+    await pullAll(server)
+    expect(await db.entries.get('late')).toBeDefined()
+    await pullAll(server)
+    expect((await db.watchlist.get('movie:129'))!.deletedAt).toBe(5000)
   })
 
   it('pages through more than one page with identical server times (one big transaction)', async () => {
@@ -271,9 +310,11 @@ describe('first sign-in', () => {
     await db.entries.bulkAdd([entry({ id: 'l1' }), entry({ id: 'l2', deletedAt: 5, updatedAt: 5 })])
     await db.watchlist.add({ mediaKey: 'movie:7', addedAt: 1, updatedAt: 1, deletedAt: null })
     await setMeta(MetaKeys.syncLastPulledAt, 123)
+    await setMeta(pullCursorKey('watchlist'), 123)
     expect(await prepareForUser(USER)).toBe(true)
     expect(await pendingCount()).toBe(3)
     expect(await getMeta(MetaKeys.syncLastPulledAt)).toBeUndefined()
+    expect(await getMeta(pullCursorKey('watchlist'))).toBeUndefined()
     await syncOnce(server, USER)
     expect(server.tables.entries.size).toBe(2)
     expect(server.tables.watchlist.size).toBe(1)

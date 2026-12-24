@@ -112,6 +112,13 @@ export interface Entry extends Synced {
   /** "No. 0413": the running accession number shown on the stamp. */
   accession: number
   createdAt: number
+  /**
+   * 'letterboxd': written by a Letterboxd import, so it's already there and the export leaves it out. On the row
+   * (not in this device's meta) so it syncs and survives an erase or a backup.
+   */
+  source?: 'letterboxd'
+  /** ms: when it last went out in a Letterboxd CSV (synced, so "new since last time" holds on every device). */
+  exportedAt?: number
 }
 
 export interface WatchlistItem extends Synced {
